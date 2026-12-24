@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alien Learning idea</title>
+  <style>
+    :root { color-scheme: light dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+      color: var(--foreground);
+      line-height: 1.45;
+    }
+    h1 { font-size: 1.35rem; margin: 0 0 0.25rem; }
+    h2 { font-size: 0.95rem; margin: 0 0 0.5rem; }
+    p { margin: 0 0 0.6rem; }
+    .lead { color: var(--muted-foreground, var(--foreground)); margin-bottom: 1rem; }
+    .grid { display: grid; gap: 12px; }
+    @media (min-width: 640px) {
+      .grid.two { grid-template-columns: 1fr 1fr; }
+      .grid.three { grid-template-columns: 1fr 1fr 1fr; }
+    }
+    .box {
+      background: var(--card);
+      color: var(--card-foreground, var(--foreground));
+      border: 1px solid var(--border);
+      border-radius: var(--radius, 12px);
+      padding: 16px;
+    }
+    .hero {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .mark {
+      width: 56px;
+      height: 56px;
+      border-radius: 14px;
+      background: #16a34a;
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 1.4rem;
+      flex: none;
+    }
+    ol { margin: 0; padding-left: 1.2rem; }
+    li { margin: 0.2rem 0; }
+    .ways { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      background: var(--secondary);
+      color: var(--secondary-foreground, var(--foreground));
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.85rem;
+    }
+    .muted { color: var(--muted-foreground, var(--foreground)); font-size: 0.9rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted-foreground, var(--foreground)); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="hero">
+    <div class="mark">A</div>
+    <div>
+      <h1>Alien Learning</h1>
+      <p class="lead">A hyped coach. Any topic. Any way of teaching until it clicks.</p>
+    </div>
+  </div>
+
+  <div class="grid two">
+    <div class="box">
+      <h2>The session</h2>
+      <ol>
+        <li>You name what you want to learn.</li>
+        <li>Alien asks what you already know.</li>
+        <li>He teaches in one way.</li>
+        <li>You try one real thing.</li>
+        <li>Stuck? He switches ways.</li>
+        <li>Win: you can do it without looking.</li>
+      </ol>
+    </div>
+    <div class="box">
+      <h2>Who Alien is</h2>
+      <p>Original character. Loud joy, play first, celebrate the idea.</p>
+      <p class="muted">Inspired by Witty Alien’s energy. Not a clone of him. New lines only. Hype the learner. Never guilt a missed day.</p>
+    </div>
+  </div>
+
+  <div class="box" style="margin-top:12px">
+    <h2>Ways he can teach</h2>
+    <div class="ways">
+      <span class="chip">Play first</span>
+      <span class="chip">Tiny steps</span>
+      <span class="chip">Nickname</span>
+      <span class="chip">Story</span>
+      <span class="chip">Gambit</span>
+      <span class="chip">Quiz battle</span>
+      <span class="chip">Draw it</span>
+      <span class="chip">Drill</span>
+      <span class="chip">Switch</span>
+    </div>
+  </div>
+
+  <div class="box" style="margin-top:12px">
+    <h2>Nearby things people already like</h2>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr><th>Thing</th><th>Why it works</th><th>Gap Alien fills</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Khanmigo</td>
+            <td>Guides you to the answer</td>
+            <td>Calm school tutor, paid, US families</td>
+          </tr>
+          <tr>
+            <td>ChatGPT Study mode</td>
+            <td>Any topic, step by step</td>
+            <td>Office-hours calm. You ask it to change style</td>
+          </tr>
+          <tr>
+            <td>Duolingo Chess</td>
+            <td>Fun, short, mascot, play then review</td>
+            <td>Locked to Duolingo’s own courses</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</body>
+</html>
