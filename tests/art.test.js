@@ -57,3 +57,16 @@ test('the magic four colour every square their layers turn, the centres too', ()
   // visible squares (top, front, right) in the layers each move turns
   assert.deepEqual(n, { R: 15, r: 21, M: 6, U: 15, L: 6, F: 15, B: 6, D: 6 });
 });
+test('the magic four picture says what M and r turn', () => {
+  assert.match(pic('safe'), />M = the middle slice</); assert.match(pic('safe'), />r = right side and middle together</);
+});
+test('the side edge names sit under the dashed boxes, not on them', () => {
+  const svg = pic('hide'), low = Math.max(...[...svg.matchAll(/y="([\d.]+)" width="[\d.]+" height="([\d.]+)"[^>]*data-piece="edge"/g)].map(m => +m[1] + +m[2]));
+  for (const name of ['red-yellow', 'orange-yellow']) assert(+svg.match(new RegExp(`y="(\\d+)" font-size="14"[^>]*>${name}<`))[1] - 14 > low, name);
+});
+test('the swap stage keeps its arrow off the stickers', () => {
+  const stage = pic('castle').split('3. pair left, swap')[0].split('2. yellow hats up')[1];
+  const face = stage.split('data-face="U"')[1], right = Math.max(...[...face.matchAll(/<rect x="([\d.]+)"[^>]*? width="([\d.]+)"/g)].map(m => +m[1] + +m[2]));
+  const arrowX = [...face.split('</g>')[1].matchAll(/(?:x1="|points="|d="M ?)([\d.]+)/g)].map(m => +m[1]);
+  assert(arrowX.length && Math.min(...arrowX) - 10 > right, `${arrowX} ${right}`);
+});

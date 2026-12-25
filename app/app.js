@@ -115,9 +115,9 @@ const tickNote = alg => alg.includes("'") ? `<p class="note">${esc(TICK)}</p>` :
 function cube(box, c, caption = '') {
   stopCube();
   const S = Cube.solved(), moves = c.alg ? Cube.parse(c.alg) : [], opt = { keep: c.keep, view: c.view, label: caption || 'The cube you are building', sides: true };
-  // A corner view hides one side, so say which colour is round there.
-  const hidden = c.view === 'left' ? 'Orange is on the right' : 'Red is on the left';
-  if (!moves.length) { box.innerHTML = Cube.svg(S, opt) + `<p class="note">${esc(caption || (c.keep && c.keep !== 'all' ? 'Grey squares do not matter yet.' : 'Hold yours like this.'))} ${hidden}, on the side you can’t see here.</p>`; return; }
+  // A corner view hides one side, so say which colour is round there. Green is not always drawn in the middle, so say where it is.
+  const hidden = c.view === 'left' ? 'Orange is hidden: it is round the right side.' : 'Red is hidden: it is round the left side.';
+  if (!moves.length) { box.innerHTML = Cube.svg(S, opt) + `<p class="note">${esc(caption || (c.keep && c.keep !== 'all' ? 'The goal. Grey squares do not matter yet.' : 'Hold yours like this.'))} Green faces you. ${hidden}</p>`; return; }
   const states = [Cube.run(S, c.start ?? Cube.invert(c.alg))]; moves.forEach(m => states.push(Cube.move(states.at(-1), m)));
   let i = 0;
   box.innerHTML = `<div class="pic"></div><div class="moves">${moves.map(m => `<b>${esc(m)}</b>`).join('')}</div>
@@ -170,7 +170,7 @@ function helper(kind, box) {
   if (kind === 'flip') {
     const on = new Set();
     const draw = f => {
-      box.innerHTML = `<h3>Tap every flipped edge</h3>${map(Object.fromEntries([...on].map(k => [k, 'on'])))}<div class="res"></div>`;
+      box.innerHTML = `<h3>On YOUR cube: Tap every flipped edge</h3>${map(Object.fromEntries([...on].map(k => [k, 'on'])))}<div class="res"></div>`;
       const key = ORDER.filter(k => on.has(k)).join();
       if (on.size % 2) result(undefined, 0, `${on.size} flipped. It must be an even number, so keep looking.`);
       else result(Tables.flip[key], 0, on.size ? 'Top centre must be yellow or white before you start.' : 'Nothing tapped yet. No flipped edges? Go to the next step!');
@@ -182,7 +182,7 @@ function helper(kind, box) {
     const at = { a: null, b: null }, EDGE = { a: 'Red-yellow', b: 'Orange-yellow' };
     const draw = f => {
       const { a, b } = at, placed = ['a', 'b'].filter(k => at[k]).map(k => `${EDGE[k]}: ${NAME[at[k]]}.`).join(' ');
-      box.innerHTML = `${a && b ? '' : `<h3>Tap where ${a ? 'orange' : 'red'}-yellow is</h3>`}${map({ ...(a && { [a]: 'a' }), ...(b && { [b]: 'b' }) })}
+      box.innerHTML = `<h3>On YOUR cube${a && b ? '' : `: Tap where ${a ? 'orange' : 'red'}-yellow is`}</h3>${map({ ...(a && { [a]: 'a' }), ...(b && { [b]: 'b' }) })}
         <p class="note placed" role="status">${placed ? esc(placed) + ' Tap it again to take it back.' : ''}</p><div class="res"></div>${a && b ? '<button class="chip" data-again>Start again</button>' : ''}`;
       if (a && b) { const alg = Tables.sides[[a, b].sort().join()]; result(alg, 0, alg ? 'Now both should be on the bottom.' : 'Both are already on the bottom. Next step!'); }
       if (f) { const spot = $(`[data-s=${f}]`, box); spot.focus({ preventScroll: true }); spot.scrollIntoView({ block: 'nearest' }); }
@@ -198,7 +198,7 @@ function helper(kind, box) {
   if (kind === 'middle') {
     const E = { UF: 'Green and yellow', UB: 'Blue and yellow', DF: 'Green and white', DB: 'Blue and white' };
     const sel = (id, label, o) => `<label>${label}<select class="field" id="${id}"><option value="">Pick one</option>${Object.entries(o).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`;
-    box.innerHTML = `<h3>What do you see on top?</h3>${sel('m1', 'Front top edge', E)}${sel('m2', 'Back top edge', E)}${sel('m3', 'Top centre', { Y: 'Yellow', W: 'White' })}<div class="res"></div>`;
+    box.innerHTML = `<h3>On YOUR cube: What do you see on top?</h3>${sel('m1', 'Front top edge', E)}${sel('m2', 'Back top edge', E)}${sel('m3', 'Top centre', { Y: 'Yellow', W: 'White' })}<div class="res"></div>`;
     box.onchange = () => {
       const k = ['#m1', '#m2', '#m3'].map(i => $(i, box).value); if (k.some(v => !v)) return;
       const alg = Tables.middle[k.join()];
@@ -233,6 +233,20 @@ async function clip(box, c, victory) {
 }
 
 // ---------- home ----------
+// A pasted topic that is too long is cut after a whole word, and the student is told. maxlength alone cuts in silence.
+const TOPIC = 100;
+function shorten(text) {
+  const t = text.replace(/\s+/g, ' ').trim(); if (t.length <= TOPIC) return t;
+  const cut = t.slice(0, TOPIC + 1), end = cut.lastIndexOf(' ');
+  return cut.slice(0, end > 0 ? end : TOPIC);
+}
+function topicBox(box, note) {
+  box.onpaste = e => {
+    const all = box.value.slice(0, box.selectionStart) + e.clipboardData.getData('text') + box.value.slice(box.selectionEnd);
+    if (all.trim().length <= TOPIC) return;
+    e.preventDefault(); box.value = shorten(all); note('That was too long, so I shortened it. Change it if you like.');
+  };
+}
 const HELLO = ['What are we learning today?', 'Name a thing. ANY thing!', 'Back for more? I LOVE it. What’s next?'];
 let tab = 'learn';
 function home() {
@@ -264,7 +278,8 @@ function home() {
   $('#forget').onclick = () => { store.me = Learner.fresh(); save(); home(); };
   if ($('#weak')) $('#weak').onclick = () => { const go = () => cook({ mode: 'practice', topic: 'The ideas this learner got wrong', level: 'They had a first lesson on each idea' }); hasKey ? go() : settings(go); };
   $('#go').onsubmit = e => { e.preventDefault(); const t = e.target.t.value.trim(); if (t) return setup(t); $('#goerr').textContent = 'Type a topic first'; e.target.t.focus(); };
-  $('#go').oninput = () => { $('#goerr').textContent = ''; };
+  $('#go').oninput = e => { $('#goerr').textContent = e.target.value.length < TOPIC ? '' : 'That is as long as a topic can be.'; };
+  topicBox($('#go input'), m => { $('#goerr').textContent = m; });
   if (missed) $('#re').onclick = rematch;
   app.onclick = e => {
     const x = e.target.closest('[data-tab]'); if (x) return open(x.dataset.tab);
@@ -282,7 +297,7 @@ function setup(topic, kept = {}, problem) {
   const things = kept.things || []; let level = kept.level || 'Nothing yet';
   const line = topic ? `${topic}? YES. Great pick! What do you know already?` : 'Show me your stuff! Homework, notes, a video. I turn it into a lesson!';
   show(`${talk(line)}<form class="kit" id="f">
-    ${topic ? '' : '<label>Topic, if you want one<input class="field" name="topic" maxlength="100"></label>'}
+    ${topic ? '' : '<label>Topic, if you want one<input class="field" name="topic" maxlength="100"></label><p class="note" id="cut" role="status"></p>'}
     <div class="row mid" role="group" aria-label="What you know already">${['Nothing yet', 'A little bit', 'Quite a lot'].map((l, i) => `<button type="button" class="chip" data-v="${l}" aria-pressed="${l === level}">${l}</button>`).join('')}</div>
     <h3>Got your own material? Add it.</h3>
     <div class="row"><button type="button" class="btn" id="add">Add files</button><button type="button" class="btn" id="cam">Use the camera</button><span class="note">Photos, videos, PDFs or text.</span></div>
@@ -291,6 +306,7 @@ function setup(topic, kept = {}, problem) {
     <label>Notes<textarea class="field" name="notes" maxlength="60000" placeholder="Paste anything here"></textarea></label>
     <p class="err" id="err" role="alert"></p></form><section class="tongue"><button class="btn go big" form="f">Make my lesson</button></section>`, true);
   if (!problem) speak(line);
+  if (!topic) topicBox($('#f [name=topic]'), m => { $('#cut').textContent = m; });
   const list = () => { $('#list').innerHTML = things.map((t, i) => `<span>${esc(t.name)}<button type="button" data-x="${i}" aria-label="Remove ${esc(t.name)}">Remove</button></span>`).join(''); };
   const err = m => { $('#err').textContent = m || ''; };
   const form = $('#f'); form.notes.value = kept.notes || ''; form.link.value = kept.link || ''; if (form.topic) form.topic.value = kept.name || ''; list();
@@ -334,12 +350,13 @@ async function cook(body, back) {
 // ---------- teaching ----------
 const WAYS = [['say', 'Play first'], ['tiny', 'Tiny steps'], ['nickname', 'Nickname'], ['story', 'Story'], ['draw', 'Draw it']];
 const SWITCH = ['That way bounced. New plan!', 'Different angle. Here we go!', 'My brain has more doors. Next one!', 'Okay okay okay. Try THIS!'];
-const YES = ['YES! That is IT!', 'BOOM! You got it!', 'Look at that brain GO!', 'Oh, that was CLEAN!', 'I felt that one in my antennae!'];
+const YES = ['YES! That is IT!', 'BOOM! You got it!', 'Look at that brain GO!', 'Oh, that was CLEAN!', 'YES! I felt that one in my antennae!'];
 // detour: a step the AI made for one mix-up. After it, the learner goes back to the question they missed.
 // The AI guesses positions wrong when it has to work them out, so it gets the whole table.
 const cubeFacts = s => s.cube || s.helper ? `Learner's cube, yellow always up and white down. Green facing you: red left, orange right, blue behind. Orange facing you: green left, blue right, red behind. Blue facing you: orange left, red right, green behind. Red facing you: blue left, green right, orange behind. Every colour position you mention must match this table. Demo moves in this step: ${s.cube?.alg || 'none'}. In the picture, grey squares do not matter yet.` : '';
-function teach(lesson, i, detour) {
-  const s = detour || lesson.steps[i], p = prog(lesson.id), seen = new Set(), start = detour ? 'say' : Learner.order(store.me)[0]; let way = start;
+// instead: a new step could not be made, so say why and show another ready-made way.
+function teach(lesson, i, detour, instead) {
+  const s = detour || lesson.steps[i], p = prog(lesson.id), seen = new Set(), start = detour ? 'say' : Learner.order(store.me)[0]; let way = start, picked = false;
   p.step = i; save(); setBar(lesson.steps.length, i); app.onclick = null; tongue = lesson.tongue;
   const scr = s.scramble ? scramble() : '';
   const isCube = !!s.cube, extra = cubeFacts(s);
@@ -354,7 +371,7 @@ function teach(lesson, i, detour) {
     <section class="tongue"><button class="btn go big" id="did">I did it!</button><button class="btn big" id="stuck">I’m stuck, switch it up</button></section>`, false,
     `<nav class="teeth" aria-label="Ways to teach this">${[...WAYS, ['teach', 'I teach Alien'], ['quiz', 'Quiz battle']].map(([k, n]) => `<button class="tooth" data-w="${k}">${n}</button>`).join('')}</nav>`);
   const see = $('#demo'), art = $('#art'), here = $('#talk');
-  const goal = s.scramble ? 'This is what you are building. The scramble is for your real cube.' : '';
+  const goal = s.scramble ? 'The goal: this is what you are building. The scramble is for your real cube.' : '';
   if (s.helper) { see.classList.add('kit'); helper(s.helper, see); }
   else if (isCube) cube(see, s.cube, goal);
   else {
@@ -368,7 +385,7 @@ function teach(lesson, i, detour) {
     way = w; seen.add(w);
     // A course step has its own picture. It takes the turning cube's place, but never the maps you tap.
     const pic = w === 'draw' && !!s.art;
-    art.hidden = !pic; see.hidden = pic && !s.helper;
+    art.hidden = !pic; see.hidden = pic && !s.helper && !picked;
     mark(w); $('.stage').classList.toggle('drawn', w === 'draw' && !s.helper);
     if (w === 'draw') {
       face(); here.innerHTML = talk(s.title); speak(pickOne(['Okay, look at this one!', 'Pictures! My favourite food!']));
@@ -392,7 +409,7 @@ function teach(lesson, i, detour) {
     if (w === 'quiz') check(lesson, i, way, detour); else if (w === 'teach') teachAlien(); else if (w) go(w);
     if (k) {
       const o = s.pick.options[k.dataset.p]; $('#pick').querySelectorAll('[data-p]').forEach(b => b.setAttribute('aria-pressed', b === k));
-      $('#ptext').textContent = o.text; if (o.cube) { art.hidden = true; see.hidden = false; cube(see, o.cube, 'Hold yours like this, then do the moves.'); }
+      $('#ptext').textContent = o.text; if (o.cube) { picked = true; art.hidden = way !== 'draw' || !s.art; see.hidden = false; cube(see, o.cube, 'One example. Hold yours like this, then do the moves.'); }
     }
   };
   $('#did').onclick = () => check(lesson, i, way, detour);
@@ -410,25 +427,28 @@ function teach(lesson, i, detour) {
     mark('teach'); say(line); $('.bubble', here).insertAdjacentHTML('beforeend', '<form class="kit"><textarea class="field" name="t" maxlength="3000" aria-label="Your explanation"></textarea><button class="btn go">Teach Alien</button><p class="err" role="alert"></p></form>');
     const f = $('form', here); f.t.focus(); f.onsubmit = e => { e.preventDefault(); const text = f.t.value.trim(); $('.err', f).textContent = ''; if (text) askAI('teach', { text }, 'Ooh, coach! Let me think about that!', why => { $('.err', f).textContent = why; }); };
   }
-  go(start, detour ? 'New angle, made for that exact mix-up!' : '');
+  if (instead) {
+    seen.add(instead.way);   // Draw it shows no words, so the reason would be lost there
+    go(Learner.order(store.me).find(w => w !== instead.way && w !== 'draw'), instead.why); $('.sub', here).classList.add('err');
+  } else go(start, detour ? 'New angle, made for that exact mix-up!' : '');
   warm(s.check.q);
 }
-async function mixUp(lesson, i, s, picked) {
-  const back = () => { teach(lesson, i); $('#stuck').click(); };
-  if (!hasKey) return back();
+async function mixUp(lesson, i, s, picked, way) {
+  const back = () => { teach(lesson, i); $('#stuck').click(); }, sorry = why => teach(lesson, i, undefined, { way, why });
+  if (!hasKey) return sorry('I need your Hack Club key to build a new step. Paste it in Settings.');
   const line = 'I see what happened there! Building you a new angle!';
   show(`${talk(line)}<div class="load" role="progressbar" aria-label="Making a new step"><i></i></div><div class="row mid"><button class="btn line" id="no">Show me the old one again</button></div>`, true); face('thinking');
   const here = $('.load'); $('#no').onclick = back; app.onclick = null; speak(line);
   try {
     const d = await api('fix', { lesson: lesson.title, step: s, extra: cubeFacts(s), picked, right: s.check.options[s.check.answer], learner: aboutMe() });
     if (here.isConnected) teach(lesson, i, { ...d, cube: s.cube, ...(s.art && { art: s.art, draw: s.draw }) });
-  } catch { if (here.isConnected) back(); }
+  } catch (e) { if (here.isConnected) sorry(e.message); }
 }
 
 // One question. Calls right() after a correct answer. missed() runs once on the first wrong one.
 function question(c, { missed, right, after, retry, lead }) {
   let wrong = false;
-  show(`${talk(c.q, lead)}<section class="answers">${c.options.map((o, k) => `<button class="btn" data-o="${k}">${esc(o)}</button>`).join('')}</section><div id="fb" hidden></div>`, true);
+  show(`${talk(c.q, lead)}<section class="answers${c.options.every(o => o.length <= 14) ? ' short' : ''}">${c.options.map((o, k) => `<button class="btn" data-o="${k}">${esc(o)}</button>`).join('')}</section><div id="fb" hidden></div>`, true);
   speak(c.q); const tell = html => { const f = $('#fb'); f.hidden = false; f.className = 'tongue'; f.innerHTML = html; };
   app.onclick = e => {
     const b = e.target.closest('[data-o]'); if (!b || b.disabled) return;
@@ -464,7 +484,7 @@ function check(lesson, i, way = 'say', detour) {
       if (!detour && streak >= 3 && i + 2 < lesson.steps.length) return ['Too easy? Go straight to the next question', () => check(lesson, i + 1, way)];
     },
     after: detour ? 'Back to the one that got me' : last ? 'Finish!' : 'Next step',
-    retry: picked => mixUp(lesson, i, s, picked),
+    retry: picked => mixUp(lesson, i, s, picked, way),
     lead: 'One quick question before you move on.',
   })(() => detour ? check(lesson, i, way) : last ? win(lesson) : teach(lesson, i + 1));
 }

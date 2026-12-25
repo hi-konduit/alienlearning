@@ -30,9 +30,9 @@ class Page(unittest.TestCase):
     def tearDownClass(cls):
         cls.browser.close(); cls.play.stop(); cls.s.shutdown(); cls.s.server_close()
 
-    def open(self, phone=False, **replies):
+    def open(self, phone=False, size=None, **replies):
         """A new learner. replies: api name -> (code, body). Everything off this PC is cut off."""
-        c = self.browser.new_context(viewport={"width": 390, "height": 844} if phone else {"width": 1280, "height": 900}, timezone_id="Asia/Kolkata", locale="en-US")
+        c = self.browser.new_context(viewport={"width": size[0], "height": size[1]} if size else {"width": 390, "height": 844} if phone else {"width": 1280, "height": 900}, timezone_id="Asia/Kolkata", locale="en-US")
         self.addCleanup(c.close)
         c.add_init_script("if (!localStorage.alien) localStorage.alien = JSON.stringify({ sound: false, progress: {}, mine: [], me: { ways: {}, misses: [], likes: '' } })")
         p = c.new_page(); p.set_default_timeout(5000)
@@ -146,6 +146,79 @@ class Page(unittest.TestCase):
     def test_the_home_tabs_all_fit_a_phone(self):
         p = self.open(phone=True)
         self.assertLessEqual(p.evaluate("Math.max(...[...document.querySelectorAll('[data-tab]')].map(b => b.getBoundingClientRect().right))"), 390)
+
+    def teach_me_again(self, p):
+        self.step(p, 0, 0); p.click("#did")
+        p.click(f"[data-o='{p.evaluate('(Roux.lessons[0].steps[0].check.answer + 1) % 3')}']"); p.click("#r")
+        p.wait_for_selector("#talk .sub.err")
+        shown = p.evaluate("$('[data-w][aria-pressed=true]').dataset.w")
+        self.assertNotIn(shown, ("say", "draw"))  # another way than the one that just missed, with words on screen
+        return p.inner_text("#talk .sub")
+
+    def test_teach_me_again_says_why_it_could_not(self):
+        self.assertRegex(self.teach_me_again(self.open()), r"used up\. It comes back (today|tomorrow) at 5:30\sAM")
+        self.assertIn("Hack Club key", self.teach_me_again(self.open(status=(200, {"key": False, "voice": {}}))))
+
+    def test_a_long_pasted_topic_is_cut_at_a_word_and_says_so(self):
+        p = self.open(); long = "why people break the little boat bone when they fall " * 4
+        paste = """([box, t]) => { const d = new DataTransfer(); d.setData('text', t); const e = document.querySelector(box);
+            e.focus(); e.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }"""
+        for box, note in (("#go input", "#goerr"), ("#f [name=topic]", "#cut")):
+            if box != "#go input":
+                p.click("#home"); p.click("[data-t='']")
+            p.evaluate(paste, [box, long]); cut = p.input_value(box)
+            self.assertLessEqual(len(cut), 100)
+            self.assertTrue(long.startswith(cut + " "), cut)  # it ends after a whole word
+            self.assertIn("shortened", p.inner_text(note))
+
+    def test_every_answer_is_on_screen_on_a_small_phone(self):
+        p = self.open(size=(390, 700))
+        for i, j in p.evaluate("Roux.lessons.flatMap((l, i) => l.steps.map((s, j) => [i, j]))"):
+            p.evaluate(f"check(Roux.lessons[{i}], {j})")
+            low = p.evaluate("Math.max(...[...document.querySelectorAll('[data-o]')].map(b => b.getBoundingClientRect().bottom))")
+            self.assertLessEqual(low, 700, (i, j))
+
+    def test_a_small_laptop_has_a_slim_bar_that_hides_no_last_line(self):
+        for size in ((1280, 720), (1366, 650)):
+            p = self.open(size=size); self.step(p, 3, 3); p.click("[data-s=UF]"); p.click("[data-s=UR]")
+            self.assertLess(p.evaluate("$('.tongue').offsetHeight"), 72)
+            p.evaluate("scrollTo(0, 1e6)")
+            low = p.evaluate("Math.max(...[...document.querySelectorAll('.stage *')].map(e => e.getBoundingClientRect().bottom))")
+            self.assertLessEqual(low, p.evaluate("$('.tongue').getBoundingClientRect().top"), size)
+
+    def test_pickers_and_maps_are_about_your_own_cube(self):
+        p = self.open()
+        for lesson, step, box in ((2, 1, "#pick h3"), (3, 2, "#demo h3"), (3, 3, "#demo h3"), (3, 5, "#demo h3")):
+            self.step(p, lesson, step)
+            self.assertIn("On YOUR cube", p.inner_text(box))
+
+    def test_the_corner_view_caption_names_the_hidden_colour(self):
+        p = self.open()
+        for i, j, view in p.evaluate("Roux.lessons.flatMap((l, i) => l.steps.flatMap((s, j) => s.cube && !s.cube.alg && !s.helper ? [[i, j, s.cube.view || 'right']] : []))"):
+            self.step(p, i, j)
+            seen = p.inner_text("#demo")
+            self.assertIn("Green faces you.", seen)
+            self.assertIn("Orange is hidden: it is round the right side." if view == "left" else "Red is hidden: it is round the left side.", seen)
+            # the picture really leaves that colour out
+            self.assertEqual(p.locator(f"#demo polygon[fill='{'#ff7a1a' if view == 'left' else '#e0312f'}']").count(), 0, (i, j))
+
+    def test_draw_it_keeps_its_pictures_after_a_number(self):
+        p = self.open(); self.step(p, 2, 1); p.click("[data-w=draw]"); p.click("[data-p='2']")
+        both = lambda: (p.is_visible("#art svg >> nth=0"), p.is_visible("#demo .moves"))
+        self.assertEqual(both(), (True, True))
+        self.assertLess(p.evaluate("$('#art').getBoundingClientRect().top"), p.evaluate("$('#demo').getBoundingClientRect().top"))
+        p.click("[data-w=tiny]"); p.click("[data-w=draw]")
+        self.assertEqual(both(), (True, True))
+
+    def test_the_last_step_of_each_lesson_says_it_is_practice(self):
+        p = self.open()
+        for title, say in p.evaluate("Roux.lessons.map(l => [l.steps.at(-1).title, l.steps.at(-1).say])"):
+            self.assertTrue(title.startswith("Practice: "), title)
+            self.assertTrue(say.startswith("PRACTICE TIME: everything so far"), say)
+
+    def test_praise_starts_with_a_clear_yes(self):
+        p = self.open()
+        self.assertEqual([y for y in p.evaluate("YES") if "felt that" in y and not y.startswith("YES!")], [])
 
 
 if __name__ == "__main__":

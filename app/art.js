@@ -102,13 +102,13 @@
         + text(W / 2, 278, 'Green looks at you.') + text(W / 2, 300, 'Red is your left hand, orange your right.')];
     },
     brick() {
-      return [318, text(145, 22, 'The RED side') + face(40, 36, 70, 'L', { keep: 'left' })
+      return [318, text(145, 22, 'The goal: the RED side') + face(40, 36, 70, 'L', { keep: 'left' })
         + text(305, 77, 'top row:') + text(305, 97, 'skip it')
         + arrow(270, 113, 270, 242) + arrow(270, 242, 270, 113) + text(318, 183, '2 tall', { size: 18 })
         + arrow(42, 260, 248, 260) + arrow(248, 260, 42, 260) + text(145, 287, '3 long', { size: 18 }) + text(W / 2, 312, 'and 1 layer wide: your brick')];
     },
     middle() {
-      return [280, text(130, 22, 'The RED side') + face(34, 36, 64, 'L', { keep: 'spineL', sides: ['bottom'] })
+      return [280, text(130, 22, 'The goal: the RED side') + face(34, 36, 64, 'L', { keep: 'spineL', sides: ['bottom'] })
         + arrow(268, 132, 165, 132, '#fff', 4) + text(272, 137, 'red centre', { anchor: 'start' })
         + arrow(268, 196, 165, 196, '#fff', 4) + text(272, 191, 'red-white', { anchor: 'start' }) + text(272, 210, 'edge', { anchor: 'start' })
         + text(W / 2, 272, 'White faces DOWN (the thin bar).')];
@@ -128,8 +128,9 @@
         const moved = k => C.turns(k, m);
         return `<g data-move="${m}">${mini(x, y, 78, { paint: k => moved(k) ? safe ? GREEN : PINK : GREY, label: `${m} turns the coloured part` })}${text(x + 39, y + 106, m, { size: 20 })}</g>`;
       };
-      return [306, text(W / 2, 20, 'SAFE: the left brick stays', { size: 18, fill: GREEN }) + ['R', 'r', 'M', 'U'].map((m, i) => cube(m, 9 + i * 88, 30, true)).join('')
-        + text(W / 2, 172, 'DANGER: they break it', { size: 18, fill: PINK }) + ['L', 'F', 'B', 'D'].map((m, i) => cube(m, 9 + i * 88, 182, false)).join('')];
+      return [346, text(W / 2, 20, 'SAFE: the left brick stays', { size: 18, fill: GREEN }) + ['R', 'r', 'M', 'U'].map((m, i) => cube(m, 9 + i * 88, 30, true)).join('')
+        + text(W / 2, 160, 'M = the middle slice', { size: 15 }) + text(W / 2, 179, 'r = right side and middle together', { size: 15 })
+        + text(W / 2, 212, 'DANGER: they break it', { size: 18, fill: PINK }) + ['L', 'F', 'B', 'D'].map((m, i) => cube(m, 9 + i * 88, 222, false)).join('')];
     },
     rm() {
       const one = (x, m, words) => {
@@ -143,7 +144,7 @@
     },
     orange() {
       const one = (x, state, side, words) => face(x, 52, 40, 'R', { state, keep: 'spineR', sides: [side] }) + text(x + 60, 208, words[0]) + text(x + 60, 229, words[1]);
-      return [240, text(W / 2, 22, 'The ORANGE side') + one(22, after('R2'), 'top', ['edge on top,', 'white UP']) + one(218, S, 'bottom', ['edge underneath,', 'white DOWN'])
+      return [240, text(W / 2, 22, 'One example: the ORANGE side') + one(22, after('R2'), 'top', ['edge on top,', 'white UP']) + one(218, S, 'bottom', ['edge underneath,', 'white DOWN'])
         + arrow(154, 112, 206, 112) + text(180, 96, 'R2', { size: 22 })];
     },
     twoblocks() {
@@ -173,7 +174,7 @@
       const yes = ['L', 'F', 'R', 'B'].find(same), no = ['F', 'R', 'B', 'L'].find(f => !same(f));
       const one = (x, f, words, hue) => face(x, 40, 44, f, { state, keep: 'corners' }) + `<g data-pair="${same(f)}">${box(x, 40, 44, 44, 'none', ` stroke="#fff" stroke-width="4"`)}${box(x + 88, 40, 44, 44, 'none', ` stroke="#fff" stroke-width="4"`)}</g>`
         + text(x + 66, 200, words[0], { size: 18, fill: hue }) + text(x + 66, 222, words[1]);
-      return [236, text(W / 2, 22, 'Look at one side at a time') + one(24, yes, ['PAIR!', 'same colour'], GREEN) + one(204, no, ['No pair', 'two colours'], PINK)];
+      return [236, text(W / 2, 22, 'One example. Look at one side at a time.') + one(24, yes, ['PAIR!', 'same colour'], GREEN) + one(204, no, ['No pair', 'two colours'], PINK)];
     },
     swap() {
       const state = after(BOTH), m = C.parse(R.JPERM), bite = (a, b) => m.slice(a, b).join(' ');
@@ -189,7 +190,7 @@
     castle() {
       const one = (x, y, words, pic) => pic + text(x + 80, y + 134, words, { size: 17 });
       return [334, text(W / 2, 20, 'Your goal, one stage at a time') + `<g transform="translate(0 28)">` + one(10, 0, '1. two bricks', mini(40, 4, 100, { keep: 'blocks' })) + one(190, 0, '2. yellow hats up', mini(220, 4, 100, { keep: 'hats' }))
-        + one(10, 156, '3. pair left, swap', top(58, 178, 24, { state: after(BOTH), keep: 'corners' }) + arrow(118, 190, 118, 238, INK, 5) + arrow(118, 238, 118, 190, INK, 5))
+        + one(10, 156, '3. pair left, swap', top(52, 175, 26, { state: after(BOTH), keep: 'corners' }) + arrow(166, 188, 166, 240, PINK, 6) + arrow(166, 240, 166, 188, PINK, 6))
         + one(190, 156, '4. line up the top', mini(220, 158, 100, { keep: 'corners' })) + '</g>'];
     },
     six() {
@@ -197,17 +198,17 @@
         + text(W / 2, 228, 'Six edges left: 4 on top, 2 underneath.')];
     },
     goodbad() {
-      return [262, flips(after("U M' U M")) + text(W / 2, 232, '✓ yellow or white = GOOD', { size: 17, fill: GREEN }) + text(W / 2, 256, '✗ any other colour = FLIPPED', { size: 17, fill: PINK })];
+      return [284, flips(after("U M' U M")) + text(W / 2, 278, 'This is one example.') + text(W / 2, 232, '✓ yellow or white = GOOD', { size: 17, fill: GREEN }) + text(W / 2, 256, '✗ any other colour = FLIPPED', { size: 17, fill: PINK })];
     },
     arrowcase() {
-      return [306, flips(after('M U M')) + text(W / 2, 232, '3 flipped on top make an ARROW.') + text(W / 2, 253, 'Tip at the BACK + 1 underneath at back:') + tiles('M U M', W / 2, 268)];
+      return [306, flips(after('M U M')) + text(W / 2, 232, 'One example: 3 on top make an ARROW.') + text(W / 2, 253, 'Tip at the BACK + 1 underneath at back:') + tiles('M U M', W / 2, 268)];
     },
     hide() {
       const state = after("M2 U'"), show = k => !!C.home(k)[0];
       const name = z => sticker(state, [0, -1, z], [0, 0, z]).c === 'R' ? 'red-yellow' : 'orange-yellow';
-      return [278, text(W / 2, 20, 'The goal. Cut open, seen from the left.') + slice(126, 62, 36, state, show)
-        + text(56, 110, 'back') + text(304, 110, 'front') + text(52, 176, name(-1), { size: 14 }) + text(308, 176, name(1), { size: 14 })
-        + text(W / 2, 224, 'Both twins hide UNDERNEATH:') + text(W / 2, 246, 'red-yellow and orange-yellow.') + text(W / 2, 268, 'Either order is fine.')];
+      return [290, text(W / 2, 20, 'The goal. Cut open, seen from the left.') + slice(126, 62, 36, state, show)
+        + text(56, 110, 'back') + text(304, 110, 'front') + text(112, 214, name(-1), { size: 14 }) + text(248, 214, name(1), { size: 14 })
+        + text(W / 2, 240, 'Both twins hide UNDERNEATH:') + text(W / 2, 261, 'red-yellow and orange-yellow.') + text(W / 2, 282, 'Either order is fine.')];
     },
     surprise() {
       const start = after("M2 U'"), mid = C.run(start, 'M2'), show = k => !!C.home(k)[0];
@@ -231,7 +232,7 @@
   function pairPicture(f, keep, before, end, name, leftWord, rightWord) {
     const side = f === 'L' ? 'RED' : 'ORANGE', hue = { back: 'blue', front: 'green' }[end === 'left' ? leftWord : rightWord];
     const x = 90, c = 60;
-    return [328, text(W / 2, 22, `The ${side} side: add the ${name}`, { size: 18 }) + face(x, 40, c, f, { keep, sides: ['bottom', end], ring: only(keep, before) })
+    return [328, text(W / 2, 22, `The goal: add the ${name}, ${side} side`, { size: 16 }) + face(x, 40, c, f, { keep, sides: ['bottom', end], ring: only(keep, before) })
       + text(x - 16, 270, `← ${leftWord}`, { size: 17 }) + text(x + 3 * c + 16, 270, `${rightWord} →`, { size: 17 })
       + text(W / 2, 297, 'The ringed squares are new.') + text(W / 2, 319, `Thin bars: white down, ${hue} ${hue === 'blue' ? 'behind' : 'in front'}.`)];
   }
