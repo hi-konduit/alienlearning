@@ -97,7 +97,7 @@ function setBar(n, i) {
   bar.hidden = !n;
   if (n) bar.innerHTML = Array.from({ length: n }, (_, k) => `<i class="${k < i ? 'done' : k === i ? 'now' : ''}"></i>`).join('') + `<span>${i + 1}/${n}</span>`;
 }
-function show(html, slim, teeth = TEETH) { stopCube(); app.className = slim ? 'slim' : ''; face(); app.innerHTML = teeth + html; window.scrollTo(0, 0); tabRow(); }
+function show(html, slim, teeth = TEETH) { stopCube(); window.Coach?.leave(); app.className = slim ? 'slim' : ''; face(); app.innerHTML = teeth + html; window.scrollTo(0, 0); tabRow(); }
 // On a narrow screen the tabs scroll. Fade the side that has more, and keep the chosen tab in sight.
 function tabRow() {
   const row = $('nav.teeth', app); if (!row) return;
@@ -256,13 +256,14 @@ function home() {
   const missed = lessonsAll().reduce((n, l) => n + dueIn(l).length, 0), known = Learner.best(store.me);
   const card = l => { const p = prog(l.id); return `<button class="lesson${p.done ? ' done' : ''}" data-l="${esc(l.id)}"><b>${esc(l.title)}</b><span>${p.done ? 'Done. Play it again?' : p.step ? `Step ${p.step + 1} of ${l.steps.length}` : esc(l.blurb || `${l.steps.length} steps`)}</span></button>`; };
   const course = (id, body) => `<section class="kit" data-pane="${id}">${body}</section>`;
-  const PANES = { learn: 'Learn anything', ...(store.mine.length && { mine: 'Your lessons' }), me: 'About you', roux: 'Try a course: Rubik’s cube' };
+  const PANES = { learn: 'Learn anything', lab: 'Live Lab', ...(store.mine.length && { mine: 'Your lessons' }), me: 'About you', roux: 'Try a course: Rubik’s cube' };
   if (!PANES[tab]) tab = 'learn';
   show(`${course('learn', `${talk(Object.values(store.progress).some(p => p.done) ? HELLO[2] : HELLO[0], '', true)}
       <form class="askbox" id="go"><input name="t" aria-label="Topic" placeholder="Type any topic" autocomplete="off" maxlength="100"><button class="btn go">Teach me</button></form>
       <p class="err mid-text" id="goerr" role="alert"></p>
       <div class="row mid">${['Fractions', 'Guitar chords', 'World War 1', 'Spanish greetings'].map(t => `<button class="chip" data-t="${t}">${t}</button>`).join('')}</div>
       ${missed ? `<section class="panel why"><p><b>Rematch!</b> ${missed === 1 ? 'One question got you' : `${missed} questions got you`} last time. Get them back.</p><button class="btn" id="re">Rematch</button></section>` : ''}`)}
+    ${course('lab', '')}
     ${course('roux', `<div class="course">${Cube.svg(Cube.solved(), { keep: 'blocks' })}<div><h2>Roux: solve the cube in blocks</h2><div class="lessons">${Roux.lessons.map(card).join('')}</div></div></div>`)}
     ${course('mine', `<h2>Your lessons</h2><ul class="mine">${store.mine.map(l => `<li>${card(l)}<button class="chip" data-del="${esc(l.id)}" aria-label="Remove ${esc(l.title)}">Remove</button></li>`).join('')}</ul>`)}
     ${course('me', `<h2>What Alien knows about you</h2>
@@ -271,7 +272,8 @@ function home() {
       <div class="row">${store.me.misses.length >= 2 ? '<button class="btn" id="weak">Practice my weak spots</button>' : ''}<button class="btn line" id="forget">Forget what you know about me</button></div>`)}
     <section class="tongue">${next ? `<button class="btn big" data-l="${esc(next.id)}">Keep going: ${esc(next.title)}</button>` : ''}<button class="btn big" data-t="">Use my homework, notes or a link</button></section>`, true,
     `<nav class="teeth" aria-label="Sections">${Object.entries(PANES).map(([k, n]) => `<button class="tooth" data-tab="${k}">${n}</button>`).join('')}</nav>`);
-  const open = t => { tab = t; app.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== t; }); app.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t)); tabRow(); };
+  const open = t => { tab = t; app.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== t; }); app.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t)); $('.tongue', app).hidden = t === 'lab'; if (t !== 'lab') Coach.away(); tabRow(); };
+  Coach.pane($('[data-pane=lab]'));
   open(tab);
   // Saved at every key, so leaving the page can't lose it. "Saved" shows once the typing stops.
   let shown; $('#likes').oninput = e => { store.me.likes = e.target.value; save(); $('#saved').textContent = ''; clearTimeout(shown); shown = setTimeout(() => { const s = $('#saved'); if (s) s.textContent = 'Saved'; }, 500); };
@@ -365,7 +367,7 @@ function teach(lesson, i, detour, instead) {
       <div class="todo"><h3>${esc(s.title)}: your turn</h3><p>${esc(s.do)}</p>${scr ? `<p class="scr">${esc(scr)}</p>` : ''}</div>
       ${s.pick ? `<div id="pick"><h3>${esc(s.pick.q)}</h3><div class="row" style="margin:12px 0">${s.pick.options.map((o, k) => `<button class="chip" data-p="${k}">${esc(o.label)}</button>`).join('')}</div><p id="ptext"></p></div>` : ''}
       <form class="askbox small" id="ask"><input name="q" aria-label="Ask Alien a question" placeholder="Ask Alien anything about this" autocomplete="off" maxlength="1500"><button class="btn">Ask</button></form><p class="err" id="askerr" role="alert"></p>
-      <div class="row"><button class="chip" id="cam">Show Alien with the camera</button><button class="chip" id="pep">I need a pep talk</button></div>
+      <div class="row"><button class="chip" id="cam">Show Alien with the camera</button><button class="chip" id="live">Do it live</button><button class="chip" id="pep">I need a pep talk</button></div>
       <div class="tv" id="tv" hidden></div>
     </div><div class="see"><div id="art" hidden>${s.art ? Art.svg(s.art, s.draw) : ''}</div><div id="demo"></div></div></section>
     <section class="tongue"><button class="btn go big" id="did">I did it!</button><button class="btn big" id="stuck">I’m stuck, switch it up</button></section>`, false,
@@ -418,6 +420,7 @@ function teach(lesson, i, detour, instead) {
     if (next) go(next, pickOne(SWITCH));
     else { seen.clear(); seen.add(way); say('We tried every door! Tell me which part is weird. Type it below, or show me on camera. I am not going anywhere!'); $('#ask input').focus(); }
   };
+  $('#live').onclick = () => { hush(); Coach.doLive(`${lesson.title}: ${s.title}. ${s.do}`); };
   $('#pep').onclick = () => { hush(); const tv = $('#tv'); tv.hidden = false; clip(tv, pickOne(CLIPS.pep)); };
   $('#cam').onclick = async () => { hush(); const images = await Media.camera(dialog, 'Show me! ' + s.title); if (images && here.isConnected) askAI('look', { images }, 'Ooh, let me look. Zooming in with both eyes!', beside); };
   // The question stays in the box until it is answered.
