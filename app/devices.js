@@ -214,7 +214,7 @@ window.Devices = (() => {
     e.failed = failed;
     vision().then(v => {
       if (eyes !== e) return;
-      if (!v.ok) { eyes = null; return; }
+      if (!v.ok) { setTimeout(() => { if (eyes === e) eyes = null; }, 10000); return; }  // look again in a while
       if (plain) {
         const script = window.Vision ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/sense/vision.js'; s.onload = ok; s.onerror = no; document.head.append(s); });
         script.then(() => window.Vision.load()).then(local => { if (eyes !== e) return local.close(); e.local = local; e.busy = false; }).catch(err => failed(err.message));

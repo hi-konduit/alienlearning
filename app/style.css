@@ -214,3 +214,31 @@ dialog video { width: 100%; border-radius: 1.4rem; background: #000; display: bl
   dialog { padding: 22px 20px; border-radius: 2rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ---------- Devices.panel (app/sense/panel.js) ---------- */
+.devices { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; text-align: left; }
+.device { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: center; padding: 14px 18px; border-radius: 1.6rem; border: 3px solid var(--gum-hi); background: var(--gum); }
+.device[data-state=on] { border-color: var(--skin); }
+.device-words { min-width: 0; }
+.device-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.device-head h3 { font-size: 1.15rem; }
+.device-state { padding: 0 10px; border-radius: 99px; background: var(--gum-hi); color: var(--tooth); font-size: .85rem; font-weight: 700; white-space: nowrap; }
+.device[data-state=on] .device-state { background: var(--skin); color: var(--dark); }
+.device[data-state=blocked] .device-state, .device[data-state=busy] .device-state { background: var(--tongue); color: var(--dark); }
+.device-can { color: var(--soft); font-size: .95rem; }
+.device-why { font-size: .95rem; color: var(--tooth); overflow-wrap: anywhere; }
+.device-why:empty { display: none; }
+.device[data-state=blocked] .device-why, .device[data-state=busy] .device-why { color: var(--tongue-hi); }
+.device[data-state=unsupported], .device[data-state=none] { border-style: dashed; }
+.device-pick { max-width: 100%; margin-top: 6px; min-height: 44px; padding: 6px 14px; border-radius: 99px; border: 3px solid var(--gum-hi); background: var(--mouth); }
+.device .btn { min-width: 128px; }
+.device-proof { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-width: 0; }
+.device-proof video { width: 160px; aspect-ratio: 16/9; object-fit: cover; border-radius: .8rem; background: #000; }
+.device-proof .level { width: 160px; }
+.device-proof p { font-size: .95rem; color: var(--skin-hi); overflow-wrap: anywhere; }
+.device-proof p:empty { display: none; }
+@media (max-width: 560px) {
+  .device { grid-template-columns: 1fr; padding: 12px 14px; }
+  .device .btn { justify-self: stretch; min-height: 48px; }
+}
+/* ---------- end of Devices.panel ---------- */
