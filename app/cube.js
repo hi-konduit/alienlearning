@@ -63,9 +63,11 @@
   };
   const HEX = { Y: '#ffd600', W: '#f7f7f2', G: '#12a150', B: '#2f6fed', O: '#ff7a1a', R: '#e0312f' };
 
-  // Isometric drawing. view 'right' shows F and R, 'left' shows L and F.
-  function svg(state, { keep = 'all', view = 'right', label = 'Rubik’s cube' } = {}) {
-    let s = state.map(k => ({ ...k, on: KEEP[keep](k) }));
+  const GREY = '#454d49';
+
+  // Isometric drawing. view 'right' shows F and R, 'left' shows L and F. paint picks each sticker's colour itself.
+  function svg(state, { keep = 'all', view = 'right', label = 'Rubik’s cube', paint } = {}) {
+    let s = state.map(k => ({ ...k, fill: paint ? paint(k) : KEEP[keep](k) ? HEX[k.c] : GREY }));
     const spin = a => { s = s.map(k => ({ ...k, p: TURN[a](k.p), n: TURN[a](k.n) })); };
     if (view === 'left') for (let i = 0; i < 3; i++) spin('y');
     const P = (x, y, z) => [120 + (x - z) * 34, 100 + (x + z) * 19.6 - y * 39];
@@ -78,10 +80,10 @@
       const pts = [[-h, -h], [h, -h], [h, h], [-h, h]].map(([d, e]) => {
         const q = [...k.p]; q[a] = 1.5; q[u] += d; q[v] += e; return P(...q);
       });
-      parts.push(poly(pts, k.on ? HEX[k.c] : '#454d49'));
+      parts.push(poly(pts, k.fill));
     }
     return `<svg viewBox="12 -20 216 238" role="img" aria-label="${label}">${parts.join('')}</svg>`;
   }
-  const api = { solved, move, run, parse, invert, svg, home, KEEP };
+  const api = { solved, move, run, parse, invert, svg, home, KEEP, HEX, GREY };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Cube = api;
 })(this);

@@ -13,3 +13,7 @@ test('a missed question comes back now, then after 1, 3 and 7 days, then leaves'
 });
 test('missing it again starts over', () => { const p = { missed: [0], back: { 0: { n: 2, at: 0 } } }; L.rematch(p, 0, false, 5); A.deepEqual(p.back[0], { n: 0, at: 5 }); });
 test('the summary holds the real misses', () => { const l = L.fresh(); L.miss(l, { lesson: 'Fractions', q: '1/2+1/4?', picked: '2/6', right: '3/4' }); A.match(L.summary(l, ['Guitar']), /2\/6[\s\S]*3\/4/); });
+test('a question counts once in a lesson run', () => {
+  const p = {}; A.equal(L.first(p, 'q1'), true); A.equal(L.first(p, 'q1'), false); A.equal(L.first(p, 'q2'), true);
+  p.seen = []; A.equal(L.first(p, 'q1'), true);
+});

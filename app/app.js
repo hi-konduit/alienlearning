@@ -24,6 +24,8 @@ async function api(path, body) {
 
 // ---------- voice ----------
 const audio = new Audio(); let turn = 0;
+let tongue;   // the foreign words of the lesson on screen, so Alien says them right
+const sayIt = (text, mine) => api('say', { text, mine, tongue });
 function hush() { turn++; audio.pause(); window.speechSynthesis?.cancel(); document.body.classList.remove('talking'); }
 async function speak(text) {
   hush(); if (!store.sound) return;
@@ -31,7 +33,7 @@ async function speak(text) {
   try {
     // The first sentence starts at once. The rest is made while it plays.
     const cut = store.myVoice || !voice.alien ? null : text.match(/^(.{12,}?[.!?]+)\s+(\S[^]*)$/);
-    const parts = (cut ? [cut[1], cut[2]] : [text]).map(t => api('say', { text: t, mine: store.myVoice }));
+    const parts = (cut ? [cut[1], cut[2]] : [text]).map(t => sayIt(t, store.myVoice));
     parts.forEach(p => p.catch(() => {}));
     for (const [n, part] of parts.entries()) {
       let blob; try { blob = await part; } catch (e) { if (n) text = cut[2]; throw e; }
@@ -51,7 +53,7 @@ async function speak(text) {
   stop();
 }
 // Your own voice takes a few seconds per line, so the likely next lines start early. The space alien needs no head start.
-const warm = (...lines) => { if (store.sound && store.myVoice && voice.mine) lines.filter(Boolean).forEach(text => api('say', { text, mine: true }).catch(() => {})); };
+const warm = (...lines) => { if (store.sound && store.myVoice && voice.mine) lines.filter(Boolean).forEach(text => sayIt(text, true).catch(() => {})); };
 
 // ---------- drawings ----------
 // Alien draws a step, checks the drawing and fixes it. That takes about a minute, so it starts before you ask. Good ones are kept with the lesson.
@@ -67,7 +69,7 @@ function showDrawing(box, lesson, s) {
   const put = html => { if (box.isConnected) box.innerHTML = html; };
   if (s.pic) return put(picture(s.pic));
   if (!hasKey) return put('<p class="note">I need your Hack Club key to draw this. Paste it in Settings.</p>');
-  put('<div class="load" role="progressbar" aria-label="Drawing"><i></i></div><p class="note">I’m drawing this one. Then I check it before you see it. It takes about a minute.</p>');
+  put('<div class="load" role="progressbar" aria-label="Drawing"><i></i></div><p class="note">I’m drawing this one, and I check it before you see it. That can take a few minutes. Don’t wait for me: carry on!</p>');
   drawStep(lesson, s).then(p => put(picture(p)), e => {
     put(`<p>${esc(e.message)}</p><button class="btn">Draw it again</button>`);
     const b = $('.btn', box); if (b) b.onclick = x => { x.stopPropagation(); showDrawing(box, lesson, s); };
@@ -90,7 +92,16 @@ function setBar(n, i) {
   bar.hidden = !n;
   if (n) bar.innerHTML = Array.from({ length: n }, (_, k) => `<i class="${k < i ? 'done' : k === i ? 'now' : ''}"></i>`).join('') + `<span>${i + 1}/${n}</span>`;
 }
-function show(html, slim, teeth = TEETH) { stopCube(); app.className = slim ? 'slim' : ''; face(); app.innerHTML = teeth + html; window.scrollTo(0, 0); }
+function show(html, slim, teeth = TEETH) { stopCube(); app.className = slim ? 'slim' : ''; face(); app.innerHTML = teeth + html; window.scrollTo(0, 0); tabRow(); }
+// On a narrow screen the tabs scroll. Fade the side that has more, and keep the chosen tab in sight.
+function tabRow() {
+  const row = $('nav.teeth', app); if (!row) return;
+  const fade = () => { row.classList.toggle('more-left', row.scrollLeft > 4); row.classList.toggle('more-right', row.scrollLeft + row.clientWidth < row.scrollWidth - 4); };
+  const on = $('[aria-pressed=true]', row);
+  if (on) { const a = on.getBoundingClientRect(), b = row.getBoundingClientRect(); if (a.left < b.left + 40 || a.right > b.right - 40) row.scrollLeft += a.left - b.left - (b.width - a.width) / 2; }
+  row.onscroll = fade; fade();
+}
+addEventListener('resize', tabRow);
 
 // ---------- cube player ----------
 let cubeTimer = 0; const stopCube = () => { clearInterval(cubeTimer); cubeTimer = 0; };
@@ -183,14 +194,14 @@ let ytReady;
 const loadYT = () => ytReady ??= new Promise((ok, no) => {
   window.onYouTubeIframeAPIReady = ok; const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = no; document.head.append(s); setTimeout(no, 10000);
 });
-async function clip(box, c) {
+async function clip(box, c, victory) {
   const url = `https://www.youtube.com/watch?v=${c.id}&t=${c.start}s`;
-  box.innerHTML = `<h3>Witty Alien</h3><div class="screen"><div></div></div><p class="note"><a href="${url}" target="_blank" rel="noopener">${esc(c.title)}</a> on his channel</p>`;
+  box.innerHTML = `<h3>${victory ? 'A victory clip from Witty Alien’s channel' : 'Witty Alien'}</h3><div class="screen"><div></div></div><p class="note"><a href="${url}" target="_blank" rel="noopener">${esc(c.title)}</a> on his channel</p>`;
   const screen = $('.screen', box); let player, played = false;
-  // No clip after 12 seconds: show a link, not a black box.
-  const giveUp = () => { if (played || !screen.isConnected) return; played = true; player?.destroy?.(); screen.remove(); $('.note', box).insertAdjacentHTML('beforebegin', `<p>The clip did not load here.</p><a class="btn" href="${url}" target="_blank" rel="noopener">Watch it on YouTube</a>`); };
+  // No clip after 12 seconds: show a link, not a black box. A victory clip is only a bonus, so it just goes.
+  const giveUp = () => { if (played || !screen.isConnected) return; played = true; player?.destroy?.(); if (victory) return box.remove(); screen.remove(); $('.note', box).insertAdjacentHTML('beforebegin', `<p>The clip did not load here.</p><a class="btn" href="${url}" target="_blank" rel="noopener">Watch it on YouTube</a>`); };
   // At the end the player goes away. Its own play button would run on past the clip.
-  const over = () => { player.destroy(); screen.classList.add('over'); screen.innerHTML = '<button class="btn">Play it again</button>'; $('.btn', screen).onclick = () => clip(box, c); };
+  const over = () => { player.destroy(); screen.classList.add('over'); screen.innerHTML = '<button class="btn">Play it again</button>'; $('.btn', screen).onclick = () => clip(box, c, victory); };
   try {
     await loadYT(); if (!box.isConnected) return;
     setTimeout(giveUp, 12000);
@@ -204,7 +215,7 @@ async function clip(box, c) {
 const HELLO = ['What are we learning today?', 'Name a thing. ANY thing!', 'Back for more? I LOVE it. What’s next?'];
 let tab = 'learn';
 function home() {
-  hush(); setBar(0);
+  hush(); setBar(0); tongue = undefined;
   // Any topic comes first. The cube is one starter course, in the last tab.
   const next = store.mine.find(l => prog(l.id).step && !prog(l.id).done);
   const missed = lessonsAll().reduce((n, l) => n + dueIn(l).length, 0), known = Learner.best(store.me);
@@ -224,7 +235,7 @@ function home() {
       <div class="row">${store.me.misses.length >= 2 ? '<button class="btn" id="weak">Practice my weak spots</button>' : ''}<button class="btn line" id="forget">Forget what you know about me</button></div>`)}
     <section class="tongue">${next ? `<button class="btn big" data-l="${esc(next.id)}">Keep going: ${esc(next.title)}</button>` : ''}<button class="btn big" data-t="">Use my homework, notes or a link</button></section>`, true,
     `<nav class="teeth" aria-label="Sections">${Object.entries(PANES).map(([k, n]) => `<button class="tooth" data-tab="${k}">${n}</button>`).join('')}</nav>`);
-  const open = t => { tab = t; app.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== t; }); app.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t)); };
+  const open = t => { tab = t; app.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== t; }); app.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t)); tabRow(); };
   open(tab);
   $('#likes').onchange = e => { store.me.likes = e.target.value; save(); };
   $('#forget').onclick = () => { store.me = Learner.fresh(); save(); home(); };
@@ -243,7 +254,7 @@ function home() {
 // ---------- new lesson ----------
 function setup(topic) {
   if (!hasKey) return settings(() => setup(topic));
-  hush(); setBar(0); app.onclick = null;
+  hush(); setBar(0); tongue = undefined; app.onclick = null;
   const things = []; let level = 'Nothing yet';
   const line = topic ? `${topic}? YES. Great pick! What do you know already?` : 'Show me your stuff! Homework, notes, a video. I turn it into a lesson!';
   show(`${talk(line)}<form class="kit" id="f">
@@ -277,6 +288,7 @@ function setup(topic) {
   };
 }
 async function cook(body) {
+  tongue = undefined;
   const line = pickOne(['Hold on, I’m cooking. This one is going to be GOOD!', 'Loading my brain. All three of them!', 'Checking my facts twice. No sloppy lessons on my ship!']);
   show(`${talk(line, 'This can take a minute.')}<div class="load" role="progressbar" aria-label="Making your lesson"><i></i></div><div class="row mid"><button class="btn line" id="no">Cancel</button></div>`, true); face('thinking');
   const here = $('.load'); $('#no').onclick = home; speak(line);
@@ -300,38 +312,38 @@ const YES = ['YES! That is IT!', 'BOOM! You got it!', 'Look at that brain GO!', 
 const cubeFacts = s => s.cube || s.helper ? `Learner's cube, yellow always up and white down. Green facing you: red left, orange right, blue behind. Orange facing you: green left, blue right, red behind. Blue facing you: orange left, red right, green behind. Red facing you: blue left, green right, orange behind. Every colour position you mention must match this table. Demo moves in this step: ${s.cube?.alg || 'none'}. In the picture, grey squares do not matter yet.` : '';
 function teach(lesson, i, detour) {
   const s = detour || lesson.steps[i], p = prog(lesson.id), seen = new Set(), start = detour ? 'say' : Learner.order(store.me)[0]; let way = start;
-  p.step = i; save(); setBar(lesson.steps.length, i); app.onclick = null;
+  p.step = i; save(); setBar(lesson.steps.length, i); app.onclick = null; tongue = lesson.tongue;
   const scr = s.scramble ? scramble() : '';
-  const isCube = !!s.cube, extra = cubeFacts(s), ours = Roux.lessons.includes(lesson);
+  const isCube = !!s.cube, extra = cubeFacts(s);
   show(`<div id="talk"></div>
-    <section class="stage"><div class="left">
+    <section class="stage${isCube && !s.helper ? ' cubed' : ''}"><div class="left">
       <div class="todo"><h3>${esc(s.title)}: your turn</h3><p>${esc(s.do)}</p>${scr ? `<p class="scr">${esc(scr)}</p>` : ''}</div>
       ${s.pick ? `<div id="pick"><h3>${esc(s.pick.q)}</h3><div class="row" style="margin:12px 0">${s.pick.options.map((o, k) => `<button class="chip" data-p="${k}">${esc(o.label)}</button>`).join('')}</div><p id="ptext"></p></div>` : ''}
       <form class="askbox small" id="ask"><input name="q" aria-label="Ask Alien a question" placeholder="Ask Alien anything about this" autocomplete="off" maxlength="1500"><button class="btn">Ask</button></form>
       <div class="row"><button class="chip" id="cam">Show Alien with the camera</button><button class="chip" id="pep">I need a pep talk</button></div>
       <div class="tv" id="tv" hidden></div>
-    </div><div class="see" id="see"></div></section>
+    </div><div class="see"><div id="art" hidden>${s.art ? Art.svg(s.art, s.draw) : ''}</div><div id="demo"></div></div></section>
     <section class="tongue"><button class="btn go big" id="did">I did it!</button><button class="btn big" id="stuck">I’m stuck, switch it up</button></section>`, false,
     `<nav class="teeth" aria-label="Ways to teach this">${[...WAYS, ['teach', 'I teach Alien'], ['quiz', 'Quiz battle']].map(([k, n]) => `<button class="tooth" data-w="${k}">${n}</button>`).join('')}</nav>`);
-  const see = $('#see'), here = $('#talk');
-  if (s.helper) { see.classList.remove('see'); see.classList.add('kit'); helper(s.helper, see); }
-  else if (isCube) cube(see, s.cube);
-  else if (ours && !detour) see.innerHTML = `<pre>${esc(s.draw)}</pre>`;
+  const see = $('#demo'), art = $('#art'), here = $('#talk');
+  const goal = s.scramble ? 'This is what you are building. The scramble is for your real cube.' : '';
+  if (s.helper) { see.classList.add('kit'); helper(s.helper, see); }
+  else if (isCube) cube(see, s.cube, goal);
   else {
     showDrawing(see, lesson, s);
     const after = !detour && lesson.steps[i + 1];
     if (hasKey && after) drawStep(lesson, s).catch(() => {}).then(() => { if (see.isConnected) drawStep(lesson, after).catch(() => {}); });
   }
   const say = (line, sub, aloud = line) => { face(); here.innerHTML = talk(line, sub); return speak(aloud); };
-  const mark = w => app.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', b.dataset.w === w));
+  const mark = w => { app.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', b.dataset.w === w)); tabRow(); };
   const go = (w, intro = '') => {
     way = w; seen.add(w);
-    mark(w); $('.stage').classList.toggle('drawn', w === 'draw' && !isCube && !s.helper);
+    // A course step has its own picture. It takes the turning cube's place, but never the maps you tap.
+    const pic = w === 'draw' && !!s.art;
+    art.hidden = !pic; see.hidden = pic && !s.helper;
+    mark(w); $('.stage').classList.toggle('drawn', w === 'draw' && !s.helper);
     if (w === 'draw') {
-      hush(); face(); const line = pickOne(['Okay, look at this one!', 'Pictures! My favourite food!']);
-      here.innerHTML = talk(line); speak(line);
-      // The drawing is already beside the task. Only cube steps, where a turning cube stands there, get their small map up here.
-      if (isCube || s.helper) $('.bubble', here).insertAdjacentHTML('beforeend', `<pre>${esc(s.draw)}</pre>`);
+      face(); here.innerHTML = talk(s.title); speak(pickOne(['Okay, look at this one!', 'Pictures! My favourite food!']));
     } else say(s[w], intro, (intro ? intro + ' ' : '') + s[w]);
   };
   const askAI = async (path, body, wait) => {
@@ -345,7 +357,7 @@ function teach(lesson, i, detour) {
     if (w === 'quiz') check(lesson, i, way, detour); else if (w === 'teach') teachAlien(); else if (w) go(w);
     if (k) {
       const o = s.pick.options[k.dataset.p]; $('#pick').querySelectorAll('[data-p]').forEach(b => b.setAttribute('aria-pressed', b === k));
-      $('#ptext').textContent = o.text; if (o.cube) cube(see, o.cube, 'Hold yours like this, then do the moves.');
+      $('#ptext').textContent = o.text; if (o.cube) { art.hidden = true; see.hidden = false; cube(see, o.cube, 'Hold yours like this, then do the moves.'); }
     }
   };
   $('#did').onclick = () => check(lesson, i, way, detour);
@@ -373,7 +385,7 @@ async function mixUp(lesson, i, s, picked) {
   const here = $('.load'); $('#no').onclick = back; app.onclick = null; speak(line);
   try {
     const d = await api('fix', { lesson: lesson.title, step: s, extra: cubeFacts(s), picked, right: s.check.options[s.check.answer], learner: aboutMe() });
-    if (here.isConnected) teach(lesson, i, { ...d, cube: s.cube });
+    if (here.isConnected) teach(lesson, i, { ...d, cube: s.cube, ...(s.art && { art: s.art, draw: s.draw }) });
   } catch { if (here.isConnected) back(); }
 }
 
@@ -392,7 +404,7 @@ function question(c, { missed, right, after, retry }) {
       $('#n').onclick = e2 => { e2.stopPropagation(); next(); }; $('#n').focus(); speak(`${y} ${c.why}`); face('party');
     } else {
       b.disabled = true; b.classList.add('no'); const picked = c.options[b.dataset.o]; if (!wrong) { wrong = true; missed(picked); }
-      const o = 'Ooh, not that one! Being wrong is how the brain gets muscles.';
+      const o = `Ooh, not that one! ${c.nope?.[b.dataset.o] || 'Being wrong is how the brain gets muscles.'}`;
       tell(`<p>${esc(o)} Pick again${retry ? ', or let me teach it another way' : ''}.</p>${retry ? '<button class="btn" id="r">Teach me again</button>' : ''}`);
       if (retry) $('#r').onclick = e2 => { e2.stopPropagation(); retry(picked); };
       speak(o);
@@ -402,14 +414,14 @@ function question(c, { missed, right, after, retry }) {
 }
 let streak = 0;   // right on the first try, in a row
 function check(lesson, i, way = 'say', detour) {
-  const p = prog(lesson.id), last = i + 1 >= lesson.steps.length, s = detour || lesson.steps[i], c = s.check; setBar(lesson.steps.length, i);
+  const p = prog(lesson.id), last = i + 1 >= lesson.steps.length, s = detour || lesson.steps[i], c = s.check; setBar(lesson.steps.length, i); tongue = lesson.tongue;
   question(c, {
     missed: picked => {
-      streak = 0; Learner.record(store.me, way, false); Learner.miss(store.me, { lesson: lesson.title, q: c.q, picked, right: c.options[c.answer] });
+      streak = 0; if (Learner.first(p, c.q)) Learner.record(store.me, way, false); Learner.miss(store.me, { lesson: lesson.title, q: c.q, picked, right: c.options[c.answer] });
       if (!p.missed.includes(i)) p.missed.push(i); save();
     },
     right: wrong => {
-      if (!wrong) { streak++; Learner.record(store.me, way, true); }
+      if (Learner.first(p, c.q) && !wrong) { streak++; Learner.record(store.me, way, true); }
       if (!detour) p.step = last ? i : i + 1;
       save();
       // Three in a row: offer to prove the next step without the talking.
@@ -423,22 +435,23 @@ function rematch() {
   const todo = lessonsAll().flatMap(l => dueIn(l).map(i => ({ l, i }))); let n = 0;
   (function one() {
     if (n >= todo.length) return home();
-    const { l, i } = todo[n], p = prog(l.id); setBar(todo.length, n);
+    const { l, i } = todo[n], p = prog(l.id); setBar(todo.length, n); tongue = l.tongue;
     question(l.steps[i].check, { missed: () => { Learner.rematch(p, i, false, Date.now()); save(); }, right: wrong => { if (!wrong) { Learner.rematch(p, i, true, Date.now()); save(); } }, after: n + 1 < todo.length ? 'Next one' : 'Done!' })(() => { n++; one(); });
   })();
 }
 async function win(lesson) {
-  const p = prog(lesson.id); p.done = true; p.step = 0; save(); setBar(0);
+  const p = prog(lesson.id); p.done = true; p.step = 0; p.seen = []; save(); setBar(0); tongue = lesson.tongue;
   const at = Roux.lessons.indexOf(lesson), next = at >= 0 ? Roux.lessons[at + 1] : null, line = 'YOU DID THAT!';
-  show(`${talk(line, `${lesson.title}: finished.`, true)}<section class="tv" id="tv"></section>
-    <section><h2>What you can do now</h2><ul class="can">${lesson.can.map(c => `<li>${esc(c)}</li>`).join('')}</ul></section>
+  // The app can not see the real cube, so it asks instead of claiming.
+  show(`${talk(line, `${lesson.title}: lesson finished.`, true)}<section class="tv" id="tv"></section>
+    <section><h2>${at >= 0 ? 'Can your real cube do this now?' : 'What you can do now'}</h2><ul class="can">${lesson.can.map(c => `<li>${esc(c)}</li>`).join('')}</ul></section>
     <section class="tongue">${dueIn(lesson).length ? '<button class="btn" id="re">Rematch what got you</button>' : ''}${next ? `<button class="btn go big" id="nx">Next: ${esc(next.title)}</button>` : ''}<button class="btn" id="h">Learn something else</button></section>`, true);
   face('party'); app.onclick = null;
   if (dueIn(lesson).length) $('#re').onclick = rematch;
   if (next) $('#nx').onclick = () => teach(next, prog(next.id).step); $('#h').onclick = home;
-  const tv = $('#tv'); tv.innerHTML = '<h3>Witty Alien</h3><div class="screen"></div>';
+  const tv = $('#tv'); tv.innerHTML = '<h3>A victory clip from Witty Alien’s channel</h3><div class="screen"></div>';
   await speak('You did that! That was all you! I am so proud I could explode!');
-  if (tv.isConnected) clip(tv, pickOne(CLIPS.win));
+  if (tv.isConnected) clip(tv, pickOne(CLIPS.win), true);
 }
 
 // ---------- settings ----------

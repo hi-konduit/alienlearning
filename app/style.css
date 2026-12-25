@@ -53,12 +53,16 @@ button { cursor: pointer; }
 /* a lesson needs the room, so the eyes get smaller */
 body:has(.stage), body:has(main > .tv) { --eye: clamp(64px, min(13vw, 14vh), 170px); }
 
-body:has(.stage.drawn) { --eye: clamp(48px, 8vh, 90px); }
+body:has(.stage.drawn), body:has(.stage.cubed) { --eye: clamp(48px, 8vh, 90px); }
 
 /* mouth */
 main { flex: 1; width: calc(100% - 48px); max-width: 1180px; margin: 0 auto; padding: 0 clamp(18px, 4vw, 56px); display: flex; flex-direction: column; gap: 24px; background: var(--mouth); border: 4px solid var(--dark); border-bottom: 0; border-radius: 5rem 5rem 0 0; overflow: clip; }
 main.slim > :not(.teeth, .tongue) { width: 100%; max-width: 780px; margin-inline: auto; }
 .teeth { display: flex; justify-content: safe center; align-items: flex-start; gap: 8px; margin: -4px 0 0; padding: 0 12px 6px; min-height: 58px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; flex: none; }
+/* more tabs that way */
+.teeth.more-right { mask-image: linear-gradient(to left, transparent, #000 56px); }
+.teeth.more-left { mask-image: linear-gradient(to right, transparent, #000 56px); }
+.teeth.more-left.more-right { mask-image: linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent); }
 .tooth { flex: none; min-height: 48px; padding: 10px 18px 12px; border: 4px solid var(--dark); border-top-width: 4px; border-radius: 0 0 1.7rem 1.7rem; background: var(--tooth); color: var(--dark); font: 700 .98rem/1.2 var(--read); white-space: nowrap; transition: padding .12s; }
 .tooth:hover { background: var(--tongue-hi); }
 .tooth[aria-pressed=true] { background: var(--skin); padding-bottom: 20px; }
@@ -92,7 +96,6 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; width:
 .talk .line.long { font: 500 1.15rem/1.5 var(--read); letter-spacing: 0; max-width: 40em; text-wrap: pretty; }
 .talk form { max-width: 720px; margin: 14px auto 0; }
 .talk .sub { color: var(--soft); margin-top: 8px; }
-.talk pre { display: inline-block; text-align: left; max-width: 100%; margin-top: 14px; }
 
 .panel { background: var(--gum); border-radius: 2rem; padding: 24px 28px; }
 .stage { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(20px, 4vw, 52px); align-items: center; }
@@ -101,15 +104,19 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; width:
 .todo h3 { color: var(--skin-hi); margin-bottom: 6px; }
 .todo p { font-size: 1.2rem; line-height: 1.45; color: var(--tooth); }
 .todo .scr { margin-top: 12px; font: 700 1.3rem/1.6 var(--read); word-spacing: .3em; }
-pre { margin: 0; font: 600 1rem/1.45 ui-monospace, 'JetBrains Mono', Menlo, monospace; color: var(--tooth); white-space: pre; overflow-x: auto; }
 .see { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
-.see svg[role=img] { width: min(100%, 300px, 36vh); min-width: 200px; height: auto; }
+.see > div { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.see > .kit { display: grid; justify-items: stretch; }
+/* The turning cube shrinks with the window, so its buttons stay above the pink bar. */
+#demo svg[role=img] { display: block; margin-inline: auto; width: min(100%, max(170px, min(300px, (100dvh - 640px) * .92))); height: auto; }
+#demo .pic { width: 100%; }
+.stage.cubed { align-items: start; }
+.art { width: min(100%, 470px); height: auto; max-height: max(380px, 100dvh - 390px); font: 600 16px var(--read); }
 /* Draw it: the picture is the star. */
 .see .pic { width: min(100%, max(400px, (100dvh - 400px) * 1.43)); max-width: 100%; height: auto; border-radius: 1.6rem; display: block; }
 .see .load { width: min(100%, 320px); }
 .stage.drawn { grid-template-columns: 1.7fr 1fr; }
 .see p { text-align: center; }
-.see pre { font-size: clamp(.85rem, 1.5vw, 1.2rem); max-width: 100%; }
 .moves { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .moves b { font: 700 1.1rem var(--read); min-width: 42px; text-align: center; padding: 6px 8px; border-radius: 10px; background: var(--gum-hi); color: var(--tooth); }
 .moves b.on { background: var(--skin); color: var(--dark); }
@@ -186,6 +193,7 @@ dialog video { width: 100%; border-radius: 1.4rem; background: #000; display: bl
   .teeth { margin-inline: -18px; padding-inline: 30px; gap: 5px; justify-content: safe center; }
   .stage, .stage.drawn, .course, .answers { grid-template-columns: 1fr; } .left { order: 0; }
   .stage .see { order: -1; }
+  #demo svg[role=img] { width: min(100%, 240px); }
   .course svg { max-width: 170px; margin: 0 auto; }
   .answers { gap: 10px; } .answers .btn { min-height: 62px; }
   .tongue { padding: 14px 12px; gap: 10px; border-radius: 2.2rem 2.2rem 0 0; margin-inline: -8px; width: calc(100% + 16px); }

@@ -9,6 +9,8 @@
   const order = l => WAYS.map((w, i) => [w, i]).sort((a, b) => score(l, b[0]) - score(l, a[0]) || a[1] - b[1]).map(x => x[0]);
   function record(l, way, won) { const r = (l.ways[way] ??= { shown: 0, won: 0 }); r.shown++; if (won) r.won++; }
   function miss(l, m) { l.misses = [m, ...l.misses.filter(x => x.q !== m.q)].slice(0, 12); }
+  // A question counts once in a lesson run: asking it again (after "Teach me again") says nothing new.
+  function first(p, q) { p.seen ??= []; if (p.seen.includes(q)) return false; p.seen.push(q); return true; }
   const best = l => { const w = order(l)[0], r = l.ways[w]; return r && r.shown >= 3 && r.won / r.shown >= 0.5 ? w : null; };
 
   // Questions that come back. p is the saved progress of one lesson.
@@ -29,6 +31,6 @@
     l.misses.slice(0, 5).forEach(m => out.push(`Got wrong in "${m.lesson}": ${m.q} They picked "${m.picked}". Right: "${m.right}"`));
     return out.join('\n').slice(0, 2400);
   }
-  const api = { WAYS, NAMES, fresh, order, record, miss, best, due, rematch, summary, DAY };
+  const api = { WAYS, NAMES, fresh, order, record, miss, first, best, due, rematch, summary, DAY };
   if (typeof module !== 'undefined') module.exports = api; else window.Learner = api;
 })();
