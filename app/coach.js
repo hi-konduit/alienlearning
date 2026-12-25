@@ -15,13 +15,13 @@ window.Stage = (() => {
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.title = 'What Alien draws'; frame.tabIndex = -1; frame.className = 'stage-frame';
     const streams = (plan.needs || []).flatMap(n => Object.keys(n.streams || {}));
-    let dead = false, ready = false, loads = 0, nonce = null, waited = 0, booted = false, from = 0, count = 0, said = '', saidAt = 0, errors = 0;
+    let dead = false, ready = false, loads = 0, nonce = null, waited = 0, booted = false, from = 0, count = 0, said = '', saidAt = 0, next = null, errors = 0;
     const inflight = {}, buttons = new Set(), stats = new Set();
     const post = m => { if (!dead && ready) frame.contentWindow?.postMessage(m, '*'); };  // the frame has no origin to name
     const call = (name, ...a) => { if (!dead) on[name]?.(...a); };
     function stop() {
       if (dead) return; dead = true;
-      clearInterval(beat); removeEventListener('message', hear); frame.remove();  // taking the frame away ends its worker
+      clearInterval(beat); clearTimeout(next); removeEventListener('message', hear); frame.remove();  // taking the frame away ends its worker
     }
     const die = why => { if (dead) return; on.dead?.(why); stop(); };
 
@@ -40,9 +40,13 @@ window.Stage = (() => {
         case 'flood': return die('flood');
         case 'say': {
           const words = str(m.text, 160)?.trim(), now = Date.now();
-          // Not the same line twice in a row, and not more than one every 3 seconds.
-          if (!words || now - saidAt < 3000 || (words === said && now - saidAt < 20000)) return;
-          said = words; saidAt = now; return call('say', words);
+          // Not the same line twice in a row, and not more than one every 3 seconds: the newest line waits its turn.
+          if (!words) return;
+          clearTimeout(next);  // a newer line takes the place of one that still waits
+          if (words === said && now - saidAt < 20000) return;
+          const tell = () => { said = words; saidAt = Date.now(); call('say', words); };
+          if (now - saidAt < 3000) next = setTimeout(tell, 3000 - (now - saidAt)); else tell();
+          return;
         }
         case 'step':
           if (Number.isInteger(m.i) && m.i >= 0 && m.i < (plan.steps || []).length && (m.state === 'now' || m.state === 'done')) call('step', m.i, m.state);

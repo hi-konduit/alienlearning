@@ -4,7 +4,7 @@
     const UP = 148, BENT = 130, DEEP = 100, STRAIGHT = 155, GOAL = 10, W = live.w, H = live.h;
     const recent = [];
     let pose = null, side = 'left', elbow = null, reps = 0, half = 0, ready = 0, started = false, armed = false, over = false;
-    let rep = null, lost = 0, cue = 'Get into a push-up, side on to the camera.', cueAt = 0, saidLost = 0, sag = 0;
+    let feet = 1, rep = null, lost = 0, cue = 'Get into a push-up, side on to the camera.', cueAt = 0, saidLost = 0, sag = 0;
 
     function tell(text, again = 3000) {
       const t = performance.now();
@@ -40,6 +40,7 @@
       const flat = Math.abs(a.y - s.y) * H < Math.abs(a.x - s.x) * W * .8;
       if (!flat) { rep = null; ready = 0; if (t - cueAt > 6000) tell('Get down into a push-up, side on to the camera.'); return; }
       const line = s.y + (a.y - s.y) * (h.x - s.x) / ((a.x - s.x) || 1e-6);
+      feet = a.x < s.x ? 1 : -1;
       sag = body >= STRAIGHT ? 0 : h.y > line ? 1 : -1;
       if (!started) {
         ready ||= t;
@@ -85,13 +86,15 @@
         bone(['Shoulder', 'Hip', 'Ankle'], sag ? '#ff9d2d' : '#6ce600');
         bone(['Shoulder', 'Elbow', 'Wrist'], '#fff');
       }
-      words(g, String(reps), 70, 80, 110);
-      words(g, `of ${GOAL}`, 70, 150, 28);
+      // Above the feet, so nothing covers the face.
+      const across = d => feet > 0 ? d : W - d;
+      words(g, String(reps), across(80), 80, 110);
+      words(g, `of ${GOAL}`, across(80), 150, 28);
       if (elbow != null && started) {  // how deep: full at a bent elbow
         const deep = Math.max(0, Math.min(1, (170 - elbow) / (170 - DEEP)));
-        g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(W - 60, 60, 26, 360);
-        g.fillStyle = deep >= 1 ? '#6ce600' : '#fff'; g.fillRect(W - 60, 60 + 360 * (1 - deep), 26, 360 * deep);
-        words(g, 'depth', W - 47, 444, 22);
+        g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(across(180) - 13, 30, 26, 200);
+        g.fillStyle = deep >= 1 ? '#6ce600' : '#fff'; g.fillRect(across(180) - 13, 30 + 200 * (1 - deep), 26, 200 * deep);
+        words(g, 'depth', across(180), 252, 22);
       }
       words(g, cue, W / 2, H - 34, cue.length > 58 ? 24 : 30);
     });

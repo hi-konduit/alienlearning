@@ -25,6 +25,7 @@ DRIVE = {
     "guitar": "for (const [i, midi] of [40,45,50,55,59,64].entries()) { send('mic.pitch', { t: i*5000, hz: null }); for (let k = 0; k < 20; k++) { send('mic.pitch', { t: i*5000 + k*50, hz: 100, midi, cents: 2, clarity: .95, note: 'E2' }); draw(i*5000 + k*50); } }",
     "gamepad": "for (let t = 0; t < 60000 && !done; t += 100) { words.length = 0; draw(t); const n = ['A','B','X','Y'].indexOf(words[words.length - 1]); if (n >= 0) send('gamepad.state', { t: t + 250, pressed: [n] }); else send('gamepad.state', { t, pressed: [] }); }",
     "drawing": "for (let i = 0; i < 3; i++) { await buttons['Look at my drawing'](); draw(i); }",
+    "plant": "for (const [i, n] of [20, 40, 58, 58, 58, 58, 58, 58].entries()) { send('serial.line', { t: i*500, text: 'moisture: ' + n, numbers: [n] }); draw(i); }",
     "Clap a steady beat": "for (let i = 0; i < 30; i++) { send('mic.onset', { t: 1000 + i*600 }); send('mic.onset', { t: 1050 + i*600 }); draw(i); }",
     "Repot a seedling": "for (let i = 0; i < 2; i++) { await buttons['Look at my pot'](); draw(i); }",
 }

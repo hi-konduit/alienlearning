@@ -47,7 +47,7 @@ Widget API inside the worker (this is also exactly what the AI is told):
 live.w, live.h                         // canvas size, 960 x 540; transparent, the camera picture shows behind it when the plan says backdrop
 live.on(stream, fn)                    // events of section 1, only streams the plan asked for
 live.draw((g, t) => {})                // up to 30 times a second, g = 2D context, already cleared
-live.say(text)                         // Alien says it (max 160 letters, the page drops repeats and more than one every 3 s)
+live.say(text)                         // Alien says it (max 160 letters, the page drops repeats; within 3 s of a line only the newest waits)
 live.step(i, 'now'|'done')             // moves the checklist
 live.stat(name, value)                 // small numbers beside the stage, max 4
 live.button(name, fn)                  // max 4, drawn by the page

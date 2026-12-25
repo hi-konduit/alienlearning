@@ -165,16 +165,16 @@
       const now = S.stage(state), wanted = new Set(now.next.filter(p => !p.done).map(p => p.home));
       g.fillStyle = 'rgba(10,33,0,.95)'; g.fillRect(0, 0, W, H);
       words(g, now.at === 4 && !now.moves ? 'Solved!' : `Now: ${now.name}`, W / 2, 30, 34);
-      const list = now.next.length > 0, x = list ? [110, 370] : [260, 700];
+      const list = now.next.length > 0, x = list ? [145, 415] : [260, 700];
       solid(g, x[0], list ? 210 : 230, list ? 58 : 80, -1, wanted);
       solid(g, x[1], list ? 210 : 230, list ? 58 : 80, 1, wanted);
       words(g, 'from the front left', x[0], list ? 370 : 420, 18);
       words(g, 'from the front right', x[1], list ? 370 : 420, 18);
       if (list) {
-        words(g, 'Pieces for this block', 520, 90, 24, 420, 'left');
+        words(g, 'Pieces for this block', 570, 90, 24, 370, 'left');
         now.next.forEach((p, n) => {
-          words(g, `${p.done ? '✓ ' : ''}${cap(p.name)}`, 520, 132 + n * 66, 22, 420, 'left');
-          words(g, p.where, 520, 158 + n * 66, 18, 420, 'left');
+          words(g, `${p.done ? '✓ ' : ''}${cap(p.name)}`, 570, 132 + n * 66, 22, 370, 'left');
+          words(g, p.where, 570, 158 + n * 66, 18, 370, 'left');
         });
         if (now.note) words(g, now.note, W / 2, H - 40, 24);
       } else {

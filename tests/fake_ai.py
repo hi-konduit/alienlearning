@@ -122,7 +122,40 @@ live.draw(g => {
 });""",
 }
 
-PLANS = {"guitar": GUITAR, "gamepad": GAMEPAD, "drawing": DRAWING}
+PLANT = {
+    "title": "Water your plant right", "why": "Your sensor board sends how wet the soil is. It can't tell if the plant is ill.",
+    "needs": [{"kind": "serial", "streams": {"serial.line": {"baud": 9600}}, "why": "to read the soil sensor", "must": True}],
+    "backdrop": None, "setup": "Push the sensor into the soil and plug the board in with its USB cable.",
+    "steps": steps(("Read the soil", "Let us see how thirsty it is!", "Leave the sensor still and watch the number."),
+                   ("Water slowly", "Little sips! Not a flood.", "Pour a little water, wait, and stop inside the green band.")),
+    "safety": "Keep water away from the board and the cable.", "libs": [],
+    "code": """let wet = null, since = 0, past = [];
+live.step(0, 'now');
+live.on('serial.line', e => {
+  const n = e.numbers && e.numbers[0];
+  if (n == null || n < 0 || n > 100) return;
+  if (wet === null) { live.step(0, 'done'); live.step(1, 'now'); }
+  wet = n; past.push(n); if (past.length > 60) past.shift();
+  live.stat('Soil', Math.round(n) + '% wet');
+  if (n >= 55 && n <= 70) {
+    since = since || e.t;
+    live.say('Stop there! That is just right.');
+    if (e.t - since > 1500) { live.step(1, 'done'); live.finish('The soil settled at ' + Math.round(n) + '% wet, inside the 55 to 70 band.'); }
+  } else { since = 0; live.say(n < 55 ? 'Still dry. Pour a little more, then wait.' : 'Too wet! Stop and let it drain.'); }
+});
+live.draw(g => {
+  const y = v => 480 - v * 4;
+  g.fillStyle = '#2d272e'; g.fillRect(60, 80, 620, 400);
+  g.fillStyle = 'rgba(108,230,0,.35)'; g.fillRect(60, y(70), 620, y(55) - y(70));
+  g.fillStyle = '#fff'; g.font = '24px sans-serif'; g.textAlign = 'left'; g.fillText('just right', 72, y(62));
+  g.strokeStyle = '#ffd600'; g.lineWidth = 8; g.beginPath();
+  past.forEach((v, i) => g[i ? 'lineTo' : 'moveTo'](70 + i * 10, y(v))); g.stroke();
+  g.textAlign = 'center'; g.font = 'bold 90px sans-serif'; g.fillText(wet === null ? '...' : Math.round(wet) + '%', 820, 270);
+  g.font = '28px sans-serif'; g.fillText('soil wetness', 820, 320);
+});""",
+}
+
+PLANS = {"plant": PLANT, "guitar": GUITAR, "gamepad": GAMEPAD, "drawing": DRAWING}
 LOOK = {"see": "A sheet of paper with a light egg shape on it.", "verdict": "yes", "say": "I see it! That egg is a great start."}
 
 
@@ -130,6 +163,8 @@ def canned(words):
     """A sensible answer for what the app asked."""
     if "Plan a live lesson" in words:
         goal = words.split("<goal>\n", 1)[-1].split("\n</goal>", 1)[0].lower()
+        if any(w in goal for w in ("plant", "soil", "garden")):
+            return PLANT
         if any(w in goal for w in ("guitar", "tune", "string", "music")):
             return GUITAR
         if any(w in goal for w in ("game", "react", "thumb", "button")):

@@ -43,6 +43,15 @@ To try the app with no key and no internet, run the pretend AI and pick **Other*
 python3 tests/fake_ai.py 8499
 ```
 
+## Live Lab
+Say what you want to learn, and Alien coaches you live with what you have connected: camera, microphone, MIDI keyboard, game controller, Arduino or other serial board, USB controls, Bluetooth sensors, phone motion or the computer keyboard. The AI plans the steps and writes a small live widget for your goal.
+- **Ready without AI:** scan a cube, push-ups, play the keys, keep a beat, show your work.
+- **You are in charge:** nothing opens before you press Connect, and Stop turns everything off. Alien only listens to devices and never sends anything to them.
+- **Pictures:** body and hand tracking run on this computer. A picture goes to the AI only after you say yes.
+- **The widget is locked in:** it runs in a sandbox with no internet, no files and no way to the rest of the app. Alien tries it first, and stops it when it freezes. The details are in [LAB.md](LAB.md).
+- **Browsers:** Chrome and Edge can use all of it. Firefox and Safari can't use some devices, and Alien says which. Phones need a secure (https) page for the camera, which the app does not have.
+- **Body and hand tracking** needs one download of 27 MB: `python3 tools/get_vision.py`
+
 ## Alien's voice
 Alien talks as a hyped Space Alien. The voice is Piper plus our own effect (`alien_voice.py`), made on this PC in well under a second. It needs one file:
 ```
@@ -78,6 +87,7 @@ Put `qwen-talker-1.7b-base-Q8_0.gguf` and `qwen-tokenizer-12hz-Q8_0.gguf` in `~/
 ```
 node --test tests/
 .venv/bin/python -m unittest discover -s tests
+.venv/bin/python tests/all.py    # both, side by side: about three times as fast
 ```
 `tests/test_page.py` drives the page in a real browser. It is skipped if Playwright is not installed.
 `tools/make_tables.js` makes `app/tables.js`. `IDEA.md` and `PLAN.md` are the first idea, from before this app was built.

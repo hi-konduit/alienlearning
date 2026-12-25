@@ -9,6 +9,7 @@ from unittest import mock
 import test_server  # sets the test folders before the server is imported
 from test_server import server
 from fake_ai import Fake, DRAWING
+from test_devices import GADGETS
 
 try:
     from playwright.sync_api import sync_playwright
@@ -229,6 +230,12 @@ class Lab(unittest.TestCase):
         next(f for f in p.frames if f.url.endswith("stage.html")).evaluate("() => { for (let i = 0; i < 1000; i++) parent.postMessage({ type: 'error', text: 'x' }, '*'); }")
         self.until(p, "got.dead === 'flood'")
 
+    def test_the_newest_line_waits_its_turn(self):
+        p = self.open()
+        self.run_widget(p, "live.say('one'); live.say('two'); live.say('three');")
+        self.until(p, "got.say.length === 2")
+        self.assertEqual(p.evaluate("got.say"), ["one", "three"])
+
     def test_wrong_types_do_no_harm(self):
         p = self.open()
         self.run_widget(p, """
@@ -417,6 +424,22 @@ class Lab(unittest.TestCase):
         self.assertIn(p.evaluate("Roux.lessons[0].steps[0].title"), p.input_value("#labgo input"))
 
     # ---------- recipes ----------
+    def test_a_board_with_a_sensor_coaches_a_garden(self):
+        """No recipe knows about plants: the plan comes from the (pretend) AI and the numbers from a pretend Arduino."""
+        self.ai()
+        p = self.open(script=GADGETS.replace("opened.asks", "[]"))
+        self.to_lab(p, "learn when to water my plant")
+        p.wait_for_selector("#start"); self.connect(p, "serial"); p.click("#start")
+        p.wait_for_selector(".lab iframe")
+        for level in (20, 20, 35, 50, *[58] * 20):
+            if p.locator("#sum").count():
+                break  # the lesson is over, and that closed the port
+            p.evaluate("n => gear.port.isOpen && gear.send(`moisture: ${n}\\n`)", level); p.wait_for_timeout(400)
+            if level == 50:
+                self.shot(p, "arduino-plant")
+        p.wait_for_selector("#sum:has-text('58')")
+        self.assertFalse(p.evaluate("gear.port.isOpen"))
+
     def test_cube_scan_reads_a_real_scramble_from_the_camera(self):
         """A made camera video of a scrambled cube in warm light, side by side as the recipe asks for them."""
         p = self.open()
@@ -447,6 +470,8 @@ class Lab(unittest.TestCase):
             self.connect(p, "camera"); p.click("#start")
             for side in range(1, 6):
                 p.wait_for_selector(f".stats b:has-text('{side + 1} of 6')", timeout=90000)
+                if side == 2:
+                    p.wait_for_timeout(700); self.shot(p, "cube-scan-guiding")
             p.wait_for_selector(".stats b:has-text('%s')" % made["stage"], timeout=90000)
             self.assertIn(made["stage"], p.inner_text(".says"))
             p.wait_for_selector(".checklist li.done >> nth=1")
