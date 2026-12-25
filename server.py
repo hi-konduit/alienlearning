@@ -1,19 +1,16 @@
-"""Alien Learning server. Runs on this PC only (127.0.0.1) and keeps the Hack Club key away from the page."""
+"""Alien Learning server. Runs on this PC only (127.0.0.1) and keeps the AI key away from the page."""
 import asyncio, base64, hashlib, io, json, os, random, re, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, wave
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import alien_voice, drawing
+import alien_voice, coach, drawing, provider
+from provider import API, CONFIG, KEY_FILE, MODEL, Oops, pictures, read_key, save_key
 
 ROOT = Path(__file__).resolve().parent
 PORT = int(os.environ.get("ALIEN_PORT", "8420"))
-CONFIG = Path(os.environ.get("ALIEN_CONFIG", Path.home() / ".config/alien-learning"))
 CACHE = Path(os.environ.get("ALIEN_CACHE", Path.home() / ".cache/alien-learning/voice"))
-KEY_FILE = CONFIG / "hackclub.key"
-API = os.environ.get("ALIEN_API", "https://ai.hackclub.com/proxy/v1")
-MODEL = "deepseek/deepseek-v4.1-flash-1214"
 VOICE = "en-US-GuyNeural"
 MAX_BODY = 40 * 1024 * 1024
 # The learner's own voice: Qwen3-TTS on this PC's graphics card. Nothing about it leaves the PC.
@@ -25,6 +22,8 @@ MINE = CONFIG / "voice"
 SCRIPT = """BRILLIANT! ALIEN GAMBIT! MY GAMBIT! MY LEGACY! ARE YOU NOT ENTERTAINED?! I just learned the craziest thing EVER, and nobody can stop me now! You got this! One more try! LET'S GO! THAT WAS ALL YOU!"""
 one_voice = threading.Lock()  # one line at a time on the graphics card
 WAYS = ("tiny", "nickname", "story", "draw")
+# A 16 by 16 green square, to see if a vision model takes a picture at all.
+DOT = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mPIecZAEmIY1TCqYfhqAAAdalIQIpEmdAAAAABJRU5ErkJggg=="
 
 COACH = """You are Alien, the coach in the app Alien Learning. You are a green alien who is wildly, joyfully hyped about whatever is being learned.
 How you talk:
@@ -48,70 +47,29 @@ STEP = """{"title": "2 to 5 words",
  "check": {"q": "a question that tests the idea, not the joke", "options": ["4 different short answers, exactly one correct"], "answer": 0, "why": "why the correct one is right, 1 or 2 sentences", "nope": ["one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words. Never mention the right option, its value or the rule that picks it; for the right one an empty string"]}}"""
 
 
-class Oops(Exception):
-    """A problem the learner should see, in plain words."""
-    def __init__(self, text, code=502, **more):
-        super().__init__(text)
-        self.code, self.more = code, more  # more: extra facts for the page
-
-
 def next_midnight():
     """When Hack Club's daily money comes back (midnight UTC). The page shows it on the student's own clock."""
     day = datetime.now(timezone.utc).date() + timedelta(days=1)
     return datetime(day.year, day.month, day.day, tzinfo=timezone.utc).isoformat()
 
 
-def read_key():
-    try:
-        return KEY_FILE.read_text().strip()
-    except FileNotFoundError:
-        return ""
-
-
-def save_key(key):
-    CONFIG.mkdir(parents=True, exist_ok=True, mode=0o700)
-    tmp = KEY_FILE.with_suffix(".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write(key)
-    tmp.replace(KEY_FILE)
-
-
-def ask(content, *, think=True, key=None, tokens=16000, timeout=110):
-    """One call to DeepSeek through Hack Club AI. Returns the parsed JSON object."""
-    key = key or read_key()
-    if not key:
+def ask(content, *, think=True, key=None, tokens=16000, timeout=110, prov=None):
+    """One call to the AI in use (provider.py). Returns the parsed JSON object. key: a Hack Club key to try."""
+    p = prov or (provider.hackclub(key) if key else provider.active())
+    if not provider.ready(p):
         raise Oops("I need your Hack Club key first. Open Settings and paste it in.", 401)
-    body = {
-        "model": MODEL, "max_tokens": tokens, "response_format": {"type": "json_object"},
-        # Without thinking this model gets details wrong (it misplaced guitar fingers), so lessons think.
-        "reasoning": {"effort": think if isinstance(think, str) else "high"} if think else {"enabled": False},
-        "messages": [{"role": "system", "content": COACH}, {"role": "user", "content": content}],
-    }
-    req = urllib.request.Request(API + "/chat/completions", json.dumps(body).encode(),
-                                 {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+    seeing = isinstance(content, list) and any(x.get("type") != "text" for x in content)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            data = json.load(r)
-    except urllib.error.HTTPError as e:
-        raise Oops({401: "Hack Club says that key is not right. Copy it again and paste it in Settings.",
-                    402: "Today's AI money is used up.",
-                    403: "Hack Club blocked this. Your account may need identity verification.",
-                    413: "That file is too big for the AI. Try a smaller one.",
-                    429: "Too many questions at once. Wait a minute and try again."}
-                   .get(e.code, f"Hack Club AI had a problem (error {e.code}). Try again."), e.code if e.code in (401, 402, 403, 413, 429) else 502,
-                   **({"back": next_midnight()} if e.code == 402 else {}))
-    except (urllib.error.URLError, TimeoutError, OSError):
-        raise Oops("I can't reach Hack Club AI. Check your internet and try again.")
+        text, why = provider.chat(p, p["vision"] if seeing else p["model"],
+                                  [{"role": "system", "content": COACH}, {"role": "user", "content": content}], think, tokens, timeout)
+    except Oops as e:
+        if e.code == 402 and p["preset"] == "hackclub":
+            e.more["back"] = next_midnight()
+        raise
     try:
-        text = data["choices"][0]["message"]["content"].strip()
-        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
-        out = json.loads(text)
-        if not isinstance(out, dict):
-            raise ValueError
-        return out
-    except (KeyError, IndexError, TypeError, ValueError, AttributeError) as e:
-        print("unreadable answer:", type(e).__name__, str(e)[:200], (data.get("choices") or [{}])[0].get("finish_reason"), file=sys.stderr, flush=True)
+        return provider.parse(text)
+    except ValueError:
+        print("unreadable answer:", len(text), "letters, stopped:", why, file=sys.stderr, flush=True)
         raise Oops("My brain scrambled that answer. Try again.")
 
 
@@ -191,14 +149,6 @@ def youtube_text(url):
             if text.strip():
                 return re.sub(r"\s+", " ", text)[:60000]
     raise Oops("I could not get the words from that video. It may have no English captions, or YouTube said to slow down.", field="link")
-
-
-IMAGE = re.compile(r"data:image/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+\Z")
-
-
-def pictures(items, most):
-    out = [i for i in items or [] if isinstance(i, str) and IMAGE.match(i)][:most]
-    return [{"type": "image_url", "image_url": {"url": i}} for i in out]
 
 
 def make_lesson(b):
@@ -546,10 +496,45 @@ def set_key(b):
         raise Oops("That does not look like a key. Copy it again from ai.hackclub.com.", 400)
     ask('Reply with {"ok": true}', think=False, key=key, tokens=50, timeout=30)
     save_key(key)
+    provider.use("hackclub")
     return {"ok": True}
 
 
-ROUTES = {"/api/lesson": make_lesson, "/api/ask": answer, "/api/fix": fix, "/api/teach": teach_back, "/api/look": look, "/api/draw": draw, "/api/key": set_key, "/api/voice": set_voice}
+def test_provider(p):
+    """A tiny real question. A vision model of its own gets a tiny picture too."""
+    ask('Reply with {"ok": true}', think=False, tokens=1000, timeout=40, prov=p)
+    if p["vision"] != p["model"]:
+        try:
+            ask([{"type": "text", "text": 'Reply with {"ok": true}'}, {"type": "image_url", "image_url": {"url": DOT}}], think=False, tokens=1000, timeout=40, prov=p)
+        except Oops as e:
+            raise Oops(f"The vision model did not work. {e}", e.code, field="vision")
+
+
+def set_provider(b):
+    provider.save(b, test_provider)
+    return provider.state()
+
+
+def use_provider(b):
+    provider.use(str(b.get("id") or ""))
+    return provider.state()
+
+
+def remove_provider(b):
+    provider.remove(str(b.get("id") or ""))
+    return provider.state()
+
+
+def status():
+    p = provider.active()
+    return {"app": "alien-learning", "key": provider.ready(p), "model": p["model"], "voice": voice_state(),
+            "ai": {"name": p["name"], "model": p["model"], "vision": p["vision"]}}
+
+
+ROUTES = {"/api/lesson": make_lesson, "/api/ask": answer, "/api/fix": fix, "/api/teach": teach_back, "/api/look": look, "/api/draw": draw, "/api/key": set_key, "/api/voice": set_voice,
+          "/api/provider": set_provider, "/api/provider/use": use_provider, "/api/provider/remove": remove_provider,
+          "/api/provider/models": lambda b: {"models": provider.models(b)},
+          "/api/coach/plan": lambda b: coach.plan(b, ask), "/api/coach/look": lambda b: coach.look(b, ask)}
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -589,7 +574,9 @@ class Handler(SimpleHTTPRequestHandler):
         if not self.local():
             return self.reply(403, {"error": "Not allowed."})
         if self.path == "/api/status":
-            return self.reply(200, {"app": "alien-learning", "key": bool(read_key()), "model": MODEL, "voice": voice_state()})
+            return self.reply(200, status())
+        if self.path == "/api/provider":
+            return self.reply(200, provider.state())
         super().do_GET()
 
     def do_POST(self):
