@@ -164,6 +164,8 @@ window.Coach = (() => {
     run.offs.forEach(off => off()); run.stage?.stop(); clearInterval(run.clock); run = null;
   }
   function closeAll() { endRun(); conns.clear(); devices()?.stopAll(); }
+  // Another home tab: a device tried out here must not stay on out of sight.
+  function away() { const panel = app.querySelector('#labdevices'); if (panel) panel.open = false; devices()?.stopAll(); }
   // Called by app.js before it draws any other screen: nothing stays on behind the learner's back.
   function leave() { if (inside) return; closeAll(); document.body.classList.remove('lab-on'); }
 
@@ -177,6 +179,7 @@ window.Coach = (() => {
       <form class="askbox" id="labgo"><input name="goal" aria-label="What do you want to learn?" placeholder="What do you want to learn?" autocomplete="off" maxlength="${GOAL}"><button class="btn go">Plan it</button></form>
       <p class="err" id="labwhy" role="alert"></p><div id="labfit"></div>
       <p class="note" id="labdev" role="status">Looking for your devices…</p>
+      <details id="labdevices" hidden><summary class="chip">Try my devices</summary><div></div></details>
       <h3>Ready to go, no AI needed</h3><div class="recipes">${Recipes.map(card).join('')}</div>`;
     const form = box.querySelector('form'), input = form.goal, why = box.querySelector('#labwhy');
     const fit = () => { const f = fits(input.value).slice(0, 2); box.querySelector('#labfit').innerHTML = f.length ? `<p class="note">A ready one fits this:</p><div class="row">${f.map(r => `<button type="button" class="chip" data-r="${esc(r.id)}">Use ${esc(r.title)}</button>`).join('')}</div>` : ''; };
@@ -199,6 +202,11 @@ window.Coach = (() => {
       setup(r.plan, r.title);
     };
     if (!devices()) { box.querySelector('#labdev').textContent = 'This copy of the app can’t look for devices.'; return; }
+    const panel = box.querySelector('#labdevices');
+    if (devices().panel) {
+      panel.hidden = false;
+      panel.ontoggle = () => { if (panel.open) devices().panel(panel.querySelector('div')); else devices().stopAll(); };
+    }
     scan().then(found => {
       const line = box.querySelector('#labdev'); if (!line) return;
       // Serial, USB and Bluetooth only say "ask" until one is picked: that is no sign that one is there.
@@ -497,5 +505,5 @@ window.Coach = (() => {
   // "Do it live" on a lesson step.
   function doLive(goal) { tab = 'lab'; wanted = goal.slice(0, GOAL); store.labGoal = wanted; save(); home(); app.querySelector('#labgo input')?.focus(); }
   addEventListener('pagehide', closeAll);
-  return { pane, leave, doLive, setup, live };
+  return { pane, away, leave, doLive, setup, live };
 })();

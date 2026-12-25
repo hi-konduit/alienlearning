@@ -400,6 +400,16 @@ class Lab(unittest.TestCase):
         p.wait_for_selector("#labgo")
         self.assertEqual(p.evaluate("[cam.readyState, Devices.connected('camera'), document.querySelectorAll('iframe').length]"), ["ended", None, 0])
 
+    def test_a_device_tried_on_the_tab_is_off_on_another_tab(self):
+        p = self.open()
+        self.to_lab(p)
+        p.click("#labdevices summary")
+        p.click("#labdevices li[data-kind=camera] >> text=Connect")
+        p.wait_for_selector("#labdevices li[data-kind=camera] >> text=● Live")
+        p.evaluate("window.cam = Devices.connected('camera').video.srcObject.getVideoTracks()[0]")
+        p.click("nav.teeth >> text=About you")
+        self.assertEqual(p.evaluate("[cam.readyState, Devices.connected('camera')]"), ["ended", None])
+
     def test_do_it_live_brings_the_step_along(self):
         p = self.open()
         p.evaluate("teach(Roux.lessons[0], 0)")

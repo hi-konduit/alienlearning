@@ -5,6 +5,8 @@ body.lab-on { --eye: clamp(44px, 7vh, 80px); }
 [data-pane=lab] .askbox { max-width: 720px; margin-inline: auto; width: 100%; }
 .recipes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; text-align: left; }
 
+#labdevices summary { display: inline-flex; align-items: center; list-style: none; cursor: pointer; } #labdevices[open] summary { margin-bottom: 10px; }
+#labdevices { text-align: left; } #labdevices summary { display: flex; justify-content: center; width: max-content; margin-inline: auto; }
 .warn { border: 3px solid var(--tongue); }
 .plan-steps { margin: 8px 0 0; padding-left: 1.4em; } .plan-steps li { margin-bottom: 6px; }
 .need { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; background: var(--gum); border: 3px solid var(--gum); border-radius: 1.6rem; padding: 16px 20px; margin-top: 12px; }
