@@ -54,6 +54,7 @@ Put `qwen-talker-1.7b-base-Q8_0.gguf` and `qwen-tokenizer-12hz-Q8_0.gguf` in `~/
 ## Tests
 ```
 node --test tests/
-.venv/bin/python -m unittest tests/test_server.py
+.venv/bin/python -m unittest discover -s tests
 ```
+`tests/test_page.py` drives the page in a real browser. It is skipped if Playwright is not installed.
 `tools/make_tables.js` makes `app/tables.js`. `IDEA.md` and `PLAN.md` are the first idea, from before this app was built.

@@ -1,6 +1,7 @@
 """Alien Learning server. Runs on this PC only (127.0.0.1) and keeps the Hack Club key away from the page."""
 import asyncio, base64, hashlib, io, json, os, random, re, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, wave
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timedelta, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -49,9 +50,15 @@ STEP = """{"title": "2 to 5 words",
 
 class Oops(Exception):
     """A problem the learner should see, in plain words."""
-    def __init__(self, text, code=502):
+    def __init__(self, text, code=502, **more):
         super().__init__(text)
-        self.code = code
+        self.code, self.more = code, more  # more: extra facts for the page
+
+
+def next_midnight():
+    """When Hack Club's daily money comes back (midnight UTC). The page shows it on the student's own clock."""
+    day = datetime.now(timezone.utc).date() + timedelta(days=1)
+    return datetime(day.year, day.month, day.day, tzinfo=timezone.utc).isoformat()
 
 
 def read_key():
@@ -88,11 +95,12 @@ def ask(content, *, think=True, key=None, tokens=16000, timeout=110):
             data = json.load(r)
     except urllib.error.HTTPError as e:
         raise Oops({401: "Hack Club says that key is not right. Copy it again and paste it in Settings.",
-                    402: "Today's $3 of Hack Club AI is used up. It comes back at midnight UTC.",
+                    402: "Today's AI money is used up.",
                     403: "Hack Club blocked this. Your account may need identity verification.",
                     413: "That file is too big for the AI. Try a smaller one.",
                     429: "Too many questions at once. Wait a minute and try again."}
-                   .get(e.code, f"Hack Club AI had a problem (error {e.code}). Try again."), e.code if e.code in (401, 402, 403, 413, 429) else 502)
+                   .get(e.code, f"Hack Club AI had a problem (error {e.code}). Try again."), e.code if e.code in (401, 402, 403, 413, 429) else 502,
+                   **({"back": next_midnight()} if e.code == 402 else {}))
     except (urllib.error.URLError, TimeoutError, OSError):
         raise Oops("I can't reach Hack Club AI. Check your internet and try again.")
     try:
@@ -169,7 +177,7 @@ def youtube_text(url):
     """Words spoken in a YouTube video, from its captions."""
     m = re.search(r"(?:v=|youtu\.be/|shorts/|embed/|live/)([\w-]{11})(?![\w-])", url)
     if not m:
-        raise Oops("That does not look like a YouTube video link.", 400)
+        raise Oops("That does not look like a YouTube video link.", 400, field="link")
     with tempfile.TemporaryDirectory() as d:
         try:
             subprocess.run(["yt-dlp", "-q", "--no-warnings", "--no-playlist", "--skip-download", "--write-subs", "--write-auto-subs",
@@ -182,7 +190,7 @@ def youtube_text(url):
             text = " ".join("".join(s.get("utf8", "") for s in e.get("segs", [])).strip() for e in events)
             if text.strip():
                 return re.sub(r"\s+", " ", text)[:60000]
-    raise Oops("I could not get the words from that video. It may have no English captions, or YouTube said to slow down.")
+    raise Oops("I could not get the words from that video. It may have no English captions, or YouTube said to slow down.", field="link")
 
 
 IMAGE = re.compile(r"data:image/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+\Z")
@@ -194,7 +202,7 @@ def pictures(items, most):
 
 
 def make_lesson(b):
-    topic = str(b.get("topic") or "").strip()[:300]
+    topic = str(b.get("topic") or "").strip()[:100]
     level = str(b.get("level") or "a little").strip()[:200]
     source, parts = str(b.get("notes") or "").strip()[:60000], pictures(b.get("images"), 12)
     link = str(b.get("link") or "").strip()[:300]
@@ -299,7 +307,7 @@ def try_draw(prompt, idea, think="low"):
         out["wrong"] = [str(e)]
     except RuntimeError as e:
         print("drawing check failed:", e, file=sys.stderr, flush=True)
-        raise Oops("I can't check my drawings on this computer, so I won't show one. The README says what to install.", 501)
+        raise Oops("I can't check my drawings on this computer, so I won't show one.", 501)
     except Oops as e:
         if e.code != 502:  # no key, no money left or too many questions: trying again does not help
             raise
@@ -506,7 +514,8 @@ def my_speech(text):
 def speech(text, mine=False, tongue=None):
     """Alien talking: the fast space alien voice, or the learner's own slow one if they picked it. Microsoft's voice is the backup."""
     import edge_tts
-    text = re.sub(r"\b([RLUDFBMrl])'", r"\1 prime", str(text))[:1200].strip()
+    # A cube move like R' is said "R tick", the words the lessons explain. Not the l in a word like l'eau.
+    text = re.sub(r"\b([RLUDFBMrl])'(?![^\W\d_])", r"\1 tick", str(text))[:1200].strip()
     # Say shouted words as words. Short ones like DNA and USA stay as letters.
     text = re.sub(r"\b(?:[A-Z]{4,}|YES|YOU|NOT|ANY|ALL|NOW|TWO|ONE|BIG|GO|NO|DO|IT|THE)\b", lambda m: m[0].capitalize(), text)
     if not text:
@@ -600,7 +609,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply(404, {"error": "Nothing here."})
             self.reply(200, ROUTES[self.path](body))
         except Oops as e:
-            self.reply(e.code, {"error": str(e)})
+            self.reply(e.code, {"error": str(e), **e.more})
         except (ValueError, AttributeError, TypeError):
             self.reply(400, {"error": "I could not read that."})
         except Exception as e:

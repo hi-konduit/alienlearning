@@ -43,6 +43,8 @@
       return { ...s, p, n };
     });
   }
+  // Is this sticker in a layer that m turns? A centre in that layer stays in its place, and still counts.
+  const turns = (k, m) => MOVES[m[0]][1].includes(k.p[AXIS[MOVES[m[0]][0]]]);
   const run = (state, alg) => parse(alg).reduce(move, state);
   const invert = alg => parse(alg).reverse().map(m => m.includes('2') ? m : m.includes("'") ? m[0] : m + "'").join(' ');
 
@@ -66,7 +68,7 @@
   const GREY = '#454d49';
 
   // Isometric drawing. view 'right' shows F and R, 'left' shows L and F. paint picks each sticker's colour itself.
-  function svg(state, { keep = 'all', view = 'right', label = 'Rubik’s cube', paint } = {}) {
+  function svg(state, { keep = 'all', view = 'right', label = 'Rubik’s cube', paint, sides } = {}) {
     let s = state.map(k => ({ ...k, fill: paint ? paint(k) : KEEP[keep](k) ? HEX[k.c] : GREY }));
     const spin = a => { s = s.map(k => ({ ...k, p: TURN[a](k.p), n: TURN[a](k.n) })); };
     if (view === 'left') for (let i = 0; i < 3; i++) spin('y');
@@ -82,8 +84,11 @@
       });
       parts.push(poly(pts, k.fill));
     }
+    // Which side is which, written on the three you can see.
+    if (sides) for (const [x, y, name] of [[120, 47, 'TOP'], ...(view === 'left' ? [[69, 136, 'LEFT'], [171, 136, 'FRONT']] : [[69, 136, 'FRONT'], [171, 136, 'RIGHT']])])
+      parts.push(`<text x="${x}" y="${y}" text-anchor="middle" font-size="19" font-weight="700" fill="#fff" stroke="#0a2100" stroke-width="5" paint-order="stroke">${name}</text>`);
     return `<svg viewBox="12 -20 216 238" role="img" aria-label="${label}">${parts.join('')}</svg>`;
   }
-  const api = { solved, move, run, parse, invert, svg, home, KEEP, HEX, GREY };
+  const api = { solved, move, turns, run, parse, invert, svg, home, KEEP, HEX, GREY };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Cube = api;
 })(this);

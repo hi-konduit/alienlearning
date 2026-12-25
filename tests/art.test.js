@@ -51,3 +51,9 @@ test('each wrong answer has its own reason, and it moves with the answer', () =>
     c.nope.forEach((why, i) => assert.equal(!why, i === c.answer, c.q));
   }
 });
+test('the magic four colour every square their layers turn, the centres too', () => {
+  const n = {};
+  for (const [, m, body] of pic('safe').matchAll(/<g data-move="(\w)">(.*?)<\/g>/gs)) n[m] = (body.match(/#6ce600|#ff6b9d/g) || []).length;
+  // visible squares (top, front, right) in the layers each move turns
+  assert.deepEqual(n, { R: 15, r: 21, M: 6, U: 15, L: 6, F: 15, B: 6, D: 6 });
+});

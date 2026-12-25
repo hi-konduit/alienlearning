@@ -125,7 +125,7 @@
     },
     safe() {
       const cube = (m, x, y, safe) => {
-        const moved = k => { const now = C.move([k], m)[0]; return now.p.join() + now.n.join() !== k.p.join() + k.n.join() || (k.p.filter(Boolean).length === 1 && inLayer(k, m)); };
+        const moved = k => C.turns(k, m);
         return `<g data-move="${m}">${mini(x, y, 78, { paint: k => moved(k) ? safe ? GREEN : PINK : GREY, label: `${m} turns the coloured part` })}${text(x + 39, y + 106, m, { size: 20 })}</g>`;
       };
       return [306, text(W / 2, 20, 'SAFE: the left brick stays', { size: 18, fill: GREEN }) + ['R', 'r', 'M', 'U'].map((m, i) => cube(m, 9 + i * 88, 30, true)).join('')
@@ -157,15 +157,16 @@
       for (const [q, r] of [[0, 0], [2, 0], [0, 2], [2, 2]]) out += box(x + q * c + 4, y + r * c + 4, c - 8, c - 8, '#ffd600') + text(x + q * c + c / 2, y + r * c + c / 2 + 11, '?', { size: 32, fill: INK });
       return [306, out + text(W / 2, 272, 'Only these four: how many') + text(W / 2, 294, 'have yellow facing up?')];
     },
+    // One view to a row, so the yellow marks stay big on a phone.
     sune() {
-      const picks = R.lessons[2].steps[1].pick.options.slice(0, 3), words = [['yellow', 'on LEFT'], ['yellow', 'on TOP'], ['yellow', 'facing YOU']];
+      const picks = R.lessons[2].steps[1].pick.options.slice(0, 3), words = [['yellow', 'on LEFT'], ['yellow', 'on TOP'], ['yellow', 'facing YOU']], c = 44;
       let out = text(W / 2, 20, 'Turn the top until the CIRCLED corner') + text(W / 2, 40, '(front left) looks like this:');
       picks.forEach((o, i) => {
-        const x = 26 + i * 118, y = 92, state = o.cube.start === undefined ? after(o.cube.alg) : C.run(S, o.cube.start);
-        out += text(x + 36, 68, `${i} yellow`, { size: 17 }) + top(x, y, 24, { state, keep: 'hats' }) + `<circle cx="${x + 12}" cy="${y + 60}" r="19" fill="none" stroke="#fff" stroke-width="3"/>`
-          + text(x + 36, 198, words[i][0]) + text(x + 36, 218, words[i][1]);
+        const x = 40, y = 80 + i * 188, state = o.cube.start === undefined ? after(o.cube.alg) : C.run(S, o.cube.start), say = (dy, w, size = 22) => text(278, y + dy, w, { size });
+        out += top(x, y, c, { state, keep: 'hats' }) + `<circle cx="${x + c / 2}" cy="${y + c * 2.5}" r="${c * .74}" fill="none" stroke="#fff" stroke-width="5"/>`
+          + say(34, `${i} yellow`, 27) + say(82, words[i][0]) + say(110, words[i][1]);
       });
-      return [290, out + text(W / 2, 248, 'Then do Sune:') + tiles(R.SUNE, W / 2, 256)];
+      return [690, out + text(W / 2, 646, 'Then do Sune:') + tiles(R.SUNE, W / 2, 654)];
     },
     pair() {
       const state = after(BOTH), corner = (f, c) => at(state, f, c, 0).c, same = f => corner(f, 0) === corner(f, 2);
@@ -235,8 +236,6 @@
       + text(W / 2, 297, 'The ringed squares are new.') + text(W / 2, 319, `Thin bars: white down, ${hue} ${hue === 'blue' ? 'behind' : 'in front'}.`)];
   }
   const VIEW_OF = { U: [0, 1, 0], D: [0, -1, 0], F: [0, 0, 1], B: [0, 0, -1], R: [1, 0, 0], L: [-1, 0, 0] };
-  // A centre stays where it is when its own layer turns, but it is part of that layer.
-  const inLayer = (k, m) => k.n.join() === { R: '1,0,0', L: '-1,0,0', U: '0,1,0', D: '0,-1,0', F: '0,0,1', B: '0,0,-1' }[m];
 
   const svg = (name, alt) => { const [h, body] = ART[name](); return `<svg class="art" viewBox="0 0 ${W} ${h}" role="img" aria-label="${String(alt).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)}">${body}</svg>`; };
   const api = { svg, names: Object.keys(ART) };

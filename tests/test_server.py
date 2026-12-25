@@ -57,6 +57,32 @@ class Server(unittest.TestCase):
         code, raw = self.call("POST", "/api/lesson", {"topic": "x"})
         self.assertEqual(code, 401); self.assertIn("Settings", json.loads(raw)["error"])
 
+    def test_no_money_says_when_it_comes_back(self):
+        server.CONFIG.mkdir(parents=True, exist_ok=True); server.KEY_FILE.write_text("sk-test-test-test"); self.addCleanup(server.KEY_FILE.unlink)
+        broke = server.urllib.error.HTTPError("u", 402, "no", {}, None)
+        with mock.patch.object(server.urllib.request, "urlopen", side_effect=broke):
+            code, raw = self.call("POST", "/api/ask", {"question": "x"})
+        d = json.loads(raw); back = server.datetime.fromisoformat(d["back"])
+        self.assertEqual((code, back.hour, back.minute, back.utcoffset().total_seconds()), (402, 0, 0, 0))
+        self.assertTrue(0 < (back - server.datetime.now(server.timezone.utc)).total_seconds() <= 86400)
+        self.assertNotIn("UTC", d["error"])
+
+    def test_a_bad_link_is_marked_as_the_link(self):
+        code, raw = self.call("POST", "/api/lesson", {"topic": "x", "link": "not a real link"})
+        self.assertEqual((code, json.loads(raw)["field"]), (400, "link"))
+
+    def test_a_topic_has_a_length_limit(self):
+        with mock.patch.object(server, "ask", return_value=LESSON) as a:
+            server.make_lesson({"topic": "q" * 400})
+        self.assertIn("q" * 100, a.call_args[0][0]); self.assertNotIn("q" * 101, a.call_args[0][0])
+
+    def test_every_cube_move_mark_is_said_tick(self):
+        server.PIPER.parent.mkdir(parents=True, exist_ok=True); server.PIPER.touch()
+        self.addCleanup(server.PIPER.unlink)
+        with mock.patch.object(server.alien_voice, "say", return_value=b"RIFF") as say:
+            server.speech("Bite one: R U R', F'. Then M' U'. l'eau, f'instance.")
+        self.assertEqual(say.call_args[0][1], "Bite one: R U R tick, F tick. Then M tick U tick. l'eau, f'instance.")
+
     def test_bad_answer_is_retried_then_ok(self):
         bad = {**LESSON, "steps": [{**STEP, "check": {**STEP["check"], "answer": 9}}] * 2}
         with mock.patch.object(server, "ask", side_effect=[bad, LESSON]) as a:

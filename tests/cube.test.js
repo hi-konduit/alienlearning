@@ -100,3 +100,23 @@ test('course is complete', () => {
     }
   }
 });
+test('a turning layer counts its own centre, wide and slice moves too', () => {
+  for (const m of ['R', 'L', 'U', 'D', 'F', 'B', 'M', 'r', 'l', 'u', 'f']) {
+    const after = C.move(S, m), moved = k => { const n = after.find(a => a.home === k.home); return n.p.join() + n.n.join() !== k.p.join() + k.n.join(); };
+    for (const k of S) assert.equal(C.turns(k, m), moved(k) || (C.turns(k, m) && k.p.filter(Boolean).length === 1), m);
+    assert(S.filter(k => moved(k)).every(k => C.turns(k, m)), m);
+  }
+  assert(C.turns(S.find(k => k.home === '1,0,0|1,0,0'), 'r'), 'r takes the right centre with it');
+});
+test('a corner view names the sides it shows', () => {
+  assert.deepEqual(C.svg(S, { sides: true }).match(/TOP|FRONT|RIGHT|LEFT/g), ['TOP', 'FRONT', 'RIGHT']);
+  assert.deepEqual(C.svg(S, { sides: true, view: 'left' }).match(/TOP|FRONT|RIGHT|LEFT/g), ['TOP', 'LEFT', 'FRONT']);
+  assert(!/TOP/.test(C.svg(S)));
+});
+test('the words a student reads show R\' and never say "tick" without explaining it', () => {
+  const words = course.lessons.flatMap(l => l.steps.flatMap(s => [s.say, s.do, s.tiny, s.nickname, s.story, s.draw, s.check.q, s.check.why, ...s.check.options, ...(s.check.nope || []), ...(s.pick ? s.pick.options.map(o => o.text) : [])]));
+  const tick = words.filter(w => /\btick\b/i.test(w));
+  assert.equal(tick.length, 2);   // the two places that explain the mark
+  assert(/F'.*“tick”.*anticlockwise as you look at that side/.test(tick[0]), tick[0]);
+  assert(/M' \(M with a tick mark\)/.test(tick[1]));
+});
