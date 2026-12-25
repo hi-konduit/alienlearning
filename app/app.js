@@ -272,7 +272,7 @@ function home() {
       <div class="row">${store.me.misses.length >= 2 ? '<button class="btn" id="weak">Practice my weak spots</button>' : ''}<button class="btn line" id="forget">Forget what you know about me</button></div>`)}
     <section class="tongue">${next ? `<button class="btn big" data-l="${esc(next.id)}">Keep going: ${esc(next.title)}</button>` : ''}<button class="btn big" data-t="">Use my homework, notes or a link</button></section>`, true,
     `<nav class="teeth" aria-label="Sections">${Object.entries(PANES).map(([k, n]) => `<button class="tooth" data-tab="${k}">${n}</button>`).join('')}</nav>`);
-  const open = t => { tab = t; app.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== t; }); app.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t)); tabRow(); };
+  const open = t => { tab = t; app.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== t; }); app.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t)); $('.tongue', app).hidden = t === 'lab'; tabRow(); };
   Coach.pane($('[data-pane=lab]'));
   open(tab);
   // Saved at every key, so leaving the page can't lose it. "Saved" shows once the typing stops.

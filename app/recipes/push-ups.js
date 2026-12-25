@@ -1,9 +1,9 @@
 // Recipe: count push-ups from the side with the body tracker. run() is sent into the stage as text, so it uses only `live`.
 (() => {
   function run(live) {
-    const UP = 150, BENT = 130, DEEP = 100, STRAIGHT = 155, GOAL = 10, W = live.w, H = live.h;
+    const UP = 148, BENT = 130, DEEP = 100, STRAIGHT = 155, GOAL = 10, W = live.w, H = live.h;
     const recent = [];
-    let pose = null, side = 'left', elbow = null, reps = 0, half = 0, ready = 0, started = false, over = false;
+    let pose = null, side = 'left', elbow = null, reps = 0, half = 0, ready = 0, started = false, armed = false, over = false;
     let rep = null, lost = 0, cue = 'Get into a push-up, side on to the camera.', cueAt = 0, saidLost = 0, sag = 0;
 
     function tell(text, again = 3000) {
@@ -32,8 +32,9 @@
         return;
       }
       lost = 0; pose = p;
-      recent.push(raw); if (recent.length > 5) recent.shift();
-      elbow = [...recent].sort((a, b) => a - b)[recent.length >> 1];
+      // The middle of the last fifth of a second: steadies a fast tracker, and a slow one keeps every top and bottom.
+      recent.push([t, raw]); while (t - recent[0][0] > 200) recent.shift();
+      elbow = recent.map(r => r[1]).sort((a, b) => a - b)[recent.length >> 1];
       const s = p[side + 'Shoulder'], h = p[side + 'Hip'], a = p[side + 'Ankle'];
       // Lying along the floor, not standing: the body is more across than up.
       const flat = Math.abs(a.y - s.y) * H < Math.abs(a.x - s.x) * W * .8;
@@ -41,12 +42,13 @@
       const line = s.y + (a.y - s.y) * (h.x - s.x) / ((a.x - s.x) || 1e-6);
       sag = body >= STRAIGHT ? 0 : h.y > line ? 1 : -1;
       if (!started) {
-        if (elbow >= UP) ready ||= t; else ready = 0;
-        if (ready && t - ready > 700) { started = true; live.step(0, 'done'); live.step(1, 'now'); tell('Good start! Lower your chest toward the floor.'); }
+        ready ||= t;
+        if (t - ready > 700) { started = true; live.step(0, 'done'); live.step(1, 'now'); tell('Good start! Lower your chest toward the floor.'); }
         return;
       }
       if (!rep) {
-        if (elbow < BENT) rep = { low: elbow, from: t, bad: 0, n: 0, hips: 0, rose: false };
+        if (elbow >= UP) armed = true;  // a rep starts from straight arms
+        else if (armed && elbow < BENT) { armed = false; rep = { low: elbow, from: t, bad: 0, n: 0, hips: 0, rose: false }; }
         return;
       }
       rep.n++;
@@ -60,7 +62,7 @@
         if (sag && rep.bad === 4) tell(sag > 0 ? 'Squeeze your tummy. Your hips are sagging.' : 'Lower your hips. Make one straight line.');
         return;
       }
-      const done = rep; rep = null;
+      const done = rep; rep = null; armed = true;
       if (t - done.from < 500) return;  // too quick to be a push-up: the tracker jumped
       if (done.low > DEEP) { half++; tell('That one did not count. Go lower: bend your elbows more.', 0); }
       else if (done.bad > done.n / 2) { half++; tell(`That one did not count. ${done.hips > 0 ? 'Your hips sagged.' : 'Your hips were up high.'} Keep a straight line.`, 0); }

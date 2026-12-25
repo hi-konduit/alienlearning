@@ -158,7 +158,7 @@ window.Coach = (() => {
   const list = words => words.length < 2 ? words.join('') : words.slice(0, -1).join(', ') + ' and ' + words.at(-1);
 
   // Draws a coach screen. Leaving it by any other way runs leave().
-  function screen(html, slim = true) { inside = true; show(html, slim); inside = false; app.onclick = null; app.onsubmit = null; }
+  function screen(html, slim = true, teeth) { inside = true; show(html, slim, teeth); inside = false; app.onclick = null; app.onsubmit = null; }
   function endRun() {
     if (!run) return;
     run.offs.forEach(off => off()); run.stage?.stop(); clearInterval(run.clock); run = null;
@@ -201,7 +201,8 @@ window.Coach = (() => {
     if (!devices()) { box.querySelector('#labdev').textContent = 'This copy of the app can’t look for devices.'; return; }
     scan().then(found => {
       const line = box.querySelector('#labdev'); if (!line) return;
-      const have = [...new Set(found.filter(d => d.state === 'ready' || d.state === 'ask').map(d => kindName(d.kind)))];
+      // Serial, USB and Bluetooth only say "ask" until one is picked: that is no sign that one is there.
+      const have = [...new Set(found.filter(d => d.state === 'ready' || d.state === 'ask' && /^(camera|mic|midi)$/.test(d.kind)).map(d => kindName(d.kind)))];
       line.textContent = have.length ? `I can try your ${list(have)}. Nothing turns on until you press Connect.` : 'I can’t find any devices here.';
     });
   }
@@ -350,7 +351,7 @@ window.Coach = (() => {
         <div class="ask-look" hidden></div>
         <div class="row mid widget-buttons"></div><div class="stats"></div><p class="trouble err" role="status"></p>
       </div><div class="lab-side"><ol class="checklist">${steps.map((s, i) => `<li data-i="${i}"><b>${esc(s.title)}</b><span>${esc(s.do)}</span><button class="chip">Done</button></li>`).join('')}</ol>
-        ${p.safety ? `<p class="note"><b>Stay safe:</b> ${esc(p.safety)}</p>` : ''}</div></div></div>`, false);
+        ${p.safety ? `<p class="note"><b>Stay safe:</b> ${esc(p.safety)}</p>` : ''}</div></div></div>`, false, '');
     const $q = s => app.querySelector(s), box = $q('.lab-stage');
     const r = run = { p, offs: [], stats: new Map(), done: new Set(), now: 0, since: Date.now(), looks: 0, lookAt: 0, summary: '' };
     const says = words => { $q('.says').textContent = words; speak(words); };
