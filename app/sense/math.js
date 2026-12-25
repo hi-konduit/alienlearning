@@ -91,11 +91,12 @@
       return [name, angle(at(a), at(b), at(c)) > least && angle(at(b), at(c), at(d)) > least];
     }));
   }
-  // MediaPipe names hands as if the picture were a mirror. Ours is the camera's own picture, so its "Left" is the learner's right.
+  // We give MediaPipe the camera's own picture, not the mirrored one, and then its "Left" is the learner's left.
+  // Checked on real footage against the pose tracker's wrists (tests/test_devices.py).
   function hands(marks, handedness, mirror, width = 1, height = 1) {
     return (marks || []).map((list, i) => {
       const points = list.map(p => ({ x: mirror ? 1 - p.x : p.x, y: p.y, z: p.z || 0 }));
-      return { side: handedness?.[i]?.[0]?.categoryName === 'Left' ? 'right' : 'left', points, fingers: fingers(points, width, height) };
+      return { side: handedness?.[i]?.[0]?.categoryName === 'Left' ? 'left' : 'right', points, fingers: fingers(points, width, height) };
     });
   }
 
