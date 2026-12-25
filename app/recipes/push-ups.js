@@ -67,7 +67,7 @@
       if (done.low > DEEP) { half++; tell('That one did not count. Go lower: bend your elbows more.', 0); }
       else if (done.bad > done.n / 2) { half++; tell(`That one did not count. ${done.hips > 0 ? 'Your hips sagged.' : 'Your hips were up high.'} Keep a straight line.`, 0); }
       else {
-        reps++; tell(reps === GOAL ? 'Ten! You did it!' : `${reps}! Nice and strong.`, 0);
+        reps++; live.stat('Counted', reps); tell(reps === GOAL ? 'Ten! You did it!' : `${reps}! Nice and strong.`, 0);
         if (reps >= GOAL) { live.step(1, 'done'); live.step(2, 'now'); finish(); }
       }
       live.stat('Counted', reps); live.stat('Not counted', half);

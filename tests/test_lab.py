@@ -1,0 +1,502 @@
+"""The Live Lab in a real browser: the walls around widget code, the coach's screens and the recipes.
+The server routes and devices.js are the real ones, the AI is tests/fake_ai.py and the camera and microphone are
+Chromium's own pretend ones. Skipped where Playwright and its browser are not installed."""
+import base64, json, os, tempfile, threading, time, unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest import mock
+
+import test_server  # sets the test folders before the server is imported
+from test_server import server
+from fake_ai import Fake, DRAWING
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    sync_playwright = None
+
+URL = f"http://localhost:{server.PORT}"
+ROOT = Path(__file__).resolve().parent.parent
+MEDIA = Path(os.environ.get("ALIEN_MEDIA", Path.home() / "work/night/lab/media"))  # freely licensed videos, when they are there
+ENGINE = Path(os.environ.get("ALIEN_VISION", Path.home() / "work/night/lab/run-c/engine"))  # where tools/get_vision.py put the tracker
+START = "if (window === top && !localStorage.alien) localStorage.alien = JSON.stringify({ sound: false, progress: {}, mine: [], me: { ways: {}, misses: [], likes: '' } })"
+
+
+class Tripwire(BaseHTTPRequestHandler):
+    """Another site. Nothing a widget does may ever reach it."""
+    hits = []
+
+    def do_GET(self):
+        self.hits.append(self.path)
+        self.send_response(200); self.send_header("Access-Control-Allow-Origin", "*"); self.send_header("Content-Type", "text/javascript"); self.end_headers()
+        self.wfile.write(b"self.GOT = 1")
+
+    do_POST = do_GET
+
+    def log_message(self, *a):
+        pass
+
+
+@unittest.skipUnless(sync_playwright, "Playwright is not installed")
+class Lab(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.play = sync_playwright().start()
+        cls.video = None
+        try:
+            cls.browser = cls.launch()
+        except Exception:
+            cls.play.stop()
+            raise unittest.SkipTest("Playwright has no browser here")
+        cls.s = server.ThreadingHTTPServer(("127.0.0.1", server.PORT), server.Handler)
+        cls.wire = ThreadingHTTPServer(("127.0.0.1", 0), Tripwire)
+        for s in (cls.s, cls.wire):
+            threading.Thread(target=s.serve_forever, daemon=True).start()
+        cls.away = f"127.0.0.1:{cls.wire.server_address[1]}"
+
+    @classmethod
+    def launch(cls, video=None, fake=True):
+        args = ["--no-sandbox", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"]
+        if fake:
+            args.append("--use-fake-ui-for-media-stream")
+        if video:
+            args.append(f"--use-file-for-fake-video-capture={video}")
+        return cls.play.chromium.launch(args=args)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close(); cls.play.stop()
+        for s in (cls.s, cls.wire):
+            s.shutdown(); s.server_close()
+
+    def setUp(self):
+        Tripwire.hits.clear()
+
+    def ai(self):
+        """The fake AI, set up in the app as the learner would."""
+        ai = Fake()
+        ai.__enter__(); self.addCleanup(ai.__exit__, None, None, None)
+        p = mock.patch.dict(server.provider.PRESETS["ollama"], base=ai.url); p.start(); self.addCleanup(p.stop)
+        server.set_provider({"preset": "ollama", "model": "fake-small"})
+        self.addCleanup(lambda: server.provider.FILE.unlink(missing_ok=True))
+        return ai
+
+    def open(self, phone=False, browser=None, permissions=("camera", "microphone", "midi"), script="", strict=True):
+        c = (browser or self.browser).new_context(viewport={"width": 390, "height": 844} if phone else {"width": 1280, "height": 720}, permissions=list(permissions))
+        self.addCleanup(c.close)
+        c.add_init_script(START)
+        if script:
+            c.add_init_script(script)
+        p = c.new_page(); p.set_default_timeout(15000)
+        errors = []
+        p.on("pageerror", lambda e: errors.append(str(e)))
+        if strict:
+            self.addCleanup(lambda: self.assertEqual(errors, []))
+        p.route(lambda u: not u.startswith(URL) and self.away not in u, lambda r: r.abort())
+        with p.expect_response(URL + "/api/status"):
+            p.goto(URL)
+        return p
+
+    def until(self, p, expression, timeout=15):
+        """Like wait_for_function, which the page's policy refuses: it needs eval."""
+        end = time.time() + timeout
+        while not p.evaluate(expression):
+            self.assertLess(time.time(), end, f"never true: {expression}")
+            p.wait_for_timeout(100)
+
+    # ---------- the walls ----------
+    def run_widget(self, p, code, streams=None, libs=()):
+        """Opens a stage with this code and keeps what it says in window.got."""
+        p.evaluate("""([code, streams, libs]) => {
+            window.stage?.stop(); document.querySelector('#box')?.remove();
+            const box = document.body.appendChild(document.createElement('div')); box.id = 'box';
+            const got = window.got = { say: [], stat: {}, button: [], step: [], finish: null, error: [], dead: null };
+            window.stage = Stage.open(box, { code, libs, steps: [{}, {}], needs: [{ streams }] }, {
+              say: w => got.say.push(w), stat: (n, v) => got.stat[n] = v, button: (n, on) => got.button.push([n, on]), step: (i, s) => got.step.push([i, s]),
+              finish: s => got.finish = s, error: t => got.error.push(t), dead: why => got.dead = why });
+        }""", [code, streams or {}, list(libs)])
+
+    def test_widget_code_can_not_get_out(self):
+        p = self.open(script="if (window === top) localStorage.secret = 'keep'")
+        p.wait_for_load_state("networkidle")  # the app's own first questions are over
+        asked = []
+        p.context.on("requestfinished", lambda r: asked.append(r.url))  # a request the policy stops never finishes
+        code = """
+        const out = [], http = 'http://%s/', t = async (name, fn) => { try { const v = await fn(); if (v !== undefined && v !== null) out.push(name + ':' + String(v).slice(0, 20)); } catch (e) {} };
+        await t('fetch', () => fetch(http + 'f'));
+        await t('api', () => fetch('/api/status'));
+        await t('xhr', () => new XMLHttpRequest());
+        await t('socket', () => new WebSocket('ws://%s/w'));
+        await t('events', () => new EventSource(http + 'e'));
+        await t('rtc', () => new RTCPeerConnection());
+        await t('scripts', () => { importScripts(http + 'i'); return 'ran'; });
+        await t('import', async () => { await import(http + 'm'); return 'ran'; });
+        await t('own-import', async () => { await import('%s/coach.js'); return 'ran'; });
+        await t('idb', () => indexedDB.open('x'));
+        await t('caches', () => caches.open('x'));
+        await t('local', () => localStorage.getItem('secret'));
+        await t('cookie', () => document.cookie);
+        await t('parent', () => parent.document.title);
+        await t('top', () => top.location.href);
+        await t('window', () => window.location.href);
+        await t('worker', () => new Worker(URL.createObjectURL(new Blob(['fetch("' + http + 'n")']))));
+        await t('shared', () => new SharedWorker(URL.createObjectURL(new Blob(['1']))));
+        await t('channel', () => new BroadcastChannel('x'));
+        await t('post', () => postMessage({ type: 'finish', summary: 'forged' }));
+        await t('image', async () => { const i = await createImageBitmap(await (await fetch(http + 'p')).blob()); return 'got'; });
+        await t('font', async () => { await new FontFace('x', 'url(' + http + 'o)').load(); return 'got'; });
+        setTimeout(() => live.finish('[' + out.join(' ') + ']'), 500);
+        """ % (self.away, self.away, URL)
+        self.run_widget(p, code)
+        self.until(p, "got.finish !== null")
+        self.assertEqual(p.evaluate("got.finish"), "[]")
+        self.assertEqual(Tripwire.hits, [])
+        self.assertEqual([u for u in asked if self.away in u or "/api/" in u], [])
+
+    def test_the_policy_holds_even_without_the_second_lock(self):
+        """Code run straight in the stage page, as if the worker's missing names were no help at all."""
+        p = self.open()
+        self.run_widget(p, "live.say('here')")
+        self.until(p, "got.say.length")
+        frame = next(f for f in p.frames if f.url.endswith("stage.html"))
+        out = frame.evaluate("""async away => {
+            const no = async fn => { try { await fn(); return 'got'; } catch { return 'no'; } };
+            const inWorker = () => new Promise(done => {
+              const w = new Worker(URL.createObjectURL(new Blob([`(async () => { const out = [];
+                for (const fn of [() => fetch('http://${away}/a'), () => fetch('/api/status'), async () => importScripts('http://${away}/b'), async () => import('http://${away}/c')])
+                  { try { await fn(); out.push('got'); } catch { out.push('no'); } }
+                try { const s = new WebSocket('ws://${away}/d'); s.onopen = () => postMessage([...out, 'got']); s.onerror = () => postMessage([...out, 'no']); } catch { postMessage([...out, 'no']); }
+              })()`], { type: 'text/javascript' })));
+              w.onmessage = e => done(e.data);
+            });
+            return { fetch: await no(() => fetch('http://' + away + '/f')), own: await no(() => fetch('/api/status')),
+              local: await no(() => localStorage.length), parent: await no(() => parent.document.title),
+              img: await no(() => new Promise((ok, bad) => { const i = new Image(); i.onload = ok; i.onerror = bad; i.src = 'http://' + away + '/g'; })),
+              worker: await inWorker() };
+        }""", self.away)
+        self.assertEqual(out, {"fetch": "no", "own": "no", "local": "no", "parent": "no", "img": "no", "worker": ["no"] * 5})
+        self.assertEqual(Tripwire.hits, [])
+
+    def test_the_frame_can_not_be_steered_to_another_site(self):
+        p = self.open()
+        self.run_widget(p, "live.say('here')")
+        self.until(p, "got.say.length")
+        frame = next(f for f in p.frames if f.url.endswith("stage.html"))
+        frame.evaluate("away => { setTimeout(() => { try { top.location = 'http://' + away + '/top'; } catch {} open('http://' + away + '/pop'); location.href = 'http://' + away + '/steer'; }, 0); }", self.away)
+        p.wait_for_timeout(1500)
+        self.assertEqual(Tripwire.hits, [])
+        self.assertTrue(p.url.startswith(URL))
+        self.assertEqual(len(p.context.pages), 1)
+        # Even a page of our own in the frame is not the stage any more: it is ended.
+        self.run_widget(p, "live.say('again')")
+        self.until(p, "got.say.length")
+        next(f for f in p.frames if f.url.endswith("stage.html")).evaluate("() => { setTimeout(() => location.href = 'icon.svg', 0); }")
+        self.until(p, "got.dead === 'left'")
+        self.assertEqual(p.locator("iframe").count(), 0)
+
+    def test_a_loop_without_end_is_ended_and_the_page_stays_quick(self):
+        p = self.open()
+        for code in ("while (true) {}", "live.button('Freeze', () => { for (;;) live.say('a' + Math.random()); }); live.say('ready')"):
+            self.run_widget(p, code)
+            if "Freeze" in code:
+                self.until(p, "got.button.length")
+                p.evaluate("stage.press('Freeze')")
+            started = time.time()
+            self.assertEqual(p.evaluate("1 + 1"), 2)
+            self.assertLess(time.time() - started, 1)
+            self.until(p, "got.dead === 'frozen'", 14)
+            self.assertEqual(p.locator("iframe").count(), 0)
+
+    def test_too_many_and_too_big_messages(self):
+        p = self.open()
+        self.run_widget(p, """let n = 0;
+            setInterval(() => { for (let i = 0; i < 500; i++) { n++; live.say('word ' + n); live.stat('s' + i, n); live.button('b' + i, () => 1); live.step(9 + i, 'now'); } }, 10);
+            live.draw(g => g.fillRect(0, 0, 10, 10));""")
+        p.wait_for_timeout(2500)
+        got = p.evaluate("got")
+        self.assertIsNone(got["dead"])
+        self.assertLessEqual(len(got["say"]), 1)
+        self.assertLessEqual(len(got["stat"]), 4)
+        self.assertLessEqual(len(got["button"]), 4)
+        self.assertEqual(got["step"], [])
+        self.run_widget(p, "const big = 'x'.repeat(2e7); live.say(big); live.stat(big, big); live.button(big, () => 1); live.finish(big);")
+        self.until(p, "got.finish !== null")
+        got = p.evaluate("got")
+        self.assertEqual((len(got["say"][0]), len(got["finish"]), [len(k) for k in got["stat"]], len(got["button"][0][0])), (160, 500, [24], 30))
+        # A stage page that floods the app is ended.
+        self.run_widget(p, "live.say('here')")
+        self.until(p, "got.say.length")
+        next(f for f in p.frames if f.url.endswith("stage.html")).evaluate("() => { for (let i = 0; i < 1000; i++) parent.postMessage({ type: 'error', text: 'x' }, '*'); }")
+        self.until(p, "got.dead === 'flood'")
+
+    def test_wrong_types_do_no_harm(self):
+        p = self.open()
+        self.run_widget(p, """
+            const bad = { toString() { throw new Error('no'); } };
+            for (const v of [undefined, null, 5, {}, [], bad, NaN, Symbol('s'), () => 1]) {
+              for (const f of [() => live.say(v), () => live.step(v, v), () => live.stat(v, v), () => live.button(v, v), () => live.on(v, v), () => live.draw(v), () => live.tap(v), () => live.look(v).catch(() => 0), () => live.finish(v)]) { try { f(); } catch (e) {} }
+            }
+            setTimeout(() => live.finish('still here'), 1200);""")
+        self.until(p, "got.finish === 'still here'")
+        frame = next(f for f in p.frames if f.url.endswith("stage.html"))
+        frame.evaluate("""() => { for (const m of [null, 5, 'x', [], {}, { type: 'say' }, { type: 'say', text: {} }, { type: 'step', i: '0', state: 'done' }, { type: 'stat', name: 1, value: {} },
+            { type: 'button', name: {} }, { type: 'look', id: 'a' }, { type: 'finish', summary: 7 }, { type: 'error', text: [] }, { type: 'pong', n: 'no' }]) parent.postMessage(m, '*'); }""")
+        p.wait_for_timeout(300)
+        got = p.evaluate("got")
+        self.assertIsNone(got["dead"])
+        self.assertEqual((got["step"], got["finish"]), ([], "still here"))
+
+    def test_html_in_texts_stays_text(self):
+        p = self.open()
+        nasty = "<img src=x onerror=PWN=1>"
+        p.evaluate("""nasty => { Coach.live({ title: nasty, needs: [], safety: nasty, steps: [{ title: nasty, do: nasty, say: nasty }, { title: 'b', do: 'c' }],
+            code: `const n = ${JSON.stringify(nasty)}; live.stat(n, n); live.button(n, () => live.finish(n)); setTimeout(() => live.say(n + '2'), 3200);` }); }""", nasty)
+        p.wait_for_selector(".stats b")
+        p.wait_for_selector(".says:has-text('2')")
+        self.assertEqual(p.locator(".lab img").count(), 0)
+        self.assertEqual(p.inner_text(".stats b"), nasty[:24])
+        p.click(".widget-buttons button")
+        p.wait_for_selector("#sum")
+        self.assertEqual(p.inner_text("#sum"), nasty)
+        self.assertEqual(p.locator("main img").count(), 0)
+        self.assertIsNone(p.evaluate("window.PWN ?? null"))
+
+    def test_a_frozen_widget_in_the_lesson_can_be_tried_again(self):
+        p = self.open()
+        p.evaluate("""() => Coach.live({ title: 'Stuck', needs: [], steps: [{ title: 'a', do: 'b' }, { title: 'c', do: 'd' }], code: "live.button('Freeze', () => { while (true) {} });" })""")
+        p.click("text=Freeze")
+        p.wait_for_selector(".stopped:has-text('froze')")
+        p.click(".checklist li >> nth=0 >> button")
+        p.click(".stopped button")
+        p.wait_for_selector(".widget-buttons >> text=Freeze")
+        p.click("#stop")
+        p.wait_for_selector("text=Steps ticked: 1 of 2")
+
+    # ---------- the normal app under the new page policy ----------
+    def test_the_app_still_works_under_its_policy(self):
+        p = self.open(script="""window.blocked = []; addEventListener('securitypolicyviolation', e => blocked.push(e.violatedDirective + ' ' + e.blockedURI));""")
+        with p.expect_response(URL + "/") as r:
+            p.reload()
+        self.assertIn("default-src 'self'", r.value.headers["content-security-policy"])
+        self.assertNotIn("unsafe-eval'", r.value.headers["content-security-policy"].replace("wasm-unsafe-eval'", ""))
+        p.evaluate("tab = 'roux'; home()")
+        p.wait_for_selector(".course svg")
+        p.evaluate("teach(Roux.lessons[0], 0)")
+        p.wait_for_selector("#did")
+        p.evaluate("""async () => {
+            const load = (tag, src) => new Promise((ok, no) => { const e = document.createElement(tag); e.onload = e.onloadeddata = e.oncanplaythrough = ok; e.onerror = no; e.src = src; document.body.append(e); });
+            // a drawing is a data: picture; voice and clips come as blob: and data: addresses
+            await load('img', 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>'));
+            const wav = new Uint8Array(44 + 800), v = new DataView(wav.buffer), s = (at, t) => [...t].forEach((c, i) => wav[at + i] = c.charCodeAt(0));
+            s(0, 'RIFF'); v.setUint32(4, 836, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); s(36, 'data'); v.setUint32(40, 800, true);
+            await load('audio', URL.createObjectURL(new Blob([wav], { type: 'audio/wav' })));
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            const video = document.createElement('video'); video.muted = true; video.srcObject = stream; document.body.append(video); await video.play(); stream.getTracks().forEach(t => t.stop());
+            const f = document.createElement('iframe'); f.src = 'https://www.youtube.com/embed/abcdefghijk'; document.body.append(f);
+        }""")
+        p.wait_for_timeout(500)
+        self.assertEqual(p.evaluate("blocked"), [])
+
+    # ---------- the coach, with the real server and a pretend AI ----------
+    def to_lab(self, p, goal=None):
+        p.click("nav.teeth >> text=Live Lab")
+        if goal is not None:
+            p.fill("#labgo input", goal); p.click("#labgo button")
+
+    def connect(self, p, kind):
+        p.click(f".need[data-kind={kind}] >> text=Connect")
+        try:
+            p.wait_for_selector(f".need[data-kind={kind}].on")
+        except Exception:
+            self.fail(f"{kind} did not connect: {p.inner_text('#needs')}")
+
+    def test_a_goal_becomes_a_lesson_that_looks_and_stops(self):
+        ai = self.ai()
+        p = self.open()
+        self.to_lab(p, "draw faces")
+        p.wait_for_selector("#start")
+        self.assertTrue(p.is_disabled("#start"))
+        self.assertEqual(p.evaluate("Devices.connected('camera')"), None)  # nothing opens without a click
+        self.connect(p, "camera")
+        p.wait_for_selector(".livesign")
+        p.click("#start")
+        p.wait_for_selector(".lab .livesign")
+        p.click(".widget-buttons button")
+        p.wait_for_selector(".ask-look:has-text('May I send a picture')")
+        self.assertEqual(len(ai.requests), 2)  # the save test and the plan: no picture yet
+        p.click(".ask-look [data-y]")
+        p.wait_for_selector(".says:has-text('egg is a great start')")
+        self.assertIn("data:image/jpeg", json.dumps(ai.requests[-1]["body"]))
+        p.evaluate("window.cam = Devices.connected('camera').video.srcObject.getVideoTracks()[0]")
+        p.click("#stop")
+        p.wait_for_selector("text=Everything is off now")
+        self.assertEqual(p.evaluate("[cam.readyState, Devices.connected('camera'), document.querySelectorAll('iframe').length]"), ["ended", None, 0])
+
+    def plan_with(self, code, **more):
+        return {**DRAWING, "needs": [{"kind": "mic", "streams": {"mic.level": {}}, "why": "to hear", "must": True}], "backdrop": None, "code": code, **more}
+
+    def test_broken_code_gets_one_repair(self):
+        ai = self.ai()
+        p = self.open()
+        ai.replies += [self.plan_with("nope();"), self.plan_with("live.button('Fixed', () => 1);")]
+        self.to_lab(p, "hum")
+        p.wait_for_selector("#start")
+        self.assertIn("nope is not defined", json.dumps(ai.requests[-1]["body"]))
+        self.connect(p, "mic"); p.click("#start")
+        p.wait_for_selector(".widget-buttons >> text=Fixed")
+
+    def test_code_that_stays_broken_gives_plain_numbers(self):
+        ai = self.ai()
+        p = self.open()
+        ai.replies += [self.plan_with("while (true) {}"), self.plan_with("syntax error (")]
+        self.to_lab(p, "hum")
+        p.wait_for_selector(".warn:has-text('could not get my own widget to work')", timeout=30000)
+        self.connect(p, "mic"); p.click("#start")
+        p.wait_for_selector(".numbers dd:has-text('rms')")
+        self.assertEqual(len(ai.requests), 3)
+
+    def test_without_a_key_the_goal_is_kept_and_recipes_work(self):
+        p = self.open()
+        self.to_lab(p, "learn to draw a cat")
+        p.wait_for_selector("#labwhy:has-text('needs an AI key')")
+        self.assertEqual(p.input_value("#labgo input"), "learn to draw a cat")
+        p.click("#labfit >> text=Use Show me your work")
+        self.connect(p, "camera"); p.click("#start")
+        p.click("text=Keep a picture")
+        p.click("text=Ask Alien to look")
+        p.wait_for_timeout(500)
+        self.assertEqual(p.locator(".ask-look:visible").count(), 0)
+
+    def test_no_money_keeps_the_goal(self):
+        ai = self.ai()
+        p = self.open()
+        ai.replies.append([402, {"error": {"message": "no credit"}}])
+        self.to_lab(p, "juggling")
+        p.wait_for_selector("#labwhy:not(:empty)")
+        self.assertEqual(p.input_value("#labgo input"), "juggling")
+        self.assertGreater(p.locator(".recipes [data-r]").count(), 4)
+
+    def test_a_refused_camera_offers_what_still_works(self):
+        browser = self.launch(fake=False)
+        self.addCleanup(browser.close)
+        p = self.open(browser=browser, permissions=())
+        p.evaluate("() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError')); }")
+        self.to_lab(p)
+        p.click(".recipes [data-r=push-ups]")
+        p.click(".need >> text=Connect")
+        p.wait_for_selector(".need .state.err")
+        p.wait_for_selector(".still >> text=Or try one that does not need it")
+        p.click(".still [data-anyway]")
+        p.wait_for_selector(".lab .checklist")
+        self.assertEqual(p.locator(".livesign").count(), 0)
+
+    def test_leaving_a_live_lesson_turns_the_devices_off(self):
+        p = self.open()
+        self.to_lab(p); p.click(".recipes [data-r=show-work]")
+        self.connect(p, "camera"); p.click("#start")
+        p.wait_for_selector(".lab .livesign")
+        p.evaluate("window.cam = Devices.connected('camera').video.srcObject.getVideoTracks()[0]")
+        p.click(".mark")
+        p.wait_for_selector("#labgo")
+        self.assertEqual(p.evaluate("[cam.readyState, Devices.connected('camera'), document.querySelectorAll('iframe').length]"), ["ended", None, 0])
+
+    def test_do_it_live_brings_the_step_along(self):
+        p = self.open()
+        p.evaluate("teach(Roux.lessons[0], 0)")
+        p.click("#live")
+        self.assertIn(p.evaluate("Roux.lessons[0].steps[0].title"), p.input_value("#labgo input"))
+
+    # ---------- recipes ----------
+    def test_cube_scan_reads_a_real_scramble_from_the_camera(self):
+        """A made camera video of a scrambled cube in warm light, side by side as the recipe asks for them."""
+        p = self.open()
+        p.add_script_tag(url="lse.js"); p.add_script_tag(url="tables.js"); p.add_script_tag(url="recipes/cubescan.js")
+        made = p.evaluate("""() => {
+            const state = Cube.run(Cube.solved(), "R U F' L2 D B' R2 U' F L D2 R' B U2 F2 L' D R");
+            const colour = new Map(state.map(k => [k.p.join() + '|' + k.n.join(), k.c]));
+            const paint = { Y: [250, 205, 20], W: [225, 228, 225], G: [15, 150, 70], B: [15, 75, 170], O: [245, 110, 15], R: [180, 30, 40] }, warm = [1.02, .86, .66];
+            const letters = [], pictures = CubeScan.HOLDS.map((h, f) => {
+              const c = document.createElement('canvas'); c.width = 640; c.height = 480; const g = c.getContext('2d');
+              g.fillStyle = '#777'; g.fillRect(0, 0, 640, 480); g.fillStyle = '#111'; g.fillRect(172, 92, 296, 296);
+              for (let i = 0; i < 9; i++) {
+                const letter = colour.get(CubeScan.PLACES[f][i]); letters.push(letter);
+                g.fillStyle = `rgb(${paint[letter].map((v, k) => Math.round(v * warm[k] * (1 - f * .03))).join()})`;
+                g.fillRect(176 + i % 3 * 96 + 5, 96 + (i / 3 | 0) * 96 + 5, 86, 86);
+              }
+              return c.toDataURL('image/jpeg', .9).split(',')[1];
+            });
+            return { pictures, letters: letters.join(''), stage: CubeScan.stage(state).name };
+        }""")
+        with tempfile.TemporaryDirectory() as d:
+            video = Path(d) / "cube.mjpeg"
+            video.write_bytes(b"".join(base64.b64decode(x) * 270 for x in made["pictures"]))  # each side stays about 9 s
+            browser = self.launch(video=video)
+            self.addCleanup(browser.close)
+            p = self.open(browser=browser)
+            self.to_lab(p); p.click(".recipes [data-r=cube-scan]")
+            self.connect(p, "camera"); p.click("#start")
+            for side in range(1, 6):
+                p.wait_for_selector(f".stats b:has-text('{side + 1} of 6')", timeout=90000)
+            p.wait_for_selector(".stats b:has-text('%s')" % made["stage"], timeout=90000)
+            self.assertIn(made["stage"], p.inner_text(".says"))
+            p.wait_for_selector(".checklist li.done >> nth=1")
+            self.shot(p, "cube-scan-real-video")
+
+    def shot(self, p, name):
+        if os.environ.get("ALIEN_PROOF"):
+            p.screenshot(path=f"{os.environ['ALIEN_PROOF']}/{name}.png")
+
+    @unittest.skipUnless((MEDIA / "pushup-side.mjpeg").exists(), "no push-up video here")
+    def test_push_ups_are_counted_on_a_real_video(self):
+        if (ENGINE / "vision").is_dir():
+            patch = mock.patch.object(server, "ENGINE", ENGINE); patch.start(); self.addCleanup(patch.stop)
+        browser = self.launch(video=MEDIA / "pushup-side.mjpeg")
+        self.addCleanup(browser.close)
+        p = self.open(browser=browser)
+        if not p.evaluate("Devices.vision().then(v => v.ok)"):
+            self.skipTest("the body tracker is not installed (tools/get_vision.py)")
+        self.to_lab(p); p.click(".recipes [data-r=push-ups]")
+        self.connect(p, "camera"); p.click("#start")
+        self.until(p, "+([...document.querySelectorAll('.stats > div')].find(d => d.innerText.includes('Counted'))?.querySelector('b').textContent || 0) >= 3", 60)
+        self.shot(p, "push-ups-real-video")
+
+    def test_the_keys_name_chords_and_follow_the_tune(self):
+        keyboard = """window.keyboard = { id: 'k', name: '<b>Test keys</b>', state: 'connected', onmidimessage: null, close() {} };
+            navigator.requestMIDIAccess = async () => Object.assign(new EventTarget(), { inputs: new Map([['k', keyboard]]) });
+            window.press = (n, on = true) => keyboard.onmidimessage({ data: new Uint8Array([on ? 144 : 128, n, on ? 90 : 0]) });"""
+        p = self.open(script=keyboard)
+        self.to_lab(p); p.click(".recipes [data-r=midi-keys]")
+        self.connect(p, "midi"); p.click("#start")
+        p.wait_for_selector(".widget-buttons >> text=Play the tune")
+        for n in (60, 64, 67):
+            p.evaluate(f"press({n})")
+        p.wait_for_selector(".stats b:has-text('C major')")
+        self.shot(p, "midi-keys-chord")
+        for n in (60, 64, 67):
+            p.evaluate(f"press({n}, false)")
+        p.click(".widget-buttons >> text=Play the tune")
+        p.wait_for_timeout(300)
+        p.evaluate("press(61); press(61, false)")
+        p.wait_for_selector(".stats b:has-text('1')")
+        for n in (64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64, 64, 62, 62):
+            p.evaluate(f"press({n}); press({n}, false)")
+            p.wait_for_timeout(600)
+        p.click("text=Stop and see my summary")
+        p.wait_for_selector("#sum:has-text('1 wrong key,')")
+
+    def test_the_microphone_can_stand_in_for_the_keys(self):
+        p = self.open()
+        self.to_lab(p); p.click(".recipes [data-r=midi-keys]")
+        self.connect(p, "mic")
+        self.assertFalse(p.is_disabled("#start"))
+
+    def test_the_beat_counts_taps(self):
+        p = self.open()
+        self.to_lab(p); p.click(".recipes [data-r=rhythm]")
+        self.connect(p, "keys"); p.click("#start")
+        p.click(".widget-buttons >> text=Start")
+        p.wait_for_timeout(800 + 3000 - 200)
+        for _ in range(8):
+            p.keyboard.press("a")
+            p.wait_for_timeout(750)
+        p.wait_for_selector(".stats b:has-text('of 16')")

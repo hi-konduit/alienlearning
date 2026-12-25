@@ -48,7 +48,8 @@
         try { const d = canvas.getImageData(0, 0, cfg.w, cfg.h).data; for (let i = 3; i < d.length; i += 4 * 7) if (d[i]) { drew = true; send({ type: 'drew' }); break; } } catch { /* no picture to read */ }
       }
     }, 33);
-    every(() => { for (const [name, s] of stats) if (s.now !== s.sent) { s.sent = s.now; send({ type: 'stat', name, value: s.now }); } }, 100);
+    const flush = () => { for (const [name, s] of stats) if (s.now !== s.sent) { s.sent = s.now; send({ type: 'stat', name, value: s.now }); } };
+    every(flush, 100);
 
     const live = Object.freeze({
       w: cfg.w, h: cfg.h, lib: Object.freeze(lib),
@@ -67,7 +68,7 @@
       look(question) {
         return new Promise((ok, no) => { const id = ++asked; looks.set(id, { ok, no }); send({ type: 'look', id, question: text(question, 300) }); });
       },
-      finish(summary) { send({ type: 'finish', summary: text(summary, 500) }); },
+      finish(summary) { flush(); send({ type: 'finish', summary: text(summary, 500) }); },
     });
     return live;
   }
