@@ -16,6 +16,13 @@ API = os.environ.get("ALIEN_API", "https://ai.hackclub.com/proxy/v1")
 MODEL = "deepseek/deepseek-v4.1-flash-1214"
 VOICE = "en-US-GuyNeural"
 MAX_BODY = 40 * 1024 * 1024
+# Where the page may fetch from: its own files and YouTube's player, nowhere else. This also keeps the stage frame on our own page.
+YT = "https://www.youtube.com"
+CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval' " + YT + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+       "media-src 'self' data: blob:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self' " + YT + "; object-src 'none'; base-uri 'none'; form-action 'self'")
+# The stage runs code written by the AI: no origin, no network, no pictures, no frames.
+STAGE_CSP = ("sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; "
+             "connect-src 'none'; img-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'")
 # The learner's own voice: Qwen3-TTS on this PC's graphics card. Nothing about it leaves the PC.
 ENGINE = Path(os.environ.get("ALIEN_ENGINE", Path.home() / ".local/share/alien-learning"))
 QWEN = {"tool": ENGINE / "qwentts.cpp/build/qwen-tts", "model": ENGINE / "models/qwen-talker-1.7b-base-Q8_0.gguf", "codec": ENGINE / "models/qwen-tokenizer-12hz-Q8_0.gguf"}
@@ -572,6 +579,9 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         self.send_header("X-Content-Type-Options", "nosniff")
+        # By the file that is served, so no other spelling of its path gets the softer rules.
+        stage = self.translate_path(getattr(self, "path", "/")) == str(ROOT / "app" / "stage.html")
+        self.send_header("Content-Security-Policy", STAGE_CSP if stage else CSP)
         super().end_headers()
 
     def reply(self, code, body, kind="application/json"):
