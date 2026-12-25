@@ -1,0 +1,484 @@
+const $ = (s, r = document) => r.querySelector(s);
+const app = $('#app'), dialog = $('#dialog'), bar = $('#bar');
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const pickOne = a => a[Math.floor(Math.random() * a.length)];
+
+// ---------- saved on this computer ----------
+const store = Object.assign({ sound: true, myVoice: false, progress: {}, mine: [], me: Learner.fresh() }, (() => { try { return JSON.parse(localStorage.alien || '{}'); } catch { return {}; } })());
+const save = () => { try { localStorage.alien = JSON.stringify(store); } catch { /* full or blocked: the lesson still works */ } };
+const prog = id => (store.progress[id] ??= { step: 0, done: false, missed: [] });
+const lessonsAll = () => [...Roux.lessons, ...store.mine];
+let hasKey = false, voice = {};
+const aboutMe = () => Learner.summary(store.me, lessonsAll().filter(l => store.progress[l.id]?.done).map(l => l.title));
+const dueIn = l => Learner.due(prog(l.id), Date.now()).filter(i => l.steps[i]);
+
+async function api(path, body) {
+  let r;
+  try { r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+  catch { throw new Error('Alien Learning is not running. Open it again from your apps.'); }
+  if (path === 'say' && r.ok) return r.blob();
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Something broke. Try again.');
+  return d;
+}
+
+// ---------- voice ----------
+const audio = new Audio(); let turn = 0;
+function hush() { turn++; audio.pause(); window.speechSynthesis?.cancel(); document.body.classList.remove('talking'); }
+async function speak(text) {
+  hush(); if (!store.sound) return;
+  const me = turn, stop = () => { if (me === turn) document.body.classList.remove('talking'); };
+  try {
+    // The first sentence starts at once. The rest is made while it plays.
+    const cut = store.myVoice || !voice.alien ? null : text.match(/^(.{12,}?[.!?]+)\s+(\S[^]*)$/);
+    const parts = (cut ? [cut[1], cut[2]] : [text]).map(t => api('say', { text: t, mine: store.myVoice }));
+    parts.forEach(p => p.catch(() => {}));
+    for (const [n, part] of parts.entries()) {
+      let blob; try { blob = await part; } catch (e) { if (n) text = cut[2]; throw e; }
+      if (me !== turn) return;
+      if (audio.src) URL.revokeObjectURL(audio.src);
+      audio.src = URL.createObjectURL(blob);
+      await new Promise((ok, no) => {
+        audio.onended = ok; audio.onpause = () => { if (!audio.ended) ok(); }; audio.onerror = no;
+        audio.play().then(() => { if (me === turn) document.body.classList.add('talking'); }, e => e.name === 'NotAllowedError' ? ok() : no(e));
+      });
+      if (me !== turn) return;
+    }
+  } catch {
+    if (me !== turn || !window.speechSynthesis) return;
+    await new Promise(ok => { const u = new SpeechSynthesisUtterance(text); u.rate = 1.15; u.pitch = 1.2; u.onend = u.onerror = ok; u.onstart = () => me === turn && document.body.classList.add('talking'); speechSynthesis.speak(u); setTimeout(ok, 20000); });
+  }
+  stop();
+}
+// Your own voice takes a few seconds per line, so the likely next lines start early. The space alien needs no head start.
+const warm = (...lines) => { if (store.sound && store.myVoice && voice.mine) lines.filter(Boolean).forEach(text => api('say', { text, mine: true }).catch(() => {})); };
+
+// ---------- drawings ----------
+// Alien draws a step, checks the drawing and fixes it. That takes about a minute, so it starts before you ask. Good ones are kept with the lesson.
+const drawing = new Map();
+function drawStep(lesson, s) {
+  if (s.pic) return Promise.resolve(s.pic);
+  if (!drawing.has(s)) drawing.set(s, api('draw', { lesson: lesson.title, step: { ...s, pic: undefined } }).then(d => { s.pic = { svg: d.svg, alt: d.alt }; save(); return s.pic; }).finally(() => drawing.delete(s)));
+  return drawing.get(s);
+}
+// As an <img>, a drawing can never run code.
+const picture = p => `<img class="pic" alt="${esc(p.alt)}" src="data:image/svg+xml,${encodeURIComponent(p.svg)}">`;
+function showDrawing(box, lesson, s) {
+  const put = html => { if (box.isConnected) box.innerHTML = html; };
+  if (s.pic) return put(picture(s.pic));
+  if (!hasKey) return put('<p class="note">I need your Hack Club key to draw this. Paste it in Settings.</p>');
+  put('<div class="load" role="progressbar" aria-label="Drawing"><i></i></div><p class="note">I’m drawing this one. Then I check it before you see it. It takes about a minute.</p>');
+  drawStep(lesson, s).then(p => put(picture(p)), e => {
+    put(`<p>${esc(e.message)}</p><button class="btn">Draw it again</button>`);
+    const b = $('.btn', box); if (b) b.onclick = x => { x.stopPropagation(); showDrawing(box, lesson, s); };
+  });
+}
+
+// ---------- pieces ----------
+const talk = (line, sub = '', big = false) => `<section class="talk"><div class="bubble" aria-live="polite">${big ? `<h1>${esc(line)}</h1>` : `<p class="line${line.length > 260 ? ' long' : line.length > 90 ? ' mid' : ''}">${esc(line)}</p>`}${sub ? `<p class="sub">${esc(sub)}</p>` : ''}</div></section>`;
+const TEETH = `<div class="teeth" aria-hidden="true">${'<span class="tooth"></span>'.repeat(4)}</div>`;
+const face = (...c) => { document.body.classList.remove('party', 'thinking'); document.body.classList.add(...c); };
+// Alien looks at the pointer.
+addEventListener('pointermove', e => {
+  document.querySelectorAll('.eye').forEach(eye => {
+    const b = eye.getBoundingClientRect(), k = v => Math.max(-1, Math.min(1, v / 420));
+    eye.style.setProperty('--lx', `${k(e.clientX - b.left - b.width / 2) * b.width * .2}px`);
+    eye.style.setProperty('--ly', `${k(e.clientY - b.top - b.height / 2 - 160) * b.height * (e.clientY > b.top + 160 ? .06 : .3)}px`);
+  });
+}, { passive: true });
+function setBar(n, i) {
+  bar.hidden = !n;
+  if (n) bar.innerHTML = Array.from({ length: n }, (_, k) => `<i class="${k < i ? 'done' : k === i ? 'now' : ''}"></i>`).join('') + `<span>${i + 1}/${n}</span>`;
+}
+function show(html, slim, teeth = TEETH) { stopCube(); app.className = slim ? 'slim' : ''; face(); app.innerHTML = teeth + html; window.scrollTo(0, 0); }
+
+// ---------- cube player ----------
+let cubeTimer = 0; const stopCube = () => { clearInterval(cubeTimer); cubeTimer = 0; };
+function cube(box, c, caption = '') {
+  stopCube();
+  const S = Cube.solved(), moves = c.alg ? Cube.parse(c.alg) : [], opt = { keep: c.keep, view: c.view, label: caption || 'The cube you are building' };
+  if (!moves.length) { box.innerHTML = Cube.svg(S, opt) + `<p class="note">${esc(caption || (c.keep && c.keep !== 'all' ? 'Grey squares do not matter yet.' : 'Hold yours like this.'))}</p>`; return; }
+  const states = [Cube.run(S, c.start ?? Cube.invert(c.alg))]; moves.forEach(m => states.push(Cube.move(states.at(-1), m)));
+  let i = 0;
+  box.innerHTML = `<div class="pic"></div><div class="moves">${moves.map(m => `<b>${esc(m)}</b>`).join('')}</div>
+    <div class="row"><button class="chip" data-c="back">Back</button><button class="chip" data-c="play">Play</button><button class="chip" data-c="next">Next move</button></div>
+    <p class="note">${esc(caption || 'One example. Your pieces may start somewhere else.')}</p>`;
+  const draw = () => {
+    $('.pic', box).innerHTML = Cube.svg(states[i], opt);
+    box.querySelectorAll('.moves b').forEach((b, k) => { b.className = k < i - 1 ? 'past' : k === i - 1 ? 'on' : ''; });
+    $('[data-c=play]', box).textContent = cubeTimer ? 'Pause' : i === moves.length ? 'Again' : 'Play';
+  };
+  box.onclick = e => {
+    const a = e.target.closest('[data-c]')?.dataset.c; if (!a) return;
+    const was = cubeTimer; stopCube();
+    if (a === 'next') i = Math.min(i + 1, moves.length);
+    if (a === 'back') i = Math.max(i - 1, 0);
+    if (a === 'play' && !was) {
+      if (i === moves.length) i = 0;
+      cubeTimer = setInterval(() => { i++; if (i >= moves.length) { i = moves.length; stopCube(); } draw(); }, 850);
+    }
+    draw();
+  };
+  draw();
+}
+function scramble() {
+  const faces = 'RLUDFB', out = []; let last = -1, before = -1;
+  while (out.length < 20) {
+    const f = Math.floor(Math.random() * 6);
+    if (f === last || (f >> 1 === last >> 1 && f >> 1 === before >> 1)) continue;
+    out.push(faces[f] + pickOne(['', "'", '2'])); before = last; last = f;
+  }
+  return out.join(' ');
+}
+
+// ---------- maps for the last six edges ----------
+const SPOTS = { UB: [105, 30, 'back'], UL: [30, 105, 'left'], UR: [180, 105, 'right'], UF: [105, 180, 'front'], DF: [65, 285, 'front'], DB: [145, 285, 'back'] };
+const ORDER = ['UF', 'UR', 'UB', 'UL', 'DF', 'DB'];
+const NAME = { UF: 'top front', UR: 'top right', UB: 'top back', UL: 'top left', DF: 'bottom front', DB: 'bottom back' };
+const map = cls => `<svg class="map" viewBox="0 0 280 350" role="group" aria-label="Map of the six edges"><text x="0" y="16">From above</text><rect class="fix" x="105" y="105" width="66" height="66" rx="6"/>
+  ${Object.entries(SPOTS).map(([k, [x, y, t]]) => `<rect class="spot ${cls[k] || ''}" data-s="${k}" tabindex="0" role="button" aria-label="${NAME[k]}" aria-pressed="${!!cls[k]}" x="${x}" y="${y}" width="66" height="66" rx="6"/><text x="${x + 33}" y="${y + 38}" text-anchor="middle" class="${cls[k] ? 'lit' : ''}">${t}</text>`).join('')}<text x="0" y="276">Bottom</text></svg>`;
+function helper(kind, box) {
+  const result = (alg, keep, words) => {
+    const r = $('.res', box);
+    if (alg === undefined) { r.innerHTML = `<p class="err">${esc(words)}</p>`; return; }
+    if (!alg) { r.innerHTML = `<h3>${esc(words)}</h3>`; return; }
+    r.innerHTML = `<h3>Do these moves</h3><div class="moves" style="justify-content:flex-start">${Cube.parse(alg).map(m => `<b>${esc(m)}</b>`).join('')}</div><p class="note">${esc(words)}</p>`;
+  };
+  if (kind === 'flip') {
+    const on = new Set();
+    const draw = f => {
+      box.innerHTML = `<h3>Tap every flipped edge</h3>${map(Object.fromEntries([...on].map(k => [k, 'on'])))}<div class="res"></div>`;
+      const key = ORDER.filter(k => on.has(k)).join();
+      if (on.size % 2) result(undefined, 0, `${on.size} flipped. It must be an even number, so keep looking.`);
+      else result(Tables.flip[key], 0, on.size ? 'Top centre must be yellow or white before you start.' : 'Nothing tapped yet. No flipped edges? Go to the next step!');
+      if (f) $(`[data-s=${f}]`, box).focus();
+    };
+    box._tap = k => { on.has(k) ? on.delete(k) : on.add(k); draw(k); }; draw();
+  }
+  if (kind === 'sides') {
+    let a = null, b = null, next = 'a';
+    const draw = f => {
+      box.innerHTML = `<h3>${next === 'a' ? 'Tap where red-yellow is' : 'Tap where orange-yellow is'}</h3>${map({ ...(a && { [a]: 'a' }), ...(b && { [b]: 'b' }) })}<div class="res"></div>`;
+      if (a && b) { const alg = Tables.sides[[a, b].sort().join()]; result(alg, 0, alg ? 'Now both should be on the bottom.' : 'Both are already on the bottom. Next step!'); }
+      if (f) $(`[data-s=${f}]`, box).focus();
+    };
+    box._tap = k => { if (next === 'a') { a = k; if (b === k) b = null; next = 'b'; } else { if (k === a) return; b = k; next = 'a'; } draw(k); }; draw();
+  }
+  if (kind === 'middle') {
+    const E = { UF: 'Green and yellow', UB: 'Blue and yellow', DF: 'Green and white', DB: 'Blue and white' };
+    const sel = (id, label, o) => `<label>${label}<select class="field" id="${id}"><option value="">Pick one</option>${Object.entries(o).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`;
+    box.innerHTML = `<h3>What do you see on top?</h3>${sel('m1', 'Front top edge', E)}${sel('m2', 'Back top edge', E)}${sel('m3', 'Top centre', { Y: 'Yellow', W: 'White' })}<div class="res"></div>`;
+    box.onchange = () => {
+      const k = ['#m1', '#m2', '#m3'].map(i => $(i, box).value); if (k.some(v => !v)) return;
+      const alg = Tables.middle[k.join()];
+      result(alg, 0, alg === undefined ? 'Those two edges can’t be the same one. Look again.' : alg ? 'After this, your cube is SOLVED.' : 'That cube is already solved. Look at you!');
+    };
+  }
+  box.onclick = e => { const s = e.target.closest('[data-s]'); if (s) box._tap?.(s.dataset.s); };
+  box.onkeydown = e => { const s = e.target.closest('[data-s]'); if (s && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); box._tap?.(s.dataset.s); } };
+}
+
+// ---------- Witty clips ----------
+let ytReady;
+const loadYT = () => ytReady ??= new Promise((ok, no) => {
+  window.onYouTubeIframeAPIReady = ok; const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = no; document.head.append(s); setTimeout(no, 10000);
+});
+async function clip(box, c) {
+  const url = `https://www.youtube.com/watch?v=${c.id}&t=${c.start}s`;
+  box.innerHTML = `<h3>Witty Alien</h3><div class="screen"><div></div></div><p class="note"><a href="${url}" target="_blank" rel="noopener">${esc(c.title)}</a> on his channel</p>`;
+  const screen = $('.screen', box); let player, played = false;
+  // No clip after 12 seconds: show a link, not a black box.
+  const giveUp = () => { if (played || !screen.isConnected) return; played = true; player?.destroy?.(); screen.remove(); $('.note', box).insertAdjacentHTML('beforebegin', `<p>The clip did not load here.</p><a class="btn" href="${url}" target="_blank" rel="noopener">Watch it on YouTube</a>`); };
+  // At the end the player goes away. Its own play button would run on past the clip.
+  const over = () => { player.destroy(); screen.classList.add('over'); screen.innerHTML = '<button class="btn">Play it again</button>'; $('.btn', screen).onclick = () => clip(box, c); };
+  try {
+    await loadYT(); if (!box.isConnected) return;
+    setTimeout(giveUp, 12000);
+    player = new YT.Player(screen.firstElementChild, { videoId: c.id, playerVars: { start: c.start, end: c.end, autoplay: 1, playsinline: 1, rel: 0, origin: location.origin },
+      events: { onError: giveUp, onAutoplayBlocked: () => { played = true; }, onStateChange: e => { if (e.data === 1) played = true; if (e.data === 0) over(); },
+        onReady: e => { if (!store.sound) e.target.mute(); e.target.playVideo(); } } });
+  } catch { giveUp(); }
+}
+
+// ---------- home ----------
+const HELLO = ['What are we learning today?', 'Name a thing. ANY thing!', 'Back for more? I LOVE it. What’s next?'];
+let tab = 'learn';
+function home() {
+  hush(); setBar(0);
+  // Any topic comes first. The cube is one starter course, in the last tab.
+  const next = store.mine.find(l => prog(l.id).step && !prog(l.id).done);
+  const missed = lessonsAll().reduce((n, l) => n + dueIn(l).length, 0), known = Learner.best(store.me);
+  const card = l => { const p = prog(l.id); return `<button class="lesson${p.done ? ' done' : ''}" data-l="${esc(l.id)}"><b>${esc(l.title)}</b><span>${p.done ? 'Done. Play it again?' : p.step ? `Step ${p.step + 1} of ${l.steps.length}` : esc(l.blurb || `${l.steps.length} steps`)}</span></button>`; };
+  const course = (id, body) => `<section class="kit" data-pane="${id}">${body}</section>`;
+  const PANES = { learn: 'Learn anything', ...(store.mine.length && { mine: 'Your lessons' }), me: 'About you', roux: 'Try a course: Rubik’s cube' };
+  if (!PANES[tab]) tab = 'learn';
+  show(`${course('learn', `${talk(Object.values(store.progress).some(p => p.done) ? HELLO[2] : HELLO[0], '', true)}
+      <form class="askbox" id="go"><input name="t" aria-label="Topic" placeholder="Type any topic" autocomplete="off" maxlength="300"><button class="btn go">Teach me</button></form>
+      <div class="row mid">${['Fractions', 'Guitar chords', 'World War 1', 'Spanish greetings'].map(t => `<button class="chip" data-t="${t}">${t}</button>`).join('')}</div>
+      ${missed ? `<section class="panel why"><p><b>Rematch!</b> ${missed === 1 ? 'One question got you' : `${missed} questions got you`} last time. Get them back.</p><button class="btn" id="re">Rematch</button></section>` : ''}`)}
+    ${course('roux', `<div class="course">${Cube.svg(Cube.solved(), { keep: 'blocks' })}<div><h2>Roux: solve the cube in blocks</h2><div class="lessons">${Roux.lessons.map(card).join('')}</div></div></div>`)}
+    ${course('mine', `<h2>Your lessons</h2><ul class="mine">${store.mine.map(l => `<li>${card(l)}<button class="chip" data-del="${esc(l.id)}" aria-label="Remove ${esc(l.title)}">Remove</button></li>`).join('')}</ul>`)}
+    ${course('me', `<h2>What Alien knows about you</h2>
+      <p>${known ? `<b>${Learner.NAMES[known]}</b> works best for you: ${store.me.ways[known].won} of ${store.me.ways[known].shown} right on the first try. I start with it now.` : 'Not much yet. Answer a few questions and I work out which way of teaching clicks for you.'}</p>
+      <label>Things you like. I use them in examples.<input class="field" id="likes" maxlength="200" placeholder="Minecraft, basketball, drawing" value="${esc(store.me.likes)}"></label>
+      <div class="row">${store.me.misses.length >= 2 ? '<button class="btn" id="weak">Practice my weak spots</button>' : ''}<button class="btn line" id="forget">Forget what you know about me</button></div>`)}
+    <section class="tongue">${next ? `<button class="btn big" data-l="${esc(next.id)}">Keep going: ${esc(next.title)}</button>` : ''}<button class="btn big" data-t="">Use my homework, notes or a link</button></section>`, true,
+    `<nav class="teeth" aria-label="Sections">${Object.entries(PANES).map(([k, n]) => `<button class="tooth" data-tab="${k}">${n}</button>`).join('')}</nav>`);
+  const open = t => { tab = t; app.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== t; }); app.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t)); };
+  open(tab);
+  $('#likes').onchange = e => { store.me.likes = e.target.value; save(); };
+  $('#forget').onclick = () => { store.me = Learner.fresh(); save(); home(); };
+  if ($('#weak')) $('#weak').onclick = () => { const go = () => cook({ mode: 'practice', topic: 'The ideas this learner got wrong', level: 'They had a first lesson on each idea' }); hasKey ? go() : settings(go); };
+  $('#go').onsubmit = e => { e.preventDefault(); const t = e.target.t.value.trim(); if (t) setup(t); else e.target.t.focus(); };
+  if (missed) $('#re').onclick = rematch;
+  app.onclick = e => {
+    const x = e.target.closest('[data-tab]'); if (x) return open(x.dataset.tab);
+    const t = e.target.closest('[data-t]'), l = e.target.closest('[data-l]'), d = e.target.closest('[data-del]');
+    if (t) setup(t.dataset.t);
+    if (l) { const L = lessonsAll().find(x => x.id === l.dataset.l), p = prog(L.id); teach(L, p.step); }
+    if (d) { store.mine = store.mine.filter(x => x.id !== d.dataset.del); delete store.progress[d.dataset.del]; save(); home(); }
+  };
+}
+
+// ---------- new lesson ----------
+function setup(topic) {
+  if (!hasKey) return settings(() => setup(topic));
+  hush(); setBar(0); app.onclick = null;
+  const things = []; let level = 'Nothing yet';
+  const line = topic ? `${topic}? YES. Great pick! What do you know already?` : 'Show me your stuff! Homework, notes, a video. I turn it into a lesson!';
+  show(`${talk(line)}<form class="kit" id="f">
+    ${topic ? '' : '<label>Topic, if you want one<input class="field" name="topic" maxlength="300"></label>'}
+    <div class="row mid" role="group" aria-label="What you know already">${['Nothing yet', 'A little bit', 'Quite a lot'].map((l, i) => `<button type="button" class="chip" data-v="${l}" aria-pressed="${!i}">${l}</button>`).join('')}</div>
+    <h3>Got your own material? Add it.</h3>
+    <div class="row"><button type="button" class="btn" id="add">Add files</button><button type="button" class="btn" id="cam">Use the camera</button><span class="note">Photos, videos, PDFs or text.</span></div>
+    <input type="file" id="files" multiple accept="image/*,video/*,.pdf,.txt,.md,.csv" hidden><div class="files" id="list"></div>
+    <label>YouTube link<input class="field" name="link" inputmode="url" placeholder="https://www.youtube.com/watch?v="></label>
+    <label>Notes<textarea class="field" name="notes" maxlength="60000" placeholder="Paste anything here"></textarea></label>
+    <p class="err" id="err" role="alert"></p></form><section class="tongue"><button class="btn go big" form="f">Make my lesson</button></section>`, true);
+  speak(line);
+  const list = () => { $('#list').innerHTML = things.map((t, i) => `<span>${esc(t.name)}<button type="button" data-x="${i}" aria-label="Remove ${esc(t.name)}">Remove</button></span>`).join(''); };
+  const err = m => { $('#err').textContent = m || ''; };
+  $('#add').onclick = () => $('#files').click();
+  $('#files').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; err(); for (const f of fs) { try { things.push(await Media.read(f)); } catch (x) { err(x.message); } } if ($('#list')) list(); };
+  $('#cam').onclick = async () => { hush(); const p = await Media.camera(dialog, 'Show me what you’ve got'); if (p) { things.push({ name: p.length > 1 ? 'Camera video' : 'Camera photo', images: p }); list(); } };
+  $('#f').onclick = e => {
+    const v = e.target.closest('[data-v]'), x = e.target.closest('[data-x]');
+    if (v) { level = v.dataset.v; $('#f').querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', b === v)); }
+    if (x) { things.splice(+x.dataset.x, 1); list(); }
+  };
+  $('#f').onsubmit = e => {
+    e.preventDefault(); const f = e.target;
+    const images = things.flatMap(t => t.images || []), files = things.filter(t => t.doc).map(t => t.doc);
+    if (images.length > 12) return err('That is a lot of pictures. Keep it to 12, and a video counts as 6.');
+    if (files.length > 3) return err('Three documents at a time, please.');
+    const body = { topic: topic || f.topic.value.trim(), level, notes: f.notes.value, link: f.link.value.trim(), images, files };
+    if (!(body.topic || body.notes.trim() || body.link || images.length || files.length)) return err('Give me a topic or some material first.');
+    cook(body);
+  };
+}
+async function cook(body) {
+  const line = pickOne(['Hold on, I’m cooking. This one is going to be GOOD!', 'Loading my brain. All three of them!', 'Checking my facts twice. No sloppy lessons on my ship!']);
+  show(`${talk(line, 'This can take a minute.')}<div class="load" role="progressbar" aria-label="Making your lesson"><i></i></div><div class="row mid"><button class="btn line" id="no">Cancel</button></div>`, true); face('thinking');
+  const here = $('.load'); $('#no').onclick = home; speak(line);
+  try {
+    const l = await api('lesson', { ...body, learner: aboutMe() }); if (!here.isConnected) return;
+    l.id = 'mine-' + Date.now(); store.mine.unshift(l);
+    store.mine.splice(30).forEach(o => delete store.progress[o.id]); save(); teach(l, 0);
+  } catch (e) {
+    if (!here.isConnected) return;
+    show(`${talk(e.message)}<section class="tongue"><button class="btn go" id="again">Try again</button><button class="btn" id="h">Home</button></section>`, true);
+    $('#again').onclick = () => cook(body); $('#h').onclick = home;
+  }
+}
+
+// ---------- teaching ----------
+const WAYS = [['say', 'Play first'], ['tiny', 'Tiny steps'], ['nickname', 'Nickname'], ['story', 'Story'], ['draw', 'Draw it']];
+const SWITCH = ['That way bounced. New plan!', 'Different angle. Here we go!', 'My brain has more doors. Next one!', 'Okay okay okay. Try THIS!'];
+const YES = ['YES! That is IT!', 'BOOM! You got it!', 'Look at that brain GO!', 'Oh, that was CLEAN!', 'I felt that one in my antennae!'];
+// detour: a step the AI made for one mix-up. After it, the learner goes back to the question they missed.
+// The AI guesses positions wrong when it has to work them out, so it gets the whole table.
+const cubeFacts = s => s.cube || s.helper ? `Learner's cube, yellow always up and white down. Green facing you: red left, orange right, blue behind. Orange facing you: green left, blue right, red behind. Blue facing you: orange left, red right, green behind. Red facing you: blue left, green right, orange behind. Every colour position you mention must match this table. Demo moves in this step: ${s.cube?.alg || 'none'}. In the picture, grey squares do not matter yet.` : '';
+function teach(lesson, i, detour) {
+  const s = detour || lesson.steps[i], p = prog(lesson.id), seen = new Set(), start = detour ? 'say' : Learner.order(store.me)[0]; let way = start;
+  p.step = i; save(); setBar(lesson.steps.length, i); app.onclick = null;
+  const scr = s.scramble ? scramble() : '';
+  const isCube = !!s.cube, extra = cubeFacts(s), ours = Roux.lessons.includes(lesson);
+  show(`<div id="talk"></div>
+    <section class="stage"><div class="left">
+      <div class="todo"><h3>${esc(s.title)}: your turn</h3><p>${esc(s.do)}</p>${scr ? `<p class="scr">${esc(scr)}</p>` : ''}</div>
+      ${s.pick ? `<div id="pick"><h3>${esc(s.pick.q)}</h3><div class="row" style="margin:12px 0">${s.pick.options.map((o, k) => `<button class="chip" data-p="${k}">${esc(o.label)}</button>`).join('')}</div><p id="ptext"></p></div>` : ''}
+      <form class="askbox small" id="ask"><input name="q" aria-label="Ask Alien a question" placeholder="Ask Alien anything about this" autocomplete="off" maxlength="1500"><button class="btn">Ask</button></form>
+      <div class="row"><button class="chip" id="cam">Show Alien with the camera</button><button class="chip" id="pep">I need a pep talk</button></div>
+      <div class="tv" id="tv" hidden></div>
+    </div><div class="see" id="see"></div></section>
+    <section class="tongue"><button class="btn go big" id="did">I did it!</button><button class="btn big" id="stuck">I’m stuck, switch it up</button></section>`, false,
+    `<nav class="teeth" aria-label="Ways to teach this">${[...WAYS, ['teach', 'I teach Alien'], ['quiz', 'Quiz battle']].map(([k, n]) => `<button class="tooth" data-w="${k}">${n}</button>`).join('')}</nav>`);
+  const see = $('#see'), here = $('#talk');
+  if (s.helper) { see.classList.remove('see'); see.classList.add('kit'); helper(s.helper, see); }
+  else if (isCube) cube(see, s.cube);
+  else if (ours && !detour) see.innerHTML = `<pre>${esc(s.draw)}</pre>`;
+  else {
+    showDrawing(see, lesson, s);
+    const after = !detour && lesson.steps[i + 1];
+    if (hasKey && after) drawStep(lesson, s).catch(() => {}).then(() => { if (see.isConnected) drawStep(lesson, after).catch(() => {}); });
+  }
+  const say = (line, sub, aloud = line) => { face(); here.innerHTML = talk(line, sub); return speak(aloud); };
+  const mark = w => app.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', b.dataset.w === w));
+  const go = (w, intro = '') => {
+    way = w; seen.add(w);
+    mark(w); $('.stage').classList.toggle('drawn', w === 'draw' && !isCube && !s.helper);
+    if (w === 'draw') {
+      hush(); face(); const line = pickOne(['Okay, look at this one!', 'Pictures! My favourite food!']);
+      here.innerHTML = talk(line); speak(line);
+      // The drawing is already beside the task. Only cube steps, where a turning cube stands there, get their small map up here.
+      if (isCube || s.helper) $('.bubble', here).insertAdjacentHTML('beforeend', `<pre>${esc(s.draw)}</pre>`);
+    } else say(s[w], intro, (intro ? intro + ' ' : '') + s[w]);
+  };
+  const askAI = async (path, body, wait) => {
+    if (!hasKey) return settings(() => teach(lesson, i));
+    say(wait); face('thinking'); const at = $('.bubble', here), mine = () => at.isConnected;
+    try { const d = await api(path, { lesson: lesson.title, step: s, extra, ...body }); if (mine()) { say(d.say, d.see ? `What I can see: ${d.see}` : ''); if (d.verdict === 'yes') face('party'); } }
+    catch (e) { if (mine()) { hush(); face(); here.innerHTML = talk(e.message); } }
+  };
+  app.onclick = e => {
+    const w = e.target.closest('[data-w]')?.dataset.w, k = e.target.closest('[data-p]');
+    if (w === 'quiz') check(lesson, i, way, detour); else if (w === 'teach') teachAlien(); else if (w) go(w);
+    if (k) {
+      const o = s.pick.options[k.dataset.p]; $('#pick').querySelectorAll('[data-p]').forEach(b => b.setAttribute('aria-pressed', b === k));
+      $('#ptext').textContent = o.text; if (o.cube) cube(see, o.cube, 'Hold yours like this, then do the moves.');
+    }
+  };
+  $('#did').onclick = () => check(lesson, i, way, detour);
+  $('#stuck').onclick = () => {
+    const next = Learner.order(store.me).find(w => !seen.has(w));
+    if (next) go(next, pickOne(SWITCH));
+    else { seen.clear(); seen.add(way); say('We tried every door! Tell me which part is weird. Type it below, or show me on camera. I am not going anywhere!'); $('#ask input').focus(); }
+  };
+  $('#pep').onclick = () => { hush(); const tv = $('#tv'); tv.hidden = false; clip(tv, pickOne(CLIPS.pep)); };
+  $('#cam').onclick = async () => { hush(); const images = await Media.camera(dialog, 'Show me! ' + s.title); if (images && here.isConnected) askAI('look', { images }, 'Ooh, let me look. Zooming in with both eyes!'); };
+  $('#ask').onsubmit = e => { e.preventDefault(); const q = e.target.q.value.trim(); if (q) { e.target.q.value = ''; askAI('ask', { question: q }, 'Good question! Thinking!'); } };
+  function teachAlien() {
+    const line = 'Swap! You are the coach now. Explain this step to me like I just landed on Earth.';
+    mark('teach'); say(line); $('.bubble', here).insertAdjacentHTML('beforeend', '<form class="kit"><textarea class="field" name="t" maxlength="3000" aria-label="Your explanation"></textarea><button class="btn go">Teach Alien</button></form>');
+    const f = $('form', here); f.t.focus(); f.onsubmit = e => { e.preventDefault(); const text = f.t.value.trim(); if (text) askAI('teach', { text }, 'Ooh, coach! Let me think about that!'); };
+  }
+  go(start, detour ? 'New angle, made for that exact mix-up!' : '');
+  warm(s.check.q);
+}
+async function mixUp(lesson, i, s, picked) {
+  const back = () => { teach(lesson, i); $('#stuck').click(); };
+  if (!hasKey) return back();
+  const line = 'I see what happened there! Building you a new angle!';
+  show(`${talk(line)}<div class="load" role="progressbar" aria-label="Making a new step"><i></i></div><div class="row mid"><button class="btn line" id="no">Show me the old one again</button></div>`, true); face('thinking');
+  const here = $('.load'); $('#no').onclick = back; app.onclick = null; speak(line);
+  try {
+    const d = await api('fix', { lesson: lesson.title, step: s, extra: cubeFacts(s), picked, right: s.check.options[s.check.answer], learner: aboutMe() });
+    if (here.isConnected) teach(lesson, i, { ...d, cube: s.cube });
+  } catch { if (here.isConnected) back(); }
+}
+
+// One question. Calls right() after a correct answer. missed() runs once on the first wrong one.
+function question(c, { missed, right, after, retry }) {
+  let wrong = false;
+  show(`${talk(c.q)}<section class="answers">${c.options.map((o, k) => `<button class="btn" data-o="${k}">${esc(o)}</button>`).join('')}</section><div id="fb" hidden></div>`, true);
+  speak(c.q); const tell = html => { const f = $('#fb'); f.hidden = false; f.className = 'tongue'; f.innerHTML = html; };
+  app.onclick = e => {
+    const b = e.target.closest('[data-o]'); if (!b || b.disabled) return;
+    if (+b.dataset.o === c.answer) {
+      app.querySelectorAll('[data-o]').forEach(x => { x.disabled = true; }); b.classList.add('yes');
+      const y = wrong ? 'THERE it is! You came back and got it!' : pickOne(YES);
+      const more = right(wrong); tell(`<p><b>${esc(y)}</b> ${esc(c.why)}</p><button class="btn go big" id="n">${after}</button>${more ? `<button class="btn" id="fast">${more[0]}</button>` : ''}`);
+      if (more) $('#fast').onclick = e2 => { e2.stopPropagation(); more[1](); };
+      $('#n').onclick = e2 => { e2.stopPropagation(); next(); }; $('#n').focus(); speak(`${y} ${c.why}`); face('party');
+    } else {
+      b.disabled = true; b.classList.add('no'); const picked = c.options[b.dataset.o]; if (!wrong) { wrong = true; missed(picked); }
+      const o = 'Ooh, not that one! Being wrong is how the brain gets muscles.';
+      tell(`<p>${esc(o)} Pick again${retry ? ', or let me teach it another way' : ''}.</p>${retry ? '<button class="btn" id="r">Teach me again</button>' : ''}`);
+      if (retry) $('#r').onclick = e2 => { e2.stopPropagation(); retry(picked); };
+      speak(o);
+    }
+  };
+  let next = () => {}; return f => { next = f; };
+}
+let streak = 0;   // right on the first try, in a row
+function check(lesson, i, way = 'say', detour) {
+  const p = prog(lesson.id), last = i + 1 >= lesson.steps.length, s = detour || lesson.steps[i], c = s.check; setBar(lesson.steps.length, i);
+  question(c, {
+    missed: picked => {
+      streak = 0; Learner.record(store.me, way, false); Learner.miss(store.me, { lesson: lesson.title, q: c.q, picked, right: c.options[c.answer] });
+      if (!p.missed.includes(i)) p.missed.push(i); save();
+    },
+    right: wrong => {
+      if (!wrong) { streak++; Learner.record(store.me, way, true); }
+      if (!detour) p.step = last ? i : i + 1;
+      save();
+      // Three in a row: offer to prove the next step without the talking.
+      if (!detour && streak >= 3 && i + 2 < lesson.steps.length) return ['Too easy? Go straight to the next question', () => check(lesson, i + 1, way)];
+    },
+    after: detour ? 'Back to the one that got me' : last ? 'Finish!' : 'Next step',
+    retry: picked => mixUp(lesson, i, s, picked),
+  })(() => detour ? check(lesson, i, way) : last ? win(lesson) : teach(lesson, i + 1));
+}
+function rematch() {
+  const todo = lessonsAll().flatMap(l => dueIn(l).map(i => ({ l, i }))); let n = 0;
+  (function one() {
+    if (n >= todo.length) return home();
+    const { l, i } = todo[n], p = prog(l.id); setBar(todo.length, n);
+    question(l.steps[i].check, { missed: () => { Learner.rematch(p, i, false, Date.now()); save(); }, right: wrong => { if (!wrong) { Learner.rematch(p, i, true, Date.now()); save(); } }, after: n + 1 < todo.length ? 'Next one' : 'Done!' })(() => { n++; one(); });
+  })();
+}
+async function win(lesson) {
+  const p = prog(lesson.id); p.done = true; p.step = 0; save(); setBar(0);
+  const at = Roux.lessons.indexOf(lesson), next = at >= 0 ? Roux.lessons[at + 1] : null, line = 'YOU DID THAT!';
+  show(`${talk(line, `${lesson.title}: finished.`, true)}<section class="tv" id="tv"></section>
+    <section><h2>What you can do now</h2><ul class="can">${lesson.can.map(c => `<li>${esc(c)}</li>`).join('')}</ul></section>
+    <section class="tongue">${dueIn(lesson).length ? '<button class="btn" id="re">Rematch what got you</button>' : ''}${next ? `<button class="btn go big" id="nx">Next: ${esc(next.title)}</button>` : ''}<button class="btn" id="h">Learn something else</button></section>`, true);
+  face('party'); app.onclick = null;
+  if (dueIn(lesson).length) $('#re').onclick = rematch;
+  if (next) $('#nx').onclick = () => teach(next, prog(next.id).step); $('#h').onclick = home;
+  const tv = $('#tv'); tv.innerHTML = '<h3>Witty Alien</h3><div class="screen"></div>';
+  await speak('You did that! That was all you! I am so proud I could explode!');
+  if (tv.isConnected) clip(tv, pickOne(CLIPS.win));
+}
+
+// ---------- settings ----------
+function settings(then) {
+  hush();
+  dialog.onclick = null;
+  dialog.innerHTML = `<h2>${hasKey ? 'Settings' : 'I need a brain!'}</h2><p>Paste your Hack Club AI key. I use DeepSeek V4.1 Flash with it, and you get $3 of AI every day. Get a key at <a href="https://ai.hackclub.com/dashboard" target="_blank" rel="noopener">ai.hackclub.com</a>.</p>
+    <form class="kit"><label>Hack Club AI key<input class="field" type="password" name="key" autocomplete="off" placeholder="${hasKey ? 'A key is saved. Paste a new one to change it.' : 'Paste it here'}" required></label>
+    <p class="note" id="keynote" role="status">It stays on this computer and only goes to Hack Club. Your questions, files, pictures and the notes about what works for you go to Hack Club’s AI too.</p>
+    <div class="row"><button class="btn go">Save key</button><button type="button" class="btn line" data-x>Close</button></div></form><hr><section class="kit" id="voice"></section>`;
+  dialog.querySelectorAll('[data-x]').forEach(b => { b.onclick = () => dialog.close(); });
+  $('form', dialog).onsubmit = async e => {
+    e.preventDefault(); const n = $('#keynote'), b = $('.btn.go', dialog); b.disabled = true; n.className = 'note'; n.textContent = 'Trying the key…';
+    try { await api('key', { key: e.target.key.value }); hasKey = true; dialog.close(); then?.(); }
+    catch (x) { n.className = 'err note'; n.textContent = x.message; b.disabled = false; }
+  };
+  voicePart(); if (!dialog.open) dialog.showModal();
+}
+function voicePart(problem = '') {
+  const box = $('#voice');
+  box.innerHTML = `<h3>Alien’s voice</h3>
+    ${voice.mine ? `<div class="row" role="group" aria-label="Pick a voice"><button class="chip" data-v="alien" aria-pressed="${!store.myVoice}">Space Alien (fast)</button><button class="chip" data-v="me" aria-pressed="${store.myVoice}">My voice (slow)</button></div>` : '<p><b>Space Alien.</b> Record yourself and you can pick your own voice too.</p>'}
+    <p class="note">${voice.alien ? 'The Space Alien is made on this computer.' : 'The Space Alien voice is not installed, so you hear Microsoft’s voice. The README says how to add it.'} ${voice.engine ? 'Your own voice takes 4 seconds or more for each new line. Your recording stays on this computer. Only record yourself.' : 'The engine for your own voice is not installed. The README says how.'} If a voice fails, Microsoft makes the line from the words Alien says.</p>
+    <p class="err" role="alert">${esc(problem)}</p>
+    ${voice.engine ? `<div class="row"><button class="btn" data-v="rec">${voice.mine ? 'Record it again' : 'Record my voice'}</button>${voice.mine ? '<button class="btn line" data-v="del">Delete my voice</button>' : ''}</div>` : ''}`;
+  $('.err', box).hidden = !problem;
+  box.onclick = async e => {
+    const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined) return;
+    if (v === 'alien' || v === 'me') { store.myVoice = v === 'me'; save(); voicePart(); speak('Greetings, Earthling! Your brain is about to go TURBO!'); }
+    if (v === 'rec') {
+      const take = await Media.voice(dialog, voice.script, voice.ownWords); settings();
+      if (!take) return;
+      try { voice = await api('voice', take); store.myVoice = true; save(); voicePart(); speak('That is MY voice! I am a legend! Let’s GO!'); } catch (x) { voicePart(x.message); }
+    } else if (v === 'del') {
+      try { voice = await api('voice', { delete: true }); store.myVoice = false; save(); voicePart(); } catch (x) { voicePart(x.message); }
+    }
+  };
+}
+const soundLabel = () => { $('#sound').textContent = store.sound ? 'Sound on' : 'Sound off'; $('#sound').setAttribute('aria-pressed', store.sound); };
+$('#sound').onclick = () => { store.sound = !store.sound; save(); soundLabel(); if (!store.sound) hush(); };
+$('#settings').onclick = () => settings(); $('#home').onclick = home;
+soundLabel(); home();
+fetch('/api/status').then(r => r.json()).then(d => { hasKey = d.key; voice = d.voice; }).catch(() => {});

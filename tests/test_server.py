@@ -1,0 +1,196 @@
+"""python -m unittest tests/test_server.py  (no internet and no key needed)"""
+import base64, http.client, io, json, os, sys, tempfile, threading, unittest, wave
+from pathlib import Path
+from unittest import mock
+TMP = tempfile.mkdtemp()
+os.environ.update(ALIEN_PORT="8429", ALIEN_CONFIG=TMP + "/c", ALIEN_CACHE=TMP + "/v", ALIEN_ENGINE=TMP + "/e")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import server
+
+STEP = {"title": "T", "say": "s", "do": "d", "tiny": "t", "nickname": "n", "story": "s", "draw": "x", "check": {"q": "q", "options": ["a", "b", "c", "d"], "answer": 2, "why": "w"}}
+LESSON = {"title": "L", "can": ["a", "b", "c"], "steps": [STEP, STEP]}
+GOOD = "<svg><sticker e='\N{MOUTH}' x='60' y='200' size='200'/><arrow points='300,300 500,300' color='#2f9bff'/><rect x='520' y='200' width='100' height='90' fill='#ffc21a'/><circle cx='700' cy='300' r='40'/><text x='60' y='500' font-size='30'>Lips</text><text x='520' y='500' font-size='30'>Mouthpiece</text></svg>"
+PIC = "data:image/jpeg;base64,AAAA"
+
+
+def wav(seconds, rate=24000):
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setparams((1, 2, rate, 0, "NONE", ""))
+        w.writeframes(b"\0\0" * int(rate * seconds))
+    return base64.b64encode(out.getvalue()).decode()
+
+
+YELL = "MY GAMBIT!\n MY LEGACY!  Let's go!"
+
+class Server(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.s = server.ThreadingHTTPServer(("127.0.0.1", 8429), server.Handler)
+        threading.Thread(target=cls.s.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.s.shutdown(); cls.s.server_close()
+
+    def call(self, method, path, body=None, **headers):
+        c = http.client.HTTPConnection("127.0.0.1", 8429, timeout=10)
+        h = {"Host": "localhost:8429", **({"Content-Type": "application/json"} if body is not None else {}), **headers}
+        c.request(method, path, json.dumps(body) if body is not None else None, h)
+        r = c.getresponse(); raw = r.read(); c.close()
+        return r.status, raw
+
+    def test_page_and_status(self):
+        self.assertEqual(self.call("GET", "/")[0], 200)
+        self.assertFalse(json.loads(self.call("GET", "/api/status")[1])["key"])
+
+    def test_other_sites_are_blocked(self):
+        self.assertEqual(self.call("GET", "/api/status", Host="evil.test")[0], 403)
+        self.assertEqual(self.call("POST", "/api/ask", {"question": "x"}, Origin="https://evil.test")[0], 403)
+        self.assertEqual(self.call("POST", "/api/ask", {"question": "x"}, **{"Content-Type": "text/plain"})[0], 403)
+
+    def test_source_files_are_not_served(self):
+        for p in ("/../server.py", "/server.py", "/%2e%2e/server.py"):
+            self.assertEqual(self.call("GET", p)[0], 404)
+
+    def test_no_key_gives_plain_words(self):
+        code, raw = self.call("POST", "/api/lesson", {"topic": "x"})
+        self.assertEqual(code, 401); self.assertIn("Settings", json.loads(raw)["error"])
+
+    def test_bad_answer_is_retried_then_ok(self):
+        bad = {**LESSON, "steps": [{**STEP, "check": {**STEP["check"], "answer": 9}}] * 2}
+        with mock.patch.object(server, "ask", side_effect=[bad, LESSON]) as a:
+            self.assertEqual(server.make_lesson({"topic": "x"})["title"], "L"); self.assertEqual(a.call_count, 2)
+
+    def test_answers_move_but_stay_right(self):
+        spots = set()
+        for _ in range(60):
+            c = server.clean_step(STEP)["check"]
+            self.assertEqual(c["options"][c["answer"]], "c"); spots.add(c["answer"])
+        self.assertEqual(spots, {0, 1, 2, 3})
+
+    def test_material_reaches_the_ai(self):
+        txt = base64.b64encode(b"The mitochondria note").decode()
+        with mock.patch.object(server, "ask", return_value=LESSON) as a:
+            server.make_lesson({"files": [{"name": "n.txt", "data": "data:text/plain;base64," + txt}], "images": [PIC, "http://evil.test/x.png"]})
+        parts = a.call_args[0][0]
+        self.assertIn("mitochondria", parts[0]["text"]); self.assertEqual(len(parts), 2)
+
+    def test_camera_verdict(self):
+        with mock.patch.object(server, "ask", return_value={"see": "a cube", "verdict": "cant_tell", "say": "closer"}):
+            self.assertEqual(server.look({"images": [PIC]})["verdict"], "cant_tell")
+        with mock.patch.object(server, "ask", return_value={"see": "x", "verdict": "maybe", "say": "x"}), self.assertRaises(server.Oops):
+            server.look({"images": [PIC]})
+        with self.assertRaises(server.Oops):
+            server.look({"images": []})
+
+    def test_key_is_saved_private_only_if_it_works(self):
+        with mock.patch.object(server, "ask", side_effect=server.Oops("no", 401)), self.assertRaises(server.Oops):
+            server.set_key({"key": "sk-badbadbadbad"})
+        self.assertEqual(server.read_key(), "")
+        with mock.patch.object(server, "ask", return_value={"ok": True}):
+            server.set_key({"key": "sk-goodgoodgood"})
+        self.assertEqual(server.KEY_FILE.stat().st_mode & 0o777, 0o600); server.KEY_FILE.unlink()
+
+    def test_own_voice_is_saved_used_and_deleted(self):
+        self.assertEqual(self.call("POST", "/api/voice", {"wav": wav(2), "text": YELL})[0], 400)
+        self.assertEqual(self.call("POST", "/api/voice", {"wav": wav(10, 8000), "text": YELL})[0], 400)
+        self.assertEqual(self.call("POST", "/api/voice", {"wav": "nope", "text": YELL})[0], 400)
+        self.assertEqual(self.call("POST", "/api/voice", {"wav": wav(10), "text": "too short"})[0], 400)
+        self.assertFalse(server.MINE.exists())
+        self.assertEqual(self.call("POST", "/api/voice", {"wav": "x"}, Origin="https://evil.test")[0], 403)
+        tool = server.QWEN["tool"]
+        for p in server.QWEN.values():
+            p.parent.mkdir(parents=True, exist_ok=True); p.touch()
+        tool.write_text('#!/bin/sh\nfor o; do :; done\ncat > "$o"\n'); tool.chmod(0o755)
+        state = json.loads(self.call("POST", "/api/voice", {"wav": wav(10), "text": YELL})[1])
+        self.assertTrue(state["mine"] and state["engine"])
+        self.assertEqual((server.MINE / "me.txt").read_text(), "MY GAMBIT! MY LEGACY! Let's go!")
+        first = (server.MINE / "me.wav").read_bytes()
+        self.call("POST", "/api/voice", {"wav": wav(12), "text": "a whole new yell right here"})
+        self.assertTrue([p.read_bytes() for p in server.MINE.glob("old-*.wav")] == [first])
+        self.assertEqual((server.MINE / "me.txt").read_text(), "a whole new yell right here")
+        self.assertEqual((server.MINE / "me.wav").stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.call("POST", "/api/say", {"text": "hello there", "mine": True}), (200, b"hello there"))
+        tool.write_text("#!/bin/sh\nexit 1\n")
+        self.assertEqual(server.my_speech("hello there"), b"hello there")
+        self.assertIsNone(server.my_speech("a new line"))
+        self.assertFalse(json.loads(self.call("POST", "/api/voice", {"delete": True})[1])["mine"])
+        self.assertFalse(server.MINE.exists() or (server.CACHE / "mine").exists())
+
+    def test_wrong_answer_makes_a_new_step(self):
+        with mock.patch.object(server, "ask", return_value=STEP) as a:
+            code, raw = self.call("POST", "/api/fix", {"lesson": "L", "step": STEP, "picked": "zebra", "right": "c", "learner": "They like: pigs"})
+        d = json.loads(raw)
+        self.assertEqual((code, d["check"]["options"][d["check"]["answer"]]), (200, "c"))
+        self.assertTrue("zebra" in a.call_args[0][0] and "They like: pigs" in a.call_args[0][0])
+
+    def test_teach_alien(self):
+        self.assertEqual(self.call("POST", "/api/teach", {"step": STEP, "text": " "})[0], 400)
+        with mock.patch.object(server, "ask", return_value={"verdict": "yes", "say": "Wow"}):
+            self.assertEqual(json.loads(self.call("POST", "/api/teach", {"step": STEP, "text": "like this"})[1])["verdict"], "yes")
+        with mock.patch.object(server, "ask", return_value={"verdict": "maybe", "say": "Wow"}):
+            self.assertEqual(self.call("POST", "/api/teach", {"step": STEP, "text": "like this"})[0], 502)
+
+    def test_lesson_knows_the_learner(self):
+        with mock.patch.object(server, "ask", return_value=LESSON) as a:
+            self.call("POST", "/api/lesson", {"topic": "x", "learner": "They like: pigs", "mode": "practice"})
+        self.assertTrue("They like: pigs" in a.call_args[0][0] and "PRACTICE" in a.call_args[0][0])
+
+    def test_drawings_are_cleaned(self):
+        root = server.drawing.clean(GOOD.replace("<rect", "<script>alert(1)</script><image href='http://evil.test/x'/><rect onclick='x()' style='a:b'", 1))
+        t = server.drawing.text(root)
+        for bad in ("script", "evil", "onclick", "style"):
+            self.assertNotIn(bad, t)
+        self.assertIn("scale(", t)  # the sticker became a picture
+        self.assertEqual(server.drawing.problems(root), [])
+        self.assertTrue(server.drawing.picture(t).startswith(b"\x89PNG"))
+        for bad in ("hello", "<svg><g></svg>", "<svg><!-- x --></svg>", "<svg><sticker e='zz'/></svg>", "<svg><arrow points='1,1'/></svg>"):
+            with self.assertRaises(ValueError):
+                server.drawing.clean(bad)
+
+    def test_drawing_problems_are_found(self):
+        def say(extra):
+            return " ".join(server.drawing.problems(server.drawing.clean(GOOD.replace("</svg>", extra + "</svg>"))))
+        self.assertIn("runs off", say("<text x='700' y='300' font-size='30'>Way too long label</text>"))
+        self.assertIn("on top of each other", say("<text x='60' y='504' font-size='30'>Lipz</text>"))
+        self.assertIn("size 12", say("<text x='300' y='40' font-size='12'>Tiny</text>"))
+        self.assertIn("rotated", say("<text transform='rotate(20)' x='300' y='40' font-size='30'>Turn</text>"))
+        self.assertIn("Only 0 shapes", " ".join(server.drawing.problems(server.drawing.clean("<svg><text x='50' y='50' font-size='30'>lips ~~</text></svg>"))))
+
+    def test_only_a_checked_drawing_is_shown(self):
+        no = {"see": "a blob", "problems": ["LIPS-LOOK-ODD"], "clear": 3, "ok": False}
+        yes = {"see": "lips", "problems": [], "clear": 9, "ok": True}
+        art = {"alt": "lips", "svg": GOOD}
+        for looks, shown, asked in (([yes], True, 2), ([no, yes], True, 4), ([no], False, 6)):
+            looks, prompts = list(looks), []
+            def ask(content, **k):
+                prompts.append(content)
+                if isinstance(content, str):
+                    return art
+                self.assertTrue(content[1]["image_url"]["url"].startswith("data:image/png;base64,"))
+                return looks.pop(0) if len(looks) > 1 else looks[0]
+            with mock.patch.object(server, "ask", side_effect=ask), mock.patch.object(server, "PAIR", 1):
+                code, raw = self.call("POST", "/api/draw", {"step": STEP})
+            self.assertEqual((code == 200, len(prompts)), (shown, asked))
+            self.assertEqual("svg" in json.loads(raw), shown)
+            if asked > 2:
+                self.assertIn("LIPS-LOOK-ODD", prompts[2])  # the next try hears what was wrong
+
+    def test_space_alien_is_the_voice_unless_you_pick_yours(self):
+        server.PIPER.parent.mkdir(parents=True, exist_ok=True); server.PIPER.touch()
+        self.addCleanup(server.PIPER.unlink)
+        with mock.patch.object(server.alien_voice, "say", return_value=b"RIFFalien") as say, mock.patch.object(server, "my_speech", return_value=b"me") as me:
+            self.assertEqual(self.call("POST", "/api/say", {"text": "GO now!"}), (200, b"RIFFalien")); me.assert_not_called()
+            self.assertEqual(self.call("POST", "/api/say", {"text": "GO now!", "mine": True}), (200, b"me")); self.assertEqual(say.call_count, 1)
+
+    def test_the_effect_keeps_the_line(self):
+        import numpy as np
+        x = np.sin(np.arange(22050) * .05)
+        for shout, ask in ((0, 0), (1, 0), (0, 1)):
+            y = server.alien_voice.alien(x, shout, ask, server.alien_voice.SOUND)
+            self.assertTrue(.5 < len(y) / len(x) < 1 and np.isfinite(y).all())
+
+
+if __name__ == "__main__":
+    unittest.main()
