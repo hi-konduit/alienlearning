@@ -513,20 +513,106 @@ async function win(lesson) {
 }
 
 // ---------- settings ----------
-function settings(then) {
+// Where the learner's words and pictures go, for each choice.
+const GOES = {
+  hackclub: 'They go to Hack Club’s AI.', openai: 'They go to OpenAI.', openrouter: 'They go to OpenRouter, and on to the company that runs the model.',
+  ollama: 'They stay on this computer when the model runs here. With an Ollama “cloud” model they go to Ollama.', lmstudio: 'They stay on this computer.',
+};
+const WHERE = { pc: 'They stay on this computer.', home: 'They stay on your home network.' };
+function goes(preset, saved, base) {
+  let host = ''; try { host = new URL(base.includes('://') ? base : 'https://' + base).host; } catch { /* still typing */ }
+  const here = /^(localhost|127(\.\d+){3}|\[::1\])(:\d+)?$/.test(host) && WHERE.pc;
+  return 'Your words, files, camera pictures and the notes about what works for you go to the AI you pick. '
+    + (GOES[preset] || here || WHERE[saved?.base === base.trim() ? saved.where : ''] || (host ? `They go to whatever answers at ${host}.` : ''));
+}
+function settings(then, more) {
   hush();
   dialog.onclick = null;
-  dialog.innerHTML = `<h2>${hasKey ? 'Settings' : 'I need a brain!'}</h2><p>Paste your Hack Club AI key. A key is like a password that lets me use the AI (DeepSeek V4.1 Flash), and you get $3 of AI every day. Without it I can still teach the cube, but I can’t make new lessons or answer questions. Get a key at <a href="https://ai.hackclub.com/dashboard" target="_blank" rel="noopener">ai.hackclub.com</a>.</p>
-    <form class="kit"><label>Hack Club AI key<input class="field" type="password" name="key" autocomplete="off" placeholder="${hasKey ? 'A key is saved. Paste a new one to change it.' : 'Paste it here'}" required></label>
+  const easy = !hasKey && !more;   // a child with a Hack Club key sees one box and nothing else
+  dialog.innerHTML = `<h2>${hasKey || more ? 'Settings' : 'I need a brain!'}</h2>${easy ? `<p>Paste your Hack Club AI key. A key is like a password that lets me use the AI (DeepSeek V4.1 Flash), and you get $3 of AI every day. Without it I can still teach the cube, but I can’t make new lessons or answer questions. Get a key at <a href="https://ai.hackclub.com/dashboard" target="_blank" rel="noopener">ai.hackclub.com</a>.</p>
+    <form class="kit"><label>Hack Club AI key<input class="field" type="password" name="key" autocomplete="off" placeholder="Paste it here" required></label>
     <p class="note" id="keynote" role="status">It stays on this computer and only goes to Hack Club. Your questions, files, pictures and the notes about what works for you go to Hack Club’s AI too.</p>
-    <div class="row"><button class="btn go">Save key</button><button type="button" class="btn line" data-x>Close</button></div></form><hr><section class="kit" id="voice"></section>`;
+    <div class="row"><button class="btn go">Save key</button><button type="button" class="btn line" data-x>Close</button></div></form><p><button type="button" class="chip" id="otherai">I use a different AI</button></p>`
+    : '<section class="kit" id="brain"><p class="note">One moment…</p></section><div class="row"><button type="button" class="btn line" data-x>Close</button></div>'}<hr><section class="kit" id="voice"></section>`;
   dialog.querySelectorAll('[data-x]').forEach(b => { b.onclick = () => dialog.close(); });
-  $('form', dialog).onsubmit = async e => {
-    e.preventDefault(); const n = $('#keynote'), b = $('.btn.go', dialog); b.disabled = true; n.className = 'note'; n.textContent = 'Trying the key…';
-    try { await api('key', { key: e.target.key.value }); hasKey = true; dialog.close(); then?.(); }
-    catch (x) { n.className = 'err note'; n.textContent = x.message; b.disabled = false; }
-  };
+  if (easy) {
+    $('#otherai').onclick = () => settings(then, true);
+    $('form', dialog).onsubmit = async e => {
+      e.preventDefault(); const n = $('#keynote'), b = $('.btn.go', dialog); b.disabled = true; n.className = 'note'; n.textContent = 'Trying the key…';
+      try { await api('key', { key: e.target.key.value }); hasKey = true; dialog.close(); then?.(); }
+      catch (x) { n.className = 'err note'; n.textContent = x.message; b.disabled = false; }
+    };
+  } else brainPart(then);
   voicePart(); if (!dialog.open) dialog.showModal();
+}
+// Without this list (an older server) there is still the Hack Club box.
+const NO_STATE = { active: 'hackclub', list: [], presets: [{ id: 'hackclub', name: 'Hack Club AI', model: '', where: 'internet', keys: 'https://ai.hackclub.com/dashboard' }] };
+async function brainPart(then, state, said = '') {
+  const box = $('#brain');
+  if (!state) state = await fetch('/api/provider').then(r => r.ok ? r.json() : Promise.reject()).catch(() => NO_STATE);
+  if (!box.isConnected) return;
+  const preset = id => state.presets.find(p => p.id === id), active = state.list.find(x => x.id === state.active);
+  box.innerHTML = `<h3>Alien’s brain</h3>
+    ${state.list.length ? `<ul class="brains">${state.list.map(x => `<li><p><b>${esc(x.name)}</b><span>${esc(x.model)}${x.id === state.active ? ' · <em>in use</em>' : ''}</span></p>
+      ${x.id === state.active ? '' : `<button type="button" class="chip" data-use="${esc(x.id)}">Use</button>`}<button type="button" class="chip" data-edit="${esc(x.id)}">Change</button><button type="button" class="chip" data-rm="${esc(x.id)}">Remove</button></li>`).join('')}</ul>` : '<p>No AI is set up yet. Without one I can still teach the cube, but I can’t make new lessons or answer questions.</p>'}
+    <form class="kit" id="aiform" novalidate>
+      <label>AI service<select class="field" name="preset">${state.presets.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label>
+      <label data-f="base">Address<input class="field" name="base" autocomplete="off" spellcheck="false" placeholder="http://localhost:11434/v1"></label>
+      <label data-f="key">Key<input class="field" type="password" name="key" autocomplete="off"></label><p class="note" id="getkey"></p>
+      <label>Model<input class="field" name="model" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Name of the model"></label>
+      <div class="row"><button type="button" class="chip" id="list">Show models</button><select class="field pickmodel" aria-label="Models this AI offers" hidden></select></div>
+      <label>Model that looks at pictures<input class="field" name="vision" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Empty: same model"></label>
+      <p class="note" id="goes"></p>
+      <p class="note" id="ainote" role="status">${esc(said)}</p>
+      <div class="row"><button class="btn go">Test and save</button></div>
+    </form>`;
+  const f = $('#aiform'), note = $('#ainote'), pickmodel = $('.pickmodel', f); let editing;
+  const tell = (text, bad) => { note.className = bad ? 'err' : 'note'; note.textContent = text; };
+  const where = () => { $('#goes').textContent = goes(f.preset.value, editing, f.base.value); };
+  // The form for one choice: a saved one to change, or a fresh one.
+  const fill = (id, saved = state.list.find(x => x.id === id && x.preset !== 'other')) => {
+    const p = preset(saved?.preset || id); editing = saved;
+    f.preset.value = p.id; f.base.value = saved?.base || ''; f.key.value = '';
+    f.model.value = saved?.model || p.model || ''; f.vision.value = saved && saved.vision !== saved.model ? saved.vision : '';
+    $('[data-f=base]', f).hidden = p.id !== 'other';
+    $('[data-f=key]', f).hidden = p.where === 'pc';
+    f.key.placeholder = saved?.hasKey ? 'Saved. Empty keeps it.' : p.id === 'other' ? 'Home AI: leave empty' : 'Paste it here';
+    $('#getkey').innerHTML = p.keys ? `Get a key at <a href="${esc(p.keys)}" target="_blank" rel="noopener">${esc(new URL(p.keys).host)}</a>.` : '';
+    pickmodel.hidden = true; where();
+  };
+  const sent = () => ({ id: editing?.id, preset: f.preset.value, base: f.base.value, key: f.key.value, model: f.model.value, vision: f.vision.value });
+  const done = (next, words) => { hasKey = next.ready; if (box.isConnected) { brainPart(then, next, words); voicePart(); } };
+  fill(active?.preset || 'hackclub', active);
+  if (!active) fill('hackclub');
+  f.preset.onchange = () => { tell(''); fill(f.preset.value); };
+  f.base.oninput = where;
+  pickmodel.onchange = () => { if (pickmodel.value) f.model.value = pickmodel.value; };
+  $('#list').onclick = async e => {
+    const b = e.target; b.disabled = true; pickmodel.hidden = true; tell('Asking for the list…');
+    try {
+      const { models } = await api('provider/models', sent());
+      if (!f.isConnected) return;
+      pickmodel.innerHTML = `<option value="">Pick a model (${models.length})</option>` + models.map(m => `<option>${esc(m)}</option>`).join('');
+      pickmodel.hidden = !models.length; tell(models.length ? '' : 'The list is empty. Type the model name yourself.');
+    } catch (x) { tell(x.message, true); }
+    b.disabled = false;
+  };
+  f.onsubmit = async e => {
+    e.preventDefault(); const b = $('.btn.go', f); b.disabled = true; tell('Testing it… a model on your own computer can take a minute.');
+    try {
+      const next = await api('provider', sent());
+      hasKey = next.ready;
+      if (then && f.isConnected) { dialog.close(); return then(); }
+      done(next, `It works. Alien uses ${next.list.find(x => x.id === next.active).name} now.`);
+    } catch (x) { tell(x.message, true); b.disabled = false; note.scrollIntoView({ block: 'nearest' }); }
+  };
+  box.onclick = async e => {
+    const t = e.target.closest('[data-use], [data-edit], [data-rm]'); if (!t) return;
+    const { use, edit, rm } = t.dataset;
+    if (edit) { tell(''); fill(edit, state.list.find(x => x.id === edit)); return f.scrollIntoView({ block: 'nearest' }); }
+    if (rm && !t.dataset.sure) { t.dataset.sure = 1; t.textContent = 'Really remove?'; return; }
+    try { done(await api(use ? 'provider/use' : 'provider/remove', { id: use || rm }), ''); } catch (x) { tell(x.message, true); }
+  };
 }
 function voicePart(problem = '') {
   const box = $('#voice');

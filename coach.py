@@ -131,12 +131,15 @@ def usable(items):
 
 def clean(d, have):
     """A plan the page can trust the shape of. have: what usable() gave. ValueError when it can't be used."""
-    needs = {}
-    for n in d.get("needs") if isinstance(d.get("needs"), list) else []:
+    needs, asked = {}, d.get("needs") if isinstance(d.get("needs"), list) else []
+    for n in asked:
         kind = n.get("kind") if isinstance(n, dict) else None
         if kind not in have:
             continue
-        streams = n.get("streams") if isinstance(n.get("streams"), dict) else {}
+        streams = n.get("streams")
+        if isinstance(streams, list):  # some write the names only
+            streams = {s: {} for s in streams if isinstance(s, str)}
+        streams = streams if isinstance(streams, dict) else {}
         streams = {s: options(s, o) for s, o in streams.items() if s in have[kind]}
         if streams or kind == "camera":  # the camera alone is enough for live.look
             needs[kind] = {"kind": kind, "streams": streams, "why": text(n.get("why"), 200), "must": n.get("must") is not False}
@@ -146,6 +149,8 @@ def clean(d, have):
         raise ValueError("no code, or too long")
     if "live.look" in code and "camera" in have and "camera" not in needs:
         needs["camera"] = {"kind": "camera", "streams": {}, "why": "so Alien can look", "must": True}
+    if asked and not needs:
+        raise ValueError("it only wants devices that are not there")
     steps = []
     for s in d["steps"][:8]:
         steps.append({"title": text(s["title"], 60, True), "say": text(s.get("say"), 240), "do": text(s.get("do"), 400, True)})

@@ -370,8 +370,16 @@ def call(p, path, body=None, timeout=30):
     """One request to the provider. Gives the parsed reply, or raises HTTPError, OSError or ValueError."""
     headers = {"Content-Type": "application/json", **({"Authorization": "Bearer " + p["key"]} if p["key"] else {})}
     req = urllib.request.Request(p["base"] + path, None if body is None else json.dumps(body).encode(), headers)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        raw = r.read(MOST + 1)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read(MOST + 1)
+    except urllib.error.HTTPError as e:
+        try:  # take what it said and close the connection
+            e.said = e.read(20000).decode("utf-8", "replace")
+            e.close()
+        except Exception:
+            e.said = ""
+        raise
     if len(raw) > MOST:
         raise ValueError("answer too long")
     return json.loads(raw)
@@ -401,10 +409,7 @@ def chat(p, model, messages, think=True, tokens=16000, timeout=110):
         except urllib.error.HTTPError as e:
             new = set()
             if e.code in (400, 422):
-                try:
-                    said = e.read(20000).decode("utf-8", "replace")
-                except (OSError, AttributeError, KeyError):
-                    said = ""
+                said = e.said
                 if "response_format" in said and "response_format" in body:
                     new.add("no_response_format")
                 if "reasoning" in said and "reasoning" in body:
@@ -443,9 +448,10 @@ def parse(text):
     text = text.strip()
     if not text.startswith("{"):
         text = re.sub(r"(?s)^<(think|thinking|reasoning)>.*?</\1>", "", text).strip()
-        head = text.split("{", 1)[0]
-        if "</think>" in text and ("</think>" in head or "<think>" not in head):  # the opening tag can be missing
+        if "</think>" in text and "<think>" not in text.split("</think>", 1)[0]:  # the opening tag can be missing
             text = text.split("</think>", 1)[1].strip()
+        if re.match(r"<(think|thinking|reasoning)>", text):  # it was cut off while still thinking
+            raise ValueError("no answer after the thinking")
     for part in [*re.findall(r"(?s)```(?:json)?[ \t]*\n(\{.*?\})\s*```", text), text]:
         at = part.find("{")
         if at >= 0:
@@ -466,6 +472,8 @@ def models(b):
         try:
             data = call({**p, "base": base}, "/models")
             found = data.get("data", data.get("models")) if isinstance(data, dict) else data
+            if not isinstance(found, list):
+                raise TypeError
             names = [m.get("id") or m.get("name") if isinstance(m, dict) else m for m in found]
             break
         except urllib.error.HTTPError as e:
