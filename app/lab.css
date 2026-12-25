@@ -1,0 +1,58 @@
+/* The Live Lab: its tab, the setup screen and the live screen. Built on style.css. */
+body.lab-on { --eye: clamp(44px, 7vh, 80px); }
+
+[data-pane=lab] { text-align: center; }
+[data-pane=lab] .askbox { max-width: 720px; margin-inline: auto; width: 100%; }
+.recipes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; text-align: left; }
+
+.warn { border: 3px solid var(--tongue); }
+.plan-steps { margin: 8px 0 0; padding-left: 1.4em; } .plan-steps li { margin-bottom: 6px; }
+.need { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; background: var(--gum); border: 3px solid var(--gum); border-radius: 1.6rem; padding: 16px 20px; margin-top: 12px; }
+.need.on { border-color: var(--skin); }
+.need > div:first-child { flex: 1 1 240px; }
+.need select { max-width: 100%; }
+.need .preview { flex-basis: 100%; display: flex; justify-content: center; } .need .preview:empty { display: none; }
+.need .preview video { width: min(100%, 360px); border-radius: 1rem; }
+.need .still { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .need .still p { flex-basis: 100%; }
+
+.livebar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.livesign { display: inline-flex; align-items: center; gap: 8px; padding: 6px 16px; border-radius: 99px; background: #d21f3c; color: #fff; font-weight: 700; letter-spacing: .08em; }
+.livesign::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: #fff; animation: lab-blink 1.2s infinite alternate; }
+@keyframes lab-blink { to { opacity: .25; } }
+.livebar .what { flex: 1; }
+
+.lab { display: flex; flex-direction: column; gap: 10px; padding-bottom: 24px; }
+.lab .says { min-height: 1.5em; font: 700 1.35rem/1.3 var(--shout); text-align: center; color: var(--tooth); overflow-wrap: anywhere; }
+.lab-grid { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.lab-main { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
+/* The stage is always 16:9 and fits the window's height, so Stop and the buttons stay near. */
+.lab-stage { position: relative; width: min(100%, max(320px, (100dvh - 300px) * 1.7778)); aspect-ratio: 16 / 9; background: #0d1a08; border-radius: 1.2rem; overflow: hidden; cursor: pointer; }
+.lab-stage video, .stage-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.lab-stage video { object-fit: contain; }
+/* Clicks go to the page, so the keyboard stays with it too. The frame must be see-through, not dark. */
+.stage-frame { pointer-events: none; color-scheme: light; background: transparent; }
+.stage-try { position: fixed; left: 0; top: 0; width: 320px; height: 180px; opacity: 0; pointer-events: none; z-index: -1; }
+.lab-stage.plain { aspect-ratio: auto; min-height: 260px; }
+.lab-stage.plain video { opacity: .35; }
+.numbers { position: relative; margin: 0; padding: 16px; font-size: 1.05rem; overflow-wrap: anywhere; } .numbers dt { font-weight: 700; color: var(--skin-hi); margin-top: 8px; } .numbers dd { margin: 0; }
+.stopped { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px; text-align: center; background: rgba(10, 33, 0, .94); cursor: default; }
+.ask-look { background: var(--gum); border: 3px solid var(--skin); border-radius: 1.6rem; padding: 16px 20px; text-align: center; display: flex; flex-direction: column; gap: 10px; }
+.stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; } .stats:empty { display: none; }
+.stats > div { display: flex; flex-direction: column; align-items: center; background: var(--gum); border-radius: 1rem; padding: 6px 18px; min-width: 100px; }
+.stats b { font: 800 1.5rem var(--shout); color: var(--skin-hi); } .stats span { font-size: .9rem; color: var(--soft); }
+.widget-buttons:empty, .trouble:empty { display: none; }
+
+.checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.checklist li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; background: var(--gum); border: 3px solid var(--gum); border-radius: 1.2rem; padding: 10px 14px; }
+.checklist li > span { grid-column: 1; font-size: .95rem; color: var(--soft); }
+.checklist li > button { grid-column: 2; grid-row: 1 / span 2; }
+.checklist li.now { border-color: var(--skin); } .checklist li.now > span { color: var(--tooth); }
+.checklist li.done b::before { content: '✓ '; color: var(--skin-hi); } .checklist li.done { opacity: .7; }
+.can li.not { opacity: .6; }
+
+@media (max-width: 860px) {
+  body.lab-on { --eye: 44px; }
+  .lab-grid { grid-template-columns: minmax(0, 1fr); }
+  .lab-stage { width: 100%; }
+  .lab .says { font-size: 1.15rem; }
+}
