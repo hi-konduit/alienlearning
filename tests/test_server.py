@@ -3,7 +3,7 @@ import base64, http.client, io, json, os, sys, tempfile, threading, unittest, wa
 from pathlib import Path
 from unittest import mock
 TMP = tempfile.mkdtemp()
-os.environ.update(ALIEN_PORT="8429", ALIEN_CONFIG=TMP + "/c", ALIEN_CACHE=TMP + "/v", ALIEN_ENGINE=TMP + "/e")
+os.environ.update(ALIEN_PORT=os.environ.get("ALIEN_TEST_PORT", "8429"), ALIEN_CONFIG=TMP + "/c", ALIEN_CACHE=TMP + "/v", ALIEN_ENGINE=TMP + "/e")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import server
 
@@ -26,7 +26,7 @@ YELL = "MY GAMBIT!\n MY LEGACY!  Let's go!"
 class Server(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.s = server.ThreadingHTTPServer(("127.0.0.1", 8429), server.Handler)
+        cls.s = server.ThreadingHTTPServer(("127.0.0.1", server.PORT), server.Handler)
         threading.Thread(target=cls.s.serve_forever, daemon=True).start()
 
     @classmethod
@@ -34,8 +34,8 @@ class Server(unittest.TestCase):
         cls.s.shutdown(); cls.s.server_close()
 
     def call(self, method, path, body=None, **headers):
-        c = http.client.HTTPConnection("127.0.0.1", 8429, timeout=10)
-        h = {"Host": "localhost:8429", **({"Content-Type": "application/json"} if body is not None else {}), **headers}
+        c = http.client.HTTPConnection("127.0.0.1", server.PORT, timeout=10)
+        h = {"Host": f"localhost:{server.PORT}", **({"Content-Type": "application/json"} if body is not None else {}), **headers}
         c.request(method, path, json.dumps(body) if body is not None else None, h)
         r = c.getresponse(); raw = r.read(); c.close()
         return r.status, raw

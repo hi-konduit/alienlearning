@@ -9,7 +9,7 @@ try:
 except ImportError:
     sync_playwright = None
 
-URL = "http://localhost:8429"
+URL = f"http://localhost:{server.PORT}"
 BROKE = (402, {"error": "Today's AI money is used up.", "back": "2030-01-02T00:00:00+00:00"})
 
 
@@ -23,7 +23,7 @@ class Page(unittest.TestCase):
         except Exception:
             cls.play.stop()
             raise unittest.SkipTest("Playwright has no browser here")
-        cls.s = server.ThreadingHTTPServer(("127.0.0.1", 8429), server.Handler)
+        cls.s = server.ThreadingHTTPServer(("127.0.0.1", server.PORT), server.Handler)
         threading.Thread(target=cls.s.serve_forever, daemon=True).start()
 
     @classmethod
