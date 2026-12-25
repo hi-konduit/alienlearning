@@ -1,0 +1,350 @@
+"""Any AI: where the key may go, what a provider may answer, and what the learner is told. No internet, no real key."""
+import io, json, os, socket, subprocess, sys, unittest, urllib.error
+from contextlib import redirect_stderr
+from pathlib import Path
+from unittest import mock
+
+import test_server  # sets the test folders before the server is imported
+from test_server import server, PIC
+from fake_ai import Fake
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    sync_playwright = None
+
+provider = server.provider
+KEY = "sk-pretend-0123456789"
+NAMES = {"ai.example": ["93.184.215.14"], "box.lan": ["192.168.1.20"], "half.lan": ["192.168.1.20", "93.184.215.14"],
+         "metadata.internal": ["169.254.169.254"], "localhost": ["::1", "127.0.0.1"]}
+real_addresses = provider.addresses
+
+
+def lookup(host):
+    return NAMES.get(host) or (real_addresses(host) if host.replace(".", "").isdigit() or ":" in host else [])
+
+
+def closed_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class Clean(unittest.TestCase):
+    """Every test starts with nothing set up and leaves nothing behind for the other files."""
+    def setUp(self):
+        self.wipe(); self.addCleanup(self.wipe)
+
+    def wipe(self):
+        for f in (provider.FILE, provider.KEY_FILE, provider.FILE.with_suffix(".broken")):
+            f.unlink(missing_ok=True)
+        provider.quirks.clear()
+
+    def fake(self, *modes, **k):
+        ai = Fake(*modes, **k).start()
+        self.addCleanup(ai.stop)
+        return ai
+
+    def save(self, ai, **more):
+        return server.set_provider({"preset": "other", "base": ai.url, "model": "fake-small", "key": KEY, **more})
+
+    def refused(self, f, *a):
+        with self.assertRaises(server.Oops) as c:
+            f(*a)
+        self.assertNotIn(KEY, str(c.exception))
+        return str(c.exception)
+
+
+@mock.patch.object(provider, "addresses", lookup)
+class Addresses(Clean):
+    def test_what_may_be_typed(self):
+        for typed, base, where in (
+                ("http://127.0.0.1:11434/v1", "http://127.0.0.1:11434/v1", "pc"),
+                ("localhost:11434", "http://localhost:11434", "pc"),
+                ("HTTP://[::1]:1234/v1/", "http://[::1]:1234/v1", "pc"),
+                ("box.lan:8000/v1", "http://box.lan:8000/v1", "home"),
+                ("http://10.1.2.3/v1/v1", "http://10.1.2.3/v1", "home"),
+                ("ai.example/v1/chat/completions", "https://ai.example/v1", "internet"),
+                ("https://ai.example//api/v1/models", "https://ai.example/api/v1", "internet"),
+                ("https://box.lan/v1", "https://box.lan/v1", "home")):
+            self.assertEqual(provider.check_url(typed), (base, where), typed)
+
+    def test_what_is_refused(self):
+        for typed in ("", "ftp://box.lan", "http://ai.example/v1", "http://half.lan/v1", "http://nowhere.invalid/v1",
+                      "https://me:pass@ai.example/v1", "http://me@127.0.0.1/v1", "https://ai.example/v1?key=1", "https://ai.example/v1#x",
+                      "http://169.254.169.254/latest", "https://169.254.1.1/v1", "http://metadata.internal/v1", "http://2852039166/",
+                      "http://[fe80::1]/v1", "http://[fe80::1%25eth0]/v1", "http://[::ffff:169.254.169.254]/v1", "http://[fd00:ec2::254]/",
+                      "http://0.0.0.0:11434/v1", "http://100.100.100.200/", "http://127.0.0.1:99999/v1", "http://[bad/v1", "http://a b/v1", "http://8.8.8.8/v1"):
+            with self.assertRaises(server.Oops, msg=typed):
+                provider.check_url(typed)
+
+    def test_home_means_it_really_resolves_there(self):
+        self.assertIn("needs a key", self.refused(server.set_provider, {"preset": "other", "base": "https://half.lan/v1", "model": "m"}))
+        self.assertIn("needs a key", self.refused(server.set_provider, {"preset": "openai", "model": "m"}))
+
+
+class Keys(Clean):
+    def test_saved_private_and_never_shown(self):
+        ai = self.fake()
+        state = self.save(ai)
+        self.assertEqual(provider.FILE.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(ai.requests[0]["auth"], "Bearer " + KEY)
+        for shown in (state, provider.state(), server.status()):
+            self.assertNotIn(KEY, json.dumps(shown))
+        self.assertEqual((state["active"], state["ready"], state["list"][0]["hasKey"]), ("other-1", True, True))
+        self.assertEqual(server.status()["ai"]["model"], "fake-small")
+
+    def test_not_saved_when_the_test_call_fails(self):
+        for mode in ("401", "402", "429", "500", "broken", "echo_key"):
+            self.refused(self.save, self.fake(mode))
+        self.assertFalse(provider.FILE.exists())
+
+    def test_a_key_belongs_to_its_address(self):
+        ai, other = self.fake(), self.fake()
+        self.save(ai)
+        change = {"id": "other-1", "base": other.url, "model": "fake-small"}
+        for f in (server.set_provider, provider.models):
+            self.assertIn("new address", self.refused(f, change))
+        self.assertEqual(other.requests, [])
+        server.set_provider({**change, "base": ai.url.removesuffix("/v1")})  # the same place without /v1 keeps the key
+        self.assertEqual(ai.requests[-1]["auth"], "Bearer " + KEY)
+        server.set_provider({**change, "key": "sk-new-key-for-it"})
+        self.assertEqual(other.requests[-1]["auth"], "Bearer sk-new-key-for-it")
+
+    def test_a_redirect_is_not_followed(self):
+        ai, other = self.fake("redirect"), self.fake()
+        ai.redirect = other.url.removesuffix("/v1")
+        self.assertIn("another address", self.refused(self.save, ai))
+        self.assertIn("another address", self.refused(provider.models, {"preset": "other", "base": ai.url, "key": KEY}))
+        self.assertEqual(other.requests, [])
+
+    def test_where_it_connected_is_checked_before_anything_is_sent(self):
+        """A name can answer one address when it is checked and another one later."""
+        ai = self.fake()
+        self.save(ai)
+        ai.requests.clear()
+        with mock.patch.object(provider, "kind", return_value="internet"):
+            self.assertIn("won't connect", self.refused(server.ask, "hi"))
+        with mock.patch.object(provider, "kind", return_value="never"):
+            self.refused(server.ask, "hi")
+        self.assertEqual(ai.requests, [])
+
+    def test_the_key_stays_out_of_errors_answers_and_the_log(self):
+        ai = self.fake()
+        self.save(ai)
+        ai.replies.append({"say": "your key is " + KEY})
+        self.assertNotIn(KEY, json.dumps(server.ask("hi")))
+        log = io.StringIO()
+        with redirect_stderr(log):
+            ai.replies.append("no json " + KEY)
+            self.refused(server.ask, "hi")
+            ai.modes.add("echo_key")
+            self.refused(server.ask, "hi")
+        self.assertNotIn(KEY, log.getvalue())
+
+    def test_bad_keys_are_not_sent(self):
+        ai = self.fake()
+        for key in ("sk a b c", "sk-\r\nX-Evil: 1", "sk-ü", "k" * 501):
+            self.refused(server.set_provider, {"preset": "other", "base": ai.url, "model": "m", "key": key})
+        self.assertEqual(ai.requests, [])
+
+    def test_the_old_key_file_still_works(self):
+        ai = self.fake()
+        provider.save_key(KEY)
+        with mock.patch.dict(provider.PRESETS["hackclub"], base=ai.url):
+            self.assertTrue(server.status()["key"])
+            self.assertEqual(server.status()["ai"], {"name": "Hack Club AI", "model": server.MODEL, "vision": server.MODEL})
+            server.ask("hi")
+        sent = ai.requests[-1]
+        self.assertEqual((sent["auth"], sent["body"]["model"], sent["body"]["reasoning"], sent["body"]["max_tokens"]),
+                         ("Bearer " + KEY, server.MODEL, {"effort": "high"}, 16000))
+
+    def test_alien_api_still_moves_hack_club(self):
+        ai = self.fake()
+        out = subprocess.run([sys.executable, "-c", "import provider; provider.save_key('sk-pretend-0123456789'); print(provider.chat(provider.hackclub(), 'm', [{'role':'user','content':'x'}])[0])"],
+                             cwd=server.ROOT, env={**os.environ, "ALIEN_API": ai.url}, capture_output=True, text=True, timeout=30)
+        self.assertIn('"ok"', out.stdout, out.stderr)
+        self.assertEqual(ai.requests[0]["path"], "/v1/chat/completions")
+
+    def test_switching_and_removing(self):
+        ai = self.fake()
+        provider.save_key(KEY)
+        self.save(ai)
+        self.assertEqual([p["id"] for p in provider.state()["list"]], ["hackclub", "other-1"])
+        self.assertEqual(server.use_provider({"id": "hackclub"})["active"], "hackclub")
+        self.assertEqual(server.use_provider({"id": "other-1"})["active"], "other-1")
+        self.refused(server.use_provider, {"id": "openai"})
+        with mock.patch.object(server, "ask", return_value={"ok": True}):
+            server.set_key({"key": "sk-the-hack-club-one"})
+        self.assertEqual(provider.state()["active"], "hackclub")  # the first screen's button puts Hack Club in use
+        state = server.remove_provider({"id": "hackclub"})
+        self.assertFalse(provider.KEY_FILE.exists())
+        self.assertEqual(state["active"], "other-1")
+        state = server.remove_provider({"id": "other-1"})
+        self.assertEqual((state["active"], state["ready"], state["list"]), ("hackclub", False, []))
+
+    def test_a_file_it_can_not_read_is_kept_aside(self):
+        server.CONFIG.mkdir(parents=True, exist_ok=True); provider.FILE.write_text("{half")
+        self.assertEqual(provider.state()["active"], "hackclub")
+        self.assertEqual(provider.FILE.with_suffix(".broken").read_text(), "{half")
+
+
+class Calls(Clean):
+    def test_refused_settings_are_dropped_once_and_remembered(self):
+        ai = self.fake("no_response_format", "no_reasoning", "no_max_tokens")
+        self.save(ai)
+        last = ai.requests[-1]["body"]
+        self.assertEqual(set(last), {"model", "messages", "max_completion_tokens"})
+        ai.requests.clear()
+        server.ask("hi")
+        self.assertEqual(len(ai.requests), 1)
+
+    def test_a_refused_new_token_setting_is_dropped_too(self):
+        ai = self.fake()
+        self.save(ai)
+        ai.requests.clear()
+        ai.replies += [[400, {"error": "max_tokens is too large"}], [400, {"error": "max_completion_tokens is not supported"}], {"ok": True}]
+        self.assertEqual(server.ask("hi"), {"ok": True})
+        self.assertNotIn("max_tokens", ai.requests[-1]["body"]); self.assertNotIn("max_completion_tokens", ai.requests[-1]["body"])
+
+    def test_a_400_about_something_else_is_not_retried(self):
+        ai = self.fake()
+        self.save(ai)
+        ai.requests.clear(); ai.replies.append([400, {"error": "context too long"}])
+        self.assertIn("error 400", self.refused(server.ask, "hi"))
+        self.assertEqual(len(ai.requests), 1)
+
+    def test_thinking_and_fences_around_the_answer(self):
+        for text in ('{"a": "<think>x</think>"}', '<think>\nmaybe {"a": 0}\n</think>\n{"a": "<think>x</think>"}', 'maybe {"a": 0}</think>\n```json\n{"a": "<think>x</think>"}\n```',
+                     'Here is {the plan}:\n```json\n{"a": "<think>x</think>"}\n```', '{"a": "<think>x</think>"}\nHope that helps!'):
+            self.assertEqual(provider.parse(text), {"a": "<think>x</think>"}, text)
+        self.assertEqual(provider.parse('{"code": "a\nb"}'), {"code": "a\nb"})  # a raw new line inside a string
+        for text in ("", "[1]", '<think>{"a": 1}', '{"a": {"b": 1}'):
+            with self.assertRaises(ValueError, msg=text):
+                provider.parse(text)
+        ai = self.fake("think", "fence")
+        self.save(ai)
+        self.assertTrue(server.ask("hi")["ok"])
+
+    def test_the_vision_model_gets_the_pictures(self):
+        ai = self.fake()
+        self.save(ai, vision="fake-vision")
+        self.assertEqual([r["body"]["model"] for r in ai.requests], ["fake-small", "fake-vision"])
+        server.ask([{"type": "text", "text": "t"}, *server.pictures([PIC], 1)]); server.ask([{"type": "text", "text": "t"}])
+        self.assertEqual([r["body"]["model"] for r in ai.requests[-2:]], ["fake-vision", "fake-small"])
+
+    def test_a_vision_model_that_fails_is_said(self):
+        ai = self.fake()
+        ai.replies += [{"ok": True}, [404, {"error": "no such model"}]]
+        self.assertIn("vision model", self.refused(lambda: self.save(ai, vision="nope")))
+
+    def test_plain_words_with_the_provider_name(self):
+        for mode, code, words in (("401", 401, "key is not right"), ("402", 402, "no money left"), ("403", 403, "blocked"),
+                                  ("404", 502, "does not know that model"), ("429", 429, "Too many"), ("500", 502, "error 500")):
+            ai = self.fake()
+            self.wipe(); self.save(ai, name="My Box"); ai.modes.add(mode)
+            with self.assertRaises(server.Oops) as c:
+                server.ask("hi")
+            self.assertEqual(c.exception.code, code)
+            self.assertIn(words, str(c.exception)); self.assertNotIn("Hack Club", str(c.exception)); self.assertNotIn("back", c.exception.more)
+            if mode != "429":
+                self.assertIn("My Box", str(c.exception))
+
+    def test_a_local_ai_that_is_off(self):
+        with mock.patch.dict(provider.PRESETS["ollama"], base=f"http://127.0.0.1:{closed_port()}/v1"):
+            said = self.refused(server.set_provider, {"preset": "ollama", "model": "llama"})
+        self.assertIn("Ollama is not running on this PC", said)
+
+    def test_a_local_ai_needs_no_key(self):
+        ai = self.fake()
+        with mock.patch.dict(provider.PRESETS["ollama"], base=ai.url):
+            state = server.set_provider({"preset": "ollama", "model": "fake-small"})
+            self.assertEqual((state["active"], state["ready"], state["list"][0]["hasKey"]), ("ollama", True, False))
+            self.assertEqual(ai.requests[-1]["auth"], "")
+            self.assertTrue(server.status()["key"])
+
+    def test_a_slow_answer_gives_up(self):
+        ai = self.fake()
+        self.save(ai)
+        ai.modes.add("slow"); ai.delay = 1.5
+        self.assertIn("too long", self.refused(lambda: server.ask("hi", timeout=.3)))
+
+    def test_a_missing_or_extra_v1(self):
+        ai = self.fake()
+        for typed in (ai.url.removesuffix("/v1"), ai.url + "/v1/", ai.url + "/chat/completions"):
+            self.wipe()
+            self.assertEqual(self.save(ai, base=typed)["list"][0]["base"], ai.url, typed)
+        self.assertEqual(provider.models({"preset": "other", "base": ai.url[:-3]}), ["fake-large", "fake-small", "fake-vision"])
+
+    def test_huge_and_odd_model_lists(self):
+        ai = self.fake("huge_models")
+        ask = {"preset": "other", "base": ai.url, "key": KEY}
+        self.assertEqual(len(provider.models(ask)), 500)
+        ai.modes = {"odd_models"}
+        self.assertEqual(provider.models(ask), ["bare-string", "fake-large", "fake-small", "fake-vision", "named-only"])
+        for body in ('"text"', "{}", '{"data": 5}', "<html>", "[" * 100000):
+            with mock.patch.object(provider, "call", side_effect=lambda *a, **k: json.loads(body)):
+                self.refused(provider.models, ask)
+
+
+class Routes(Clean):
+    @classmethod
+    def setUpClass(cls):
+        test_server.Server.setUpClass()
+
+    @classmethod
+    def tearDownClass(cls):
+        test_server.Server.tearDownClass()
+
+    def call(self, method, path, body=None, **headers):
+        code, raw = test_server.Server.call(self, method, path, body, **headers)
+        self.assertNotIn(KEY.encode(), raw)
+        return code, json.loads(raw)
+
+    def test_over_http(self):
+        ai = self.fake()
+        self.assertEqual(self.call("GET", "/api/provider")[1]["list"], [])
+        body = {"preset": "other", "base": ai.url, "model": "fake-small", "key": KEY}
+        self.assertEqual(self.call("POST", "/api/provider", body, Origin="https://evil.test")[0], 403)
+        self.assertEqual(self.call("GET", "/api/provider", Host="evil.test")[0], 403)
+        self.assertEqual(self.call("POST", "/api/provider/models", body)[1]["models"][0], "fake-large")
+        self.assertEqual(self.call("POST", "/api/provider", body)[1]["active"], "other-1")
+        self.assertEqual(self.call("GET", "/api/status")[1]["ai"]["model"], "fake-small")
+        self.assertEqual(self.call("POST", "/api/provider/use", {"id": "other-1"})[0], 200)
+        self.assertEqual(self.call("POST", "/api/provider/remove", {"id": "other-1"})[1]["list"], [])
+        code, d = self.call("POST", "/api/provider", {"preset": "other", "base": "http://169.254.169.254", "model": "m"})
+        self.assertEqual((code, d["field"]), (400, "base"))
+
+    @unittest.skipUnless(sync_playwright, "Playwright is not installed")
+    def test_the_settings_in_a_browser(self):
+        ai = self.fake(key=KEY)
+        url = f"http://localhost:{server.PORT}"
+        with sync_playwright() as play:
+            try:
+                browser = play.chromium.launch(args=["--no-sandbox"])
+            except Exception:
+                self.skipTest("Playwright has no browser here")
+            p = browser.new_page(viewport={"width": 390, "height": 844}); p.set_default_timeout(5000)
+            errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+            p.goto(url); p.click("#settings")
+            self.assertEqual(p.locator("#dialog input").count(), 1)  # the first screen: one box
+            p.click("#otherai"); p.wait_for_selector("#aiform")
+            p.select_option("[name=preset]", "ollama")
+            self.assertEqual((p.is_visible("[name=base]"), p.is_visible("[name=key]")), (False, False))
+            p.select_option("[name=preset]", "other")
+            p.fill("[name=base]", ai.url); p.fill("[name=key]", "sk-wrong-one"); p.fill("[name=model]", "fake-small"); p.click("#aiform .btn.go")
+            p.wait_for_selector("#ainote.err:has-text('key is not right')")
+            self.assertEqual(p.input_value("[name=base]"), ai.url)
+            p.fill("[name=key]", KEY); p.click("#list"); p.select_option(".pickmodel", "fake-large")
+            self.assertEqual(p.input_value("[name=model]"), "fake-large")
+            p.click("#aiform .btn.go"); p.wait_for_selector("#ainote:has-text('It works')")
+            self.assertEqual(p.input_value("[name=key]"), "")
+            self.assertIn("in use", p.inner_text(".brains"))
+            self.assertNotIn(KEY, p.content())
+            p.click("[data-rm]"); p.click("[data-rm]:has-text('Really')"); p.wait_for_selector("#brain:has-text('No AI is set up')")
+            browser.close()
+            self.assertEqual(errors, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

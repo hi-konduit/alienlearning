@@ -17,8 +17,31 @@ Pick **Alien Learning** in the app menu, or run `./alien-learning`. It opens htt
 - **Witty Alien clips** play in YouTube's own player. Alien himself is our own character.
 
 ## The AI
-It uses DeepSeek V4.1 Flash (`deepseek/deepseek-v4.1-flash-1214`) through [Hack Club AI](https://ai.hackclub.com). Paste your key in Settings.
-The key is saved in `~/.config/alien-learning/hackclub.key`, only on this computer. Hack Club does not allow public proxies, so keep this app local.
+Alien works with any AI that speaks the OpenAI way. Pick one in **Settings**:
+
+| Choice | Key | Where your words and pictures go |
+|---|---|---|
+| Hack Club AI (the one it starts with) | yes, from [ai.hackclub.com](https://ai.hackclub.com/dashboard) | Hack Club |
+| OpenAI | yes | OpenAI |
+| OpenRouter | yes | OpenRouter, then the company that runs the model |
+| Ollama on this PC | no | they stay on this PC (with an Ollama "cloud" model they go to Ollama) |
+| LM Studio on this PC | no | they stay on this PC |
+| Other | only outside your home | the address you type |
+
+With a Hack Club key there is nothing to choose: paste it on the first screen. It uses DeepSeek V4.1 Flash (`deepseek/deepseek-v4.1-flash-1214`). Hack Club does not allow public proxies, so keep this app local.
+
+**Test and save** asks the AI one tiny question, and saves only when the answer works. Pick a model from **Show models** or type its name. If your model cannot see pictures, type a second one under **Model that looks at pictures** for the camera checks and drawings. A small model on your own computer may write weak or broken lessons.
+
+"Your words and pictures" means what you type, your files, camera pictures, the notes about what works for you, and in the Live Lab the names of your connected devices.
+
+**Where the key is:** in `~/.config/alien-learning`, in files only you can read: `hackclub.key` for Hack Club, `provider.json` for the others. The page never gets a key back. A key is only sent to the address it was saved for: a new address needs the key again, and Alien does not follow redirects. `http://` works only for this PC or your home network, everything else needs `https://`. Alien never connects to link-local addresses (`169.254.*`), where cloud computers keep their secrets.
+
+`ALIEN_CONFIG` moves the folder. `ALIEN_API` changes the address the Hack Club choice calls.
+
+To try the app with no key and no internet, run the pretend AI and pick **Other** with its address:
+```
+python3 tests/fake_ai.py 8499
+```
 
 ## Alien's voice
 Alien talks as a hyped Space Alien. The voice is Piper plus our own effect (`alien_voice.py`), made on this PC in well under a second. It needs one file:
@@ -47,7 +70,7 @@ cmake -S qwentts.cpp -B qwentts.cpp/build -DGGML_VULKAN=ON -DCMAKE_BUILD_TYPE=Re
 Put `qwen-talker-1.7b-base-Q8_0.gguf` and `qwen-tokenizer-12hz-Q8_0.gguf` in `~/.local/share/alien-learning/models`.
 
 ## Good to know
-- Hack Club gets your questions, files and pictures. Microsoft gets the words Alien says, but only when Alien's own voice fails.
+- The AI you pick gets your questions, files and pictures. Microsoft gets the words Alien says, but only when Alien's own voice fails.
 - Uploaded videos become 6 pictures. Their sound is not used. YouTube links use the captions.
 - The AI can be wrong. The Roux moves are not AI: the tests check them.
 
