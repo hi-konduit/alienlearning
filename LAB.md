@@ -82,3 +82,9 @@ All AI calls (lessons, drawings, look, coach) go through the one function `ask` 
 - B: `app/devices.js`, `app/sense/*`, `tools/get_vision.py`, the `/vision/` route in server.py, `tests/devices.test.js`, `tests/test_devices.py`.
 - C: `app/coach.js`, `app/stage.html`, `app/stage.js`, `app/recipes/*`, `app/lab.css`, the two CSP headers in server.py, a "Live Lab" tab on the home page, `tests/stage.test.js`, `tests/test_lab.py`, README section "Live Lab".
 Keep the look, the words and the code style of the app: small, plain, few parts, no build step, no framework.
+
+## Accepted changes (captain, after review)
+- `GET /api/provider` gives `{active, ready, list, presets}`; list items also have `preset` and `where`. `/api/status` keeps `key` = the active AI can be used.
+- A camera need may have `streams: {}` (only for `live.look`). A plan whose devices are all missing is asked for again. `http://` calls never use a proxy.
+- `Devices.connect` gives `null` when the learner closes the picker. `scan` rows also have `connected` and `streams`.
+- `Devices.snapshot` is not mirrored, so the vision AI sees true left and right and can read text. Stream coordinates stay as shown on screen.
