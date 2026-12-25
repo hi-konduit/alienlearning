@@ -62,8 +62,12 @@ def arrow(e):
         k = min(far, d / 2) / d
         return a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k
 
+    while len(p) > 2 and math.dist(p[-1], p[-2]) < 20:  # a stub of a last part: end the bend there instead
+        del p[-2]
     (ax, ay), (bx, by) = p[-2:]
-    long, head = math.dist(p[-1], p[-2]), w * 2.4
+    long = math.dist(p[-1], p[-2])
+    w = max(6, min(w, (long - 4) / 2.4))  # a short arrow gets a smaller head instead of being thrown away
+    head = w * 2.4
     if long < head + 4:
         raise ValueError(f"The last part of an arrow is only {long:.0f} long, too short for its head. Make it {head + 20:.0f} or more, or use fewer points.")
     ux, uy = (bx - ax) / long, (by - ay) / long

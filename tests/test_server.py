@@ -69,6 +69,48 @@ class Server(unittest.TestCase):
             self.assertEqual(c["options"][c["answer"]], "c"); spots.add(c["answer"])
         self.assertEqual(spots, {0, 1, 2, 3})
 
+    def test_wrong_options_keep_their_reason_after_the_mix(self):
+        check = {**STEP["check"], "nope": ["not a", "not b", "should be dropped", "not d"]}
+        for _ in range(20):
+            c = server.clean_step({**STEP, "check": check})["check"]
+            self.assertEqual(dict(zip(c["options"], c["nope"])), {"a": "not a", "b": "not b", "c": "", "d": "not d"})
+        for bad in (None, "x", ["only one"], [""] * 4):
+            self.assertNotIn("nope", server.clean_step({**STEP, "check": {**STEP["check"], "nope": bad}})["check"])
+
+    def test_the_lesson_keeps_its_foreign_words(self):
+        t = {"lang": "ES_419", "words": [" usted ", "usted", "", 3]}
+        self.assertEqual(server.clean_lesson({**LESSON, "tongue": t})["tongue"], {"lang": "es-419", "words": ["usted"]})
+        for bad in (None, "es", {"lang": "es"}, {"lang": "en-us", "words": ["hi"]}, {"lang": "../x", "words": ["hi"]}, {"lang": "es", "words": []}):
+            self.assertNotIn("tongue", server.clean_lesson({**LESSON, "tongue": bad}))
+
+    def test_say_passes_the_tongue_on(self):
+        server.PIPER.parent.mkdir(parents=True, exist_ok=True); server.PIPER.touch()
+        self.addCleanup(server.PIPER.unlink)
+        with mock.patch.object(server.alien_voice, "say", return_value=b"RIFF") as say:
+            self.call("POST", "/api/say", {"text": "Say usted", "tongue": {"lang": "es", "words": ["usted"]}})
+            self.assertEqual(say.call_args.kwargs["tongue"], {"lang": "es", "words": ["usted"]})
+            self.call("POST", "/api/say", {"text": "Say usted"})
+            self.assertIsNone(say.call_args.kwargs["tongue"])
+
+    def test_foreign_words_get_their_own_sounds(self):
+        try:
+            import piper_tts
+        except ImportError:
+            self.skipTest("Piper is not installed")
+        v = server.alien_voice
+        other = v.foreign({"lang": "es", "words": ["¿Cómo está usted?", "usted"]})
+        line = "Ask: ¿Cómo está usted? Or usted, my friend."
+        said = v.mix(line, *other)
+        self.assertTrue(said.startswith("[[") and said.endswith(".]]"))
+        self.assertIn(": " + v.spell("es", "Cómo está usted") + "?", said)
+        self.assertIn(", " + v.spell("es", "usted") + ",", said)
+        sounds = v.spell("es", "Buenos días") + v.spell("fr", "Bonjour") + v.spell("de", "Ich über")
+        self.assertFalse(set("βʝʁʀyøœçʲ\u0303") & set(sounds), sounds)
+        self.assertEqual(v.mix("A plain line.", *other), "A plain line.")
+        self.assertEqual(v.mix("My cousted.", *other), "My cousted.")  # only whole words
+        for plain in (None, {"lang": "xx", "words": ["hi"]}, {"lang": "es", "words": ["?!"]}):
+            self.assertIsNone(v.foreign(plain))
+
     def test_material_reaches_the_ai(self):
         txt = base64.b64encode(b"The mitochondria note").decode()
         with mock.patch.object(server, "ask", return_value=LESSON) as a:
@@ -157,6 +199,26 @@ class Server(unittest.TestCase):
         self.assertIn("size 12", say("<text x='300' y='40' font-size='12'>Tiny</text>"))
         self.assertIn("rotated", say("<text transform='rotate(20)' x='300' y='40' font-size='30'>Turn</text>"))
         self.assertIn("Only 0 shapes", " ".join(server.drawing.problems(server.drawing.clean("<svg><text x='50' y='50' font-size='30'>lips ~~</text></svg>"))))
+
+    def test_a_small_slip_does_not_waste_a_drawing(self):
+        short = "<arrow points='100,100 100,133' color='#2f9bff' width='16'/><arrow points='100,300 300,300 300,305' color='#2f9bff'/>"
+        self.assertEqual(server.drawing.problems(server.drawing.clean(GOOD.replace("</svg>", short + "</svg>"))), [])
+        with mock.patch.object(server, "ask", side_effect=[{"alt": "a", "svg": GOOD.replace("</svg>", "<!-- lips --></svg>")}, {"ok": True, "clear": 9}]):
+            self.assertEqual(server.try_draw("p", "i")["wrong"], [])
+
+    def test_a_winner_does_not_wait_for_the_slow_artist(self):
+        slow, asked = threading.Event(), []
+        def ask(content, **k):
+            if not isinstance(content, str):
+                return {"ok": True, "clear": 9}
+            asked.append(1)
+            if len(asked) == 1:
+                slow.wait(5)
+            return {"alt": "a", "svg": GOOD}
+        with mock.patch.object(server, "ask", side_effect=ask), mock.patch.object(server, "PAIR", 2):
+            self.assertEqual(server.draw({"step": STEP})["rounds"], 1)
+        self.assertFalse(slow.is_set())
+        slow.set()
 
     def test_only_a_checked_drawing_is_shown(self):
         no = {"see": "a blob", "problems": ["LIPS-LOOK-ODD"], "clear": 3, "ok": False}
