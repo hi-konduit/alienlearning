@@ -27,6 +27,8 @@ STAGE_CSP = ("sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsa
 ENGINE = Path(os.environ.get("ALIEN_ENGINE", Path.home() / ".local/share/alien-learning"))
 QWEN = {"tool": ENGINE / "qwentts.cpp/build/qwen-tts", "model": ENGINE / "models/qwen-talker-1.7b-base-Q8_0.gguf", "codec": ENGINE / "models/qwen-tokenizer-12hz-Q8_0.gguf"}
 PIPER = ENGINE / "models/en_US-ryan-medium.onnx"  # Alien's own fast voice, before the space effect
+# The pose and hand tracker, put there by tools/get_vision.py. These names and no others are served as /vision/.
+VISION = ("vision_bundle.mjs", "vision_wasm_internal.js", "vision_wasm_internal.wasm", "pose_landmarker_lite.task", "hand_landmarker.task")
 MINE = CONFIG / "voice"
 # The page shows these words to read. The engine needs to know exactly what was said.
 SCRIPT = """BRILLIANT! ALIEN GAMBIT! MY GAMBIT! MY LEGACY! ARE YOU NOT ENTERTAINED?! I just learned the craziest thing EVER, and nobody can stop me now! You got this! One more try! LET'S GO! THAT WAS ALL YOU!"""
@@ -561,13 +563,25 @@ ROUTES = {"/api/lesson": make_lesson, "/api/ask": answer, "/api/fix": fix, "/api
 
 class Handler(SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".woff2": "font/woff2"}
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".task": "application/octet-stream", ".woff2": "font/woff2"}
 
     def __init__(self, *a, **k):
         super().__init__(*a, directory=str(ROOT / "app"), **k)
 
     def log_message(self, *a):
         pass
+
+    def translate_path(self, path):
+        path = path.split("?")[0].split("#")[0]
+        if path.startswith("/vision/"):
+            name = path.removeprefix("/vision/")
+            return str(ENGINE / "vision" / (name if name in VISION else "not-served"))
+        return super().translate_path(path)
+
+    def do_HEAD(self):
+        if not self.local():
+            return self.reply(403, {"error": "Not allowed."})
+        super().do_HEAD()
 
     def local(self):
         """Only pages from this app on this PC may talk to the server."""
