@@ -422,7 +422,7 @@ window.Coach = (() => {
           const b = document.createElement('button'); b.className = 'btn'; b.textContent = name; b.onclick = () => r.stage.press(name); buttons.append(b);
         },
         look: (id, question) => looks(r, id, question, says),
-        finish(summary) { r.summary = summary; finish(r); },
+        finish(summary) { r.summary = summary; r.widgetFinished = true; finish(r); },
         error(text, fatal) { trouble.textContent = fatal ? 'This widget broke and could not start.' : 'Part of this widget broke. It may act oddly.'; console.warn('widget:', text); if (fatal) broke('This widget broke.'); },
         dead: why => broke(why === 'flood' ? 'This widget sent far too much, so I stopped it.' : why === 'left' ? 'This widget tried to leave, so I stopped it.' : 'This widget froze, so I stopped it.'),
       });
@@ -493,7 +493,8 @@ window.Coach = (() => {
     const time = seconds < 90 ? `${seconds} seconds` : `${Math.round(seconds / 60)} minutes`;
     const used = [...conns.keys()].map(kindName), stats = [...r.stats];
     closeAll(); hush(); document.body.classList.remove('lab-on');
-    const line = 'Nice work, Earthling!';
+    const got = r.done.size, total = steps.length, finished = r.widgetFinished || (total > 0 && got === total);
+    const line = finished ? 'Nice work, Earthling!' : got ? `You got ${got} of ${total} steps. You can go on any time.` : 'Stopped early. No problem, come back any time.';
     screen(`${talk(line, `${p.title}: ${time}.`)}
       ${r.summary ? '<section class="panel"><p id="sum"></p></section>' : ''}
       <section><h3>Steps ticked: ${r.done.size} of ${steps.length}</h3><ul class="can">${steps.map((s, i) => `<li class="${r.done.has(i) ? '' : 'not'}">${esc(s.title)}${r.done.has(i) ? '' : ' (not yet)'}</li>`).join('')}</ul></section>
@@ -501,7 +502,8 @@ window.Coach = (() => {
       <p class="note">${used.length ? `I only know what your ${esc(list(used))} picked up, and I can miss or misread things.` : 'No device was on, so I could not check anything. The ticks are yours.'} Everything is off now.</p>
       <section class="tongue"><button class="btn go big" id="again">Do it again</button><button class="btn big" id="lab">Back to Live Lab</button></section>`);
     if (r.summary) app.querySelector('#sum').textContent = r.summary;
-    face('party'); speak(line);
+    if (finished) face('party');
+    speak(line);
     app.querySelector('#again').onclick = () => setup(p);
     app.querySelector('#lab').onclick = () => toLab(store.labGoal);
   }

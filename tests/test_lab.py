@@ -279,6 +279,26 @@ class Lab(unittest.TestCase):
         p.click("#stop")
         p.wait_for_selector("text=Steps ticked: 1 of 2")
 
+    def test_end_words_match_progress(self):
+        p = self.open()
+        def start(code="live.say('hi')"):
+            p.evaluate("code => Coach.live({ title: 'T', needs: [], steps: [{ title: 'a', do: 'b' }, { title: 'c', do: 'd' }, { title: 'e', do: 'f' }], code })", code)
+        start(); p.click("#stop"); p.wait_for_selector(".talk .line")
+        self.assertEqual(p.inner_text(".talk .line"), "Stopped early. No problem, come back any time.")
+        self.assertFalse(p.evaluate("document.body.classList.contains('party')"))
+        start(); p.locator(".checklist li button").nth(0).click(); p.click("#stop")
+        self.assertIn("1 of 3", p.inner_text(".talk .line")); self.assertIn("go on", p.inner_text(".talk .line"))
+        self.assertFalse(p.evaluate("document.body.classList.contains('party')"))
+        start()
+        for i in range(3):
+            p.locator(".checklist li button").nth(i).click()
+        p.click("#stop"); p.wait_for_selector(".talk .line")
+        self.assertEqual(p.inner_text(".talk .line"), "Nice work, Earthling!")
+        self.assertTrue(p.evaluate("document.body.classList.contains('party')"))
+        start("setTimeout(() => live.finish('done'), 100)")
+        p.wait_for_selector(".talk .line:has-text('Nice work')")
+        self.assertTrue(p.evaluate("document.body.classList.contains('party')"))
+
     # ---------- the normal app under the new page policy ----------
     def test_the_app_still_works_under_its_policy(self):
         p = self.open(script="""window.blocked = []; addEventListener('securitypolicyviolation', e => blocked.push(e.violatedDirective + ' ' + e.blockedURI));""")
