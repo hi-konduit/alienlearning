@@ -28,6 +28,29 @@ async function api(path, body) {
   return d;
 }
 
+// A lesson that arrives part by part: on(name, data) for each one. stop: an AbortSignal.
+async function lessonLive(body, on, stop) {
+  if (window.Pages) return Pages.live(body, (name, d) => !stop.aborted && on(name, d));
+  let r;
+  try { r = await fetch('/api/lesson', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, live: true }), signal: stop }); }
+  catch (e) { if (stop.aborted) return; throw new Error('Alien Learning is not running. Open it again from your apps.'); }
+  const sorry = d => Object.assign(new Error(d.back ? `${d.error} It comes back ${when(d.back)}.` : d.error || 'Something broke. Try again.'), { field: d.field });
+  if (!r.ok) throw sorry(await r.json().catch(() => ({})));
+  const reader = r.body.getReader(), letters = new TextDecoder(); let held = '';
+  for (;;) {
+    let part; try { part = await reader.read(); } catch { if (stop.aborted) return; throw new Error('The lesson stopped in the middle. Try again.'); }
+    held += part.done ? letters.decode() : letters.decode(part.value, { stream: true });
+    const lines = held.split('\n'); held = lines.pop();
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      const { part: name, ...d } = JSON.parse(line);
+      if (name === 'error') throw sorry(d);
+      on(name, d);
+    }
+    if (part.done) return;
+  }
+}
+
 // ---------- voice ----------
 const audio = new Audio(); let turn = 0;
 let tongue;   // the foreign words of the lesson on screen, so Alien says them right
@@ -99,7 +122,8 @@ function setBar(n, i) {
   bar.hidden = !n;
   if (n) bar.innerHTML = Array.from({ length: n }, (_, k) => `<i class="${k < i ? 'done' : k === i ? 'now' : ''}"></i>`).join('') + `<span>${i + 1}/${n}</span>`;
 }
-function show(html, slim, teeth = TEETH) { stopCube(); window.Coach?.leave(); app.className = slim ? 'slim' : ''; face(); app.innerHTML = teeth + html; window.scrollTo(0, 0); tabRow(); }
+let tool = null; const stopTool = () => { tool?.stop(); tool = null; };
+function show(html, slim, teeth = TEETH) { stopCube(); stopTool(); window.Coach?.leave(); app.className = slim ? 'slim' : ''; face(); app.innerHTML = teeth + html; window.scrollTo(0, 0); tabRow(); }
 // On a narrow screen the tabs scroll. Fade the side that has more, and keep the chosen tab in sight.
 function tabRow() {
   const row = $('nav.teeth', app); if (!row) return;
@@ -253,7 +277,7 @@ function topicBox(box, note) {
 const HELLO = ['What are we learning today?', 'Name a thing. ANY thing!', 'Back for more? I LOVE it. What’s next?'];
 let tab = 'learn';
 function home() {
-  hush(); setBar(0); tongue = undefined;
+  onScreen = null; hush(); setBar(0); tongue = undefined;
   // Any topic comes first. The cube is one starter course, in the last tab.
   const next = store.mine.find(l => prog(l.id).step && !prog(l.id).done);
   const missed = lessonsAll().reduce((n, l) => n + dueIn(l).length, 0), known = Learner.best(store.me);
@@ -303,29 +327,30 @@ function home() {
 function setup(topic, kept = {}, problem) {
   if (!hasKey) return settings(() => setup(topic, kept, problem));
   hush(); setBar(0); tongue = undefined; app.onclick = null;
-  const things = kept.things || []; let level = kept.level || 'Nothing yet';
-  const line = topic ? `${topic}? YES. Great pick! What do you know already?` : 'Show me your stuff! Homework, notes, a video. I turn it into a lesson!';
+  const things = kept.things || []; let level = kept.level || '';
+  const line = topic ? `${topic}? YES. Great pick! What can you do already, and what do you want to learn?` : 'Show me your stuff! Homework, notes, a video. I turn it into a lesson!';
   show(`${talk(line)}<form class="kit" id="f">
     ${topic ? '' : '<label>Topic, if you want one<input class="field" name="topic" maxlength="100"></label><p class="note" id="cut" role="status"></p>'}
-    <div class="row mid" role="group" aria-label="What you know already">${['Nothing yet', 'A little bit', 'Quite a lot'].map((l, i) => `<button type="button" class="chip" data-v="${l}" aria-pressed="${l === level}">${l}</button>`).join('')}</div>
+    <label>Tell Alien in your own words<textarea class="field tell" name="notes" maxlength="60000" placeholder="I can already ...  I want to learn ..."></textarea></label>
+    <p class="note">Say what you can do already, so I skip it. You can paste notes here too.</p>
+    <div class="row" role="group" aria-label="What you know already"><span class="note">Or just tap one:</span>${['Nothing yet', 'A little bit', 'Quite a lot'].map((l, i) => `<button type="button" class="chip" data-v="${l}" aria-pressed="${l === level}">${l}</button>`).join('')}</div>
     <h3>Got your own material? Add it.</h3>
     <div class="row"><button type="button" class="btn" id="add">Add files</button><button type="button" class="btn" id="cam">Use the camera</button><span class="note">Photos, videos, PDFs or text.</span></div>
     <input type="file" id="files" multiple accept="image/*,video/*,.pdf,.txt,.md,.csv" hidden><div class="files" id="list"></div>
     <label>YouTube link<input class="field" name="link" inputmode="url" placeholder="https://www.youtube.com/watch?v="></label><p class="err" id="linkerr" role="alert"></p>
-    <label>Notes<textarea class="field" name="notes" maxlength="60000" placeholder="Paste anything here"></textarea></label>
     <p class="err" id="err" role="alert"></p></form><section class="tongue"><button class="btn go big" form="f">Make my lesson</button></section>`, true);
   if (!problem) speak(line);
   if (!topic) topicBox($('#f [name=topic]'), m => { $('#cut').textContent = m; });
   const list = () => { $('#list').innerHTML = things.map((t, i) => `<span>${esc(t.name)}<button type="button" data-x="${i}" aria-label="Remove ${esc(t.name)}">Remove</button></span>`).join(''); };
   const err = m => { $('#err').textContent = m || ''; };
   const form = $('#f'); form.notes.value = kept.notes || ''; form.link.value = kept.link || ''; if (form.topic) form.topic.value = kept.name || ''; list();
-  if (problem) { const at = $(problem.field === 'link' ? '#linkerr' : '#err'); at.textContent = problem.message; at.scrollIntoView({ block: 'center' }); }
+  if (problem?.message) { const at = $(problem.field === 'link' ? '#linkerr' : '#err'); at.textContent = problem.message; at.scrollIntoView({ block: 'center' }); }
   $('#add').onclick = () => $('#files').click();
   $('#files').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; err(); for (const f of fs) { try { things.push(await Media.read(f)); } catch (x) { err(x.message); } } if ($('#list')) list(); };
   $('#cam').onclick = async () => { hush(); const p = await Media.camera(dialog, 'Show me what you’ve got'); if (p) { things.push({ name: p.length > 1 ? 'Camera video' : 'Camera photo', images: p }); list(); } };
   $('#f').onclick = e => {
     const v = e.target.closest('[data-v]'), x = e.target.closest('[data-x]');
-    if (v) { level = v.dataset.v; $('#f').querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', b === v)); }
+    if (v) { level = v.dataset.v === level ? '' : v.dataset.v; $('#f').querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === level)); }
     if (x) { things.splice(+x.dataset.x, 1); list(); }
   };
   $('#f').onsubmit = e => {
@@ -338,22 +363,68 @@ function setup(topic, kept = {}, problem) {
     cook(body, why => setup(topic, { level, things, notes: f.notes.value, link: f.link.value, name: f.topic?.value }, why));
   };
 }
+// Shows what really happens, and opens step 1 the moment it is there. The other steps arrive while the learner is busy.
 // back: shows the form again, still filled in, with the reason.
+const CAN = { beginner: 'New to this', intermediate: 'You know the basics', advanced: 'You are advanced' };
 async function cook(body, back) {
-  tongue = undefined;
-  const line = pickOne(['Hold on, I’m cooking. This one is going to be GOOD!', 'Loading my brain. All three of them!', 'Checking my facts twice. No sloppy lessons on my ship!']);
-  show(`${talk(line, 'This can take a minute.')}<div class="load" role="progressbar" aria-label="Making your lesson"><i></i></div><div class="row mid"><button class="btn line" id="no">Cancel</button></div>`, true); face('thinking');
-  const here = $('.load'); $('#no').onclick = home; speak(line);
+  tongue = undefined; setBar(0); app.onclick = null;
+  const line = pickOne(['On it! I read what you wrote first.', 'Loading my brain. All three of them!', 'Okay! Let me see what you need.']);
+  show(`<div id="talk">${talk(line)}</div><div class="load" role="progressbar" aria-label="Making your lesson"><i></i></div><ol class="stages" id="stages" aria-live="polite"></ol><div class="row mid"><span class="note" id="clock">0 seconds</span><button class="btn line" id="no">Cancel</button></div>`, true); face('thinking');
+  const here = $('.load'), stop = new AbortController(), begin = Date.now(); let lesson, plan;
+  const tick = setInterval(() => { if (!here.isConnected) return clearInterval(tick); const n = Math.round((Date.now() - begin) / 1000); $('#clock').textContent = `${n} second${n === 1 ? '' : 's'}`; }, 500);
+  $('#no').onclick = () => { stop.abort(); if (back) back({ message: '' }); else home(); }; speak(line);
+  const stage = (words, more = '') => { if (!here.isConnected) return; $('#stages').lastElementChild?.classList.add('done'); $('#stages').insertAdjacentHTML('beforeend', `<li>${esc(words)}${more ? `<span>${esc(more)}</span>` : ''}</li>`); };
+  const extra = {};
+  const on = (name, d) => {
+    if (name === 'stage') {
+      if (d.now === 'read') stage('Reading what you wrote');
+      if (d.now === 'search') stage(`Looking for a real tutorial for “${d.named}”`);
+      if (d.now === 'watch') stage('Reading what the tutorial says', `${d.video.title}, by ${d.video.channel}`);
+      if (d.now === 'write') stage('Writing step 1');
+    }
+    if (name === 'plan') {
+      plan = d; if (!here.isConnected) return;
+      if (d.hello) { $('#talk').innerHTML = talk(d.hello); speak(d.hello); }
+      stage(`Your goal: ${d.goal}`, `${CAN[d.level]}${d.knows.length ? `. I skip: ${d.knows.join('; ')}` : ''}`);
+    }
+    if (name === 'facts') {
+      if (d.video) extra.video = { ...d.video, used: d.used };
+      if (d.state === 'none') { extra.unknown = d.named; extra.asked = { topic: body.topic, level: body.level, notes: body.notes }; stage(`I found no real tutorial for “${d.named}”`, 'I will not make its moves up.'); }
+    }
+    if (name === 'title') {
+      lesson = { id: 'mine-' + Date.now(), title: d.title, kind: d.kind, level: d.level, can: [plan?.goal || d.title], steps: [], ...extra };
+      making.set(lesson, {});
+      store.mine.unshift(lesson); store.mine.splice(30).forEach(o => delete store.progress[o.id]);
+    }
+    if (name === 'step' && lesson) {
+      lesson.steps[d.i] = d.step; save();
+      if (d.step.tool && window.Practice) toolOf(d.step);  // checked while the learner reads
+      if (!d.i && here.isConnected) teach(lesson, 0);
+      making.get(lesson)?.wake?.();
+    }
+    if (name === 'done' && lesson) { lesson.can = d.can; if (d.tongue) lesson.tongue = d.tongue; finished(); }
+    if (name === 'fix' && lesson?.steps[d.i]) {
+      lesson.steps[d.i] = d.step;
+      // A step the learner has not seen yet is just right from the start. For one they saw, Alien says what was wrong.
+      const seen = prog(lesson.id).step >= d.i || prog(lesson.id).done;
+      if (seen) { (lesson.fixed ??= []).push({ i: d.i, why: d.why }); if ($('#extra') && onScreen === lesson) extras(lesson, prog(lesson.id).step, false); }
+      save();
+    }
+  };
+  const finished = () => { const m = making.get(lesson); making.delete(lesson); if (onScreen === lesson && !bar.hidden) setBar(lesson.steps.length, prog(lesson.id).step); save(); m?.wake?.(); };
   try {
-    const l = await api('lesson', { ...body, learner: aboutMe() }); if (!here.isConnected) return;
-    l.id = 'mine-' + Date.now(); store.mine.unshift(l);
-    store.mine.splice(30).forEach(o => delete store.progress[o.id]); save(); teach(l, 0);
+    await lessonLive({ ...body, learner: aboutMe() }, on, stop.signal);
+    if (stop.signal.aborted) return;
+    if (!lesson?.steps.length) throw new Error('That lesson came out weird. Try again, or say the topic another way.');
+    if (making.has(lesson)) finished();
   } catch (e) {
+    if (stop.signal.aborted) return;
+    if (lesson?.steps.length) return finished();   // the steps that came are still good
     if (!here.isConnected) return;
     hush(); if (back) return back(e);
     show(`${talk(e.message)}<section class="tongue"><button class="btn go" id="again">Try again</button><button class="btn" id="h">Home</button></section>`, true);
     $('#again').onclick = () => cook(body); $('#h').onclick = home;
-  }
+  } finally { clearInterval(tick); }
 }
 
 // ---------- teaching ----------
@@ -365,8 +436,10 @@ const YES = ['YES! That is IT!', 'BOOM! You got it!', 'Look at that brain GO!', 
 const cubeFacts = s => s.cube || s.helper ? `Learner's cube, yellow always up and white down. Green facing you: red left, orange right, blue behind. Orange facing you: green left, blue right, red behind. Blue facing you: orange left, red right, green behind. Red facing you: blue left, green right, orange behind. Every colour position you mention must match this table. Demo moves in this step: ${s.cube?.alg || 'none'}. In the picture, grey squares do not matter yet.` : '';
 // instead: a new step could not be made, so say why and show another ready-made way.
 function teach(lesson, i, detour, instead) {
-  const s = detour || lesson.steps[i], p = prog(lesson.id), seen = new Set(), start = detour ? 'say' : Learner.order(store.me)[0]; let way = start, picked = false;
-  p.step = i; save(); setBar(lesson.steps.length, i); app.onclick = null; tongue = lesson.tongue;
+  if (!detour && !lesson.steps[i]) return soon(lesson, i);
+  // Only the ways this step has. "Draw it" is there when a drawing helps, and a lesson never starts with it.
+  const s = detour || lesson.steps[i], p = prog(lesson.id), seen = new Set(), ways = Learner.order(store.me).filter(w => s[w]), start = detour ? 'say' : ways.find(w => w !== 'draw'); let way = start, picked = false;
+  p.step = i; onScreen = lesson; save(); setBar(stepsOf(lesson), i); app.onclick = null; tongue = lesson.tongue;
   const scr = s.scramble ? scramble() : '';
   const isCube = !!s.cube, extra = cubeFacts(s);
   // A step that names its cube moves shows the app's exact cube from a solved cube, also in Draw it. Kept apart from s.cube: no helpers, no course facts.
@@ -374,30 +447,51 @@ function teach(lesson, i, detour, instead) {
   show(`<div id="talk"></div>
     <section class="stage${isCube && !s.helper ? ' cubed' : ''}"><div class="left">
       <div class="todo"><h3>${esc(s.title)}: your turn</h3><p>${esc(s.do)}</p>${scr ? `<p class="scr">${esc(scr)}</p>` : ''}</div>
+      <div id="extra"></div>
       ${s.pick ? `<div id="pick"><h3>${esc(s.pick.q)}</h3><div class="row" style="margin:12px 0">${s.pick.options.map((o, k) => `<button class="chip" data-p="${k}">${esc(o.label)}</button>`).join('')}</div><p id="ptext"></p></div>` : ''}
       <form class="askbox small" id="ask"><input name="q" aria-label="Ask Alien a question" placeholder="Ask Alien anything about this" autocomplete="off" maxlength="1500"><button class="btn">Ask</button></form><p class="err" id="askerr" role="alert"></p>
       <div class="row"><button class="chip" id="cam">Show Alien with the camera</button><button class="chip" id="live">Do it live</button><button class="chip" id="pep">I need a pep talk</button></div>
       <div class="tv" id="tv" hidden></div>
     </div><div class="see"><div id="art" hidden>${s.art ? Art.svg(s.art, s.draw) : ''}</div><div id="demo"></div></div></section>
     <section class="tongue"><button class="btn go big" id="did">I did it!</button><button class="btn big" id="stuck">I’m stuck, switch it up</button></section>`, false,
-    `<nav class="teeth" aria-label="Ways to teach this">${[...WAYS, ['teach', 'I teach Alien'], ['quiz', 'Quiz battle']].map(([k, n]) => `<button class="tooth" data-w="${k}">${n}</button>`).join('')}</nav>`);
+    `<nav class="teeth" aria-label="Ways to teach this">${[...WAYS.filter(([k]) => s[k]), ['teach', 'I teach Alien'], ['quiz', 'Quiz battle']].map(([k, n]) => `<button class="tooth" data-w="${k}">${n}</button>`).join('')}</nav>`);
   const see = $('#demo'), art = $('#art'), here = $('#talk');
   const goal = s.scramble ? 'The goal: this is what you are building. The scramble is for your real cube.' : '';
   if (s.helper) { see.classList.add('kit'); helper(s.helper, see); }
   else if (demo) cube(see, demo, goal);
-  else {
-    showDrawing(see, lesson, s);
+  else if (s.tool) practise();
+  else pictureOf(see);
+  // The drawing of this step, and then the next one, so it is ready in time. A step no drawing helps with has none.
+  function pictureOf(box) {
+    if (!s.draw) { if (!see.firstChild) $('.stage').classList.add('alone'); return; }
+    showDrawing(box, lesson, s);
     const after = !detour && lesson.steps[i + 1];
-    if (hasKey && after) drawStep(lesson, s).catch(() => {}).then(() => { if (see.isConnected) drawStep(lesson, after).catch(() => {}); });
+    if (hasKey && after?.draw && !after.tool) drawStep(lesson, s).catch(() => {}).then(() => { if (box.isConnected) drawStep(lesson, after).catch(() => {}); });
   }
+  // The practice tool of the step: tested code of our own, with the data the AI filled in. One that does not hold up is left out.
+  async function practise() {
+    see.innerHTML = '<p class="loading">Setting up your practice tool...</p>';
+    const ready = await toolOf(s); if (!see.isConnected) return;
+    see.innerHTML = ''; if (!ready) return pictureOf(see);
+    see.classList.add('tool'); $('.stage').classList.add('practice');
+    const box = see.appendChild(document.createElement('div')), note = see.appendChild(document.createElement('p')); note.className = 'note'; note.setAttribute('role', 'status');
+    stopTool(); tool = Practice.mount(box, ready, {
+      say: text => say(text), speak: sayForeign, play: (notes, o = {}) => { if (store.sound) Sound.play({ notes, ...o }); }, devices: window.Devices,
+      look: (images, question) => hasKey ? api('look', { lesson: lesson.title, step: { ...s, pic: undefined, tool: undefined }, extra: question, images }) : Promise.reject(new Error('I need an AI key to look at that. Paste one in Settings.')),
+      done: words => { note.textContent = `${words || 'You did it!'} Press “I did it!” when you are ready.`; face('party'); $('#did')?.classList.add('ready'); },
+    });
+  }
+  extras(lesson, i, detour);
   const say = (line, sub, aloud = line) => { face(); here.innerHTML = talk(line, sub); return speak(aloud); };
   const mark = w => { app.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', b.dataset.w === w)); tabRow(); };
   const go = (w, intro = '') => {
     way = w; seen.add(w);
     // A course step has its own picture. It takes the turning cube's place, but never the maps you tap.
-    const pic = w === 'draw' && !!s.art;
+    const inTool = see.classList.contains('tool'), pic = w === 'draw' && (!!s.art || inTool);
+    if (pic && inTool && !art.firstChild) pictureOf(art);
     art.hidden = !pic; see.hidden = pic && !s.helper && !picked && !s.moves;
     mark(w); $('.stage').classList.toggle('drawn', w === 'draw' && !s.helper);
+    if (pic && inTool) hush();
     if (w === 'draw') {
       face(); here.innerHTML = talk(s.title); speak(pickOne(['Okay, look at this one!', 'Pictures! My favourite food!']));
     } else say(s[w], intro, (intro ? intro + ' ' : '') + s[w]);
@@ -425,7 +519,7 @@ function teach(lesson, i, detour, instead) {
   };
   $('#did').onclick = () => check(lesson, i, way, detour);
   $('#stuck').onclick = () => {
-    const next = Learner.order(store.me).find(w => !seen.has(w));
+    const next = ways.find(w => !seen.has(w));
     if (next) go(next, pickOne(SWITCH));
     else { seen.clear(); seen.add(way); say('We tried every door! Tell me which part is weird. Type it below, or show me on camera. I am not going anywhere!'); $('#ask input').focus(); }
   };
@@ -441,10 +535,56 @@ function teach(lesson, i, detour, instead) {
   }
   if (instead) {
     seen.add(instead.way);   // Draw it shows no words, so the reason would be lost there
-    go(Learner.order(store.me).find(w => w !== instead.way && w !== 'draw'), instead.why); $('.sub', here).classList.add('err');
+    go(ways.find(w => w !== instead.way && w !== 'draw') || 'say', instead.why); $('.sub', here).classList.add('err');
   } else go(start, detour ? 'New angle, made for that exact mix-up!' : '');
   warm(s.check.q);
 }
+// A line in the voice of someone who speaks that language. The browser's own voice is the backup.
+async function sayForeign(text, lang) {
+  hush(); const me = turn;
+  try {
+    const blob = await api('say', { text, lang }); if (me !== turn) return;
+    if (audio.src) URL.revokeObjectURL(audio.src);
+    audio.src = URL.createObjectURL(blob);
+    await new Promise((ok, no) => { audio.onended = ok; audio.onpause = ok; audio.onerror = no; audio.play().catch(no); });
+  } catch {
+    if (me !== turn || !window.speechSynthesis) return;
+    await new Promise(ok => { const u = new SpeechSynthesisUtterance(text); u.lang = lang; u.rate = .9; u.onend = u.onerror = ok; speechSynthesis.speak(u); setTimeout(ok, 15000); });
+  }
+}
+const toolsReady = new WeakMap();
+const toolOf = s => { if (!toolsReady.has(s)) toolsReady.set(s, Practice.ready(s.tool)); return toolsReady.get(s); };
+
+// ---------- a lesson that is still being written ----------
+let onScreen = null;        // the lesson the learner is in
+const making = new Map();   // lesson -> { wake } while more steps are on their way
+const stepsOf = lesson => Math.max(lesson.steps.length, making.has(lesson) ? 4 : 0);
+// The learner was faster than the AI.
+function soon(lesson, i) {
+  if (!making.has(lesson)) return lesson.steps.length ? win(lesson) : home();
+  const line = 'Whoa, you are FAST! I am still writing the next step.';
+  setBar(stepsOf(lesson), i); show(`${talk(line)}<div class="load" role="progressbar" aria-label="Writing the next step"><i></i></div>`, true); face('thinking'); speak(line);
+  const here = $('.load'); making.get(lesson).wake = () => { if (here.isConnected) teach(lesson, i); };
+}
+// What belongs beside the first words of a step: a repaired step, the tutorial behind the lesson, or a trick Alien does not know.
+function extras(lesson, i, detour) {
+  const box = $('#extra'); if (!box) return; box.innerHTML = '';
+  for (const f of lesson.fixed || []) {
+    if (f.i > i) continue;
+    const note = document.createElement('section'); note.className = 'panel';
+    note.innerHTML = `<p><b>I checked step ${f.i + 1} again and fixed a mistake of mine.</b> ${esc(f.why)}</p><button class="chip">${f.i === i ? 'Show the fixed step' : `Look at step ${f.i + 1} again`}</button>`;
+    $('button', note).onclick = e => { e.stopPropagation(); lesson.fixed = lesson.fixed.filter(x => x !== f); save(); teach(lesson, f.i); };
+    box.append(note);
+  }
+  if (detour || i) return;
+  if (lesson.video) box.insertAdjacentHTML('beforeend', `<p class="note">${lesson.video.used ? 'I built this lesson on a real tutorial' : 'A real tutorial to watch'}: <a href="https://www.youtube.com/watch?v=${encodeURIComponent(lesson.video.id)}" target="_blank" rel="noopener">${esc(lesson.video.title)}</a> by ${esc(lesson.video.channel)}.</p>`);
+  if (lesson.unknown) {
+    box.insertAdjacentHTML('beforeend', `<form class="panel kit" id="how"><p><b>I could not find “${esc(lesson.unknown)}” anywhere, so I will not make it up.</b> How does yours go? Then every step fits it.</p>
+      <textarea class="field" name="how" maxlength="1500" aria-label="How your ${esc(lesson.unknown)} goes" placeholder="First I ... then I ... and it ends with ..."></textarea><button class="btn">Make the lesson fit my trick</button></form>`);
+    $('#how').onsubmit = e => { e.preventDefault(); const how = e.target.how.value.trim(); if (!how) return e.target.how.focus(); cook({ ...lesson.asked, how }, why => { teach(lesson, i); $('#how textarea').value = how; $('#askerr').textContent = why.message; }); };
+  }
+}
+
 async function mixUp(lesson, i, s, picked, way) {
   const back = () => { teach(lesson, i); $('#stuck').click(); }, sorry = why => teach(lesson, i, undefined, { way, why });
   if (!hasKey) return sorry('I need an AI key to build a new step. Paste one in Settings.');
@@ -452,7 +592,7 @@ async function mixUp(lesson, i, s, picked, way) {
   show(`${talk(line)}<div class="load" role="progressbar" aria-label="Making a new step"><i></i></div><div class="row mid"><button class="btn line" id="no">Show me the old one again</button></div>`, true); face('thinking');
   const here = $('.load'); $('#no').onclick = back; app.onclick = null; speak(line);
   try {
-    const d = await api('fix', { lesson: lesson.title, step: s, extra: cubeFacts(s), picked, right: s.check.options[s.check.answer], learner: aboutMe() });
+    const d = await api('fix', { lesson: lesson.title, step: { ...s, kind: lesson.kind, pic: undefined }, extra: cubeFacts(s), picked, right: s.check.options[s.check.answer], learner: aboutMe() });
     if (here.isConnected) teach(lesson, i, { ...d, cube: s.cube, ...(s.art && { art: s.art, draw: s.draw }) });
   } catch (e) { if (here.isConnected) sorry(e.message); }
 }
@@ -482,7 +622,7 @@ function question(c, { missed, right, after, retry, lead }) {
 }
 let streak = 0;   // right on the first try, in a row
 function check(lesson, i, way = 'say', detour) {
-  const p = prog(lesson.id), last = i + 1 >= lesson.steps.length, s = detour || lesson.steps[i], c = s.check; setBar(lesson.steps.length, i); tongue = lesson.tongue;
+  const p = prog(lesson.id), last = i + 1 >= stepsOf(lesson), s = detour || lesson.steps[i], c = s.check; setBar(stepsOf(lesson), i); tongue = lesson.tongue;
   question(c, {
     missed: picked => {
       streak = 0; if (Learner.first(p, c.q)) Learner.record(store.me, way, false); Learner.miss(store.me, { lesson: lesson.title, q: c.q, picked, right: c.options[c.answer] });

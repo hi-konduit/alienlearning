@@ -1,5 +1,5 @@
 """python -m unittest tests/test_server.py  (no internet and no key needed)"""
-import base64, hashlib, http.client, io, json, math, os, re, subprocess, sys, tempfile, threading, unittest, wave
+import base64, contextlib, hashlib, http.client, io, json, math, os, re, subprocess, sys, tempfile, threading, unittest, wave
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
@@ -20,6 +20,27 @@ def wav(seconds, rate=24000):
         w.setparams((1, 2, rate, 0, "NONE", ""))
         w.writeframes(b"\0\0" * int(rate * seconds))
     return base64.b64encode(out.getvalue()).decode()
+
+
+ROUTE = {"kind": "knowledge", "hobby": "x", "level": "beginner", "goal": "Know x.", "notes_are": "none"}
+
+
+@contextlib.contextmanager
+def brains(*lessons, route=ROUTE, check=None):
+    """A pretend AI for whole lessons: it sorts the wish, writes these lessons one after the other in small pieces, and checks each step."""
+    left, said = list(lessons), {"route": [], "lesson": [], "check": []}
+
+    def ask(content, **k):
+        first = "route" if content.startswith("Sort this") else "check"
+        said[first].append(content)
+        return route if first == "route" else check(content) if check else {"wrong": False}
+
+    def live(content, **k):
+        said["lesson"].append(content)
+        text = json.dumps(left.pop(0) if len(left) > 1 else left[0])
+        return (text[i:i + 17] for i in range(0, len(text), 17))
+    with mock.patch.object(server, "ask", side_effect=ask), mock.patch.object(server, "ask_live", side_effect=live):
+        yield said
 
 
 YELL = "MY GAMBIT!\n MY LEGACY!  Let's go!"
@@ -73,9 +94,10 @@ class Server(unittest.TestCase):
         self.assertEqual((code, json.loads(raw)["field"]), (400, "link"))
 
     def test_a_topic_has_a_length_limit(self):
-        with mock.patch.object(server, "ask", return_value=LESSON) as a:
+        with brains(LESSON) as said:
             server.make_lesson({"topic": "q" * 400})
-        self.assertIn("q" * 100, a.call_args[0][0]); self.assertNotIn("q" * 101, a.call_args[0][0])
+        for words in (said["route"][0], said["lesson"][0]):
+            self.assertIn("q" * 100, words); self.assertNotIn("q" * 101, words)
 
     def test_every_cube_move_mark_is_said_tick(self):
         server.PIPER.parent.mkdir(parents=True, exist_ok=True); server.PIPER.touch()
@@ -86,8 +108,63 @@ class Server(unittest.TestCase):
 
     def test_bad_answer_is_retried_then_ok(self):
         bad = {**LESSON, "steps": [{**STEP, "check": {**STEP["check"], "answer": 9}}] * 2}
-        with mock.patch.object(server, "ask", side_effect=[bad, LESSON]) as a:
-            self.assertEqual(server.make_lesson({"topic": "x"})["title"], "L"); self.assertEqual(a.call_count, 2)
+        with brains(bad, LESSON) as said:
+            self.assertEqual(server.make_lesson({"topic": "x"})["title"], "L"); self.assertEqual(len(said["lesson"]), 2)
+        with brains(bad) as said, self.assertRaises(server.Oops):
+            server.make_lesson({"topic": "x"})
+
+    def live(self, body):
+        """The parts as the page gets them, one per line."""
+        code, raw = self.call("POST", "/api/lesson", {**body, "live": True})
+        self.assertEqual(code, 200)
+        return [json.loads(line) for line in raw.decode().splitlines()]
+
+    def test_a_lesson_arrives_part_by_part(self):
+        with brains(LESSON):
+            parts = self.live({"topic": "x"})
+        self.assertEqual([p["part"] for p in parts], ["stage", "plan", "stage", "title", "step", "step", "done"])
+        self.assertEqual((parts[3]["title"], parts[4]["i"], parts[5]["i"], parts[6]["can"]), ("L", 0, 1, ["a", "b", "c"]))
+
+    def test_a_mistake_found_later_is_sent_as_a_repaired_step(self):
+        find = lambda words: {"wrong": True, "why": "It was 4.", "new": {**STEP, "title": "Right"}} if "Steps before it: []" in words else {"wrong": True, "why": "bad repair", "new": {"title": "no"}}
+        with brains(LESSON, check=find):
+            fixes = [p for p in self.live({"topic": "x"}) if p["part"] == "fix"]
+        self.assertEqual([(f["i"], f["why"], f["step"]["title"]) for f in fixes], [(0, "It was 4.", "Right")])
+
+    def test_a_named_trick_nobody_explains_is_said_and_never_made_up(self):
+        route = {**ROUTE, "kind": "physical", "named": "Superman", "level": "intermediate", "knows": ["play kendama"]}
+        with brains(LESSON, route=route) as said, mock.patch.object(server.lesson, "find_videos", return_value={"state": "none"}):
+            parts = self.live({"topic": "Kendama", "notes": "I can play. I want Superman."})
+        self.assertEqual([p["state"] for p in parts if p["part"] == "facts"], ["none"])
+        self.assertIn("never teach it: play kendama", said["lesson"][0])
+        with brains(LESSON, route=route) as said, mock.patch.object(server.lesson, "find_videos", side_effect=AssertionError("it was told already")):
+            self.live({"topic": "Kendama", "how": "Swing the ken like a cape. @@goal@@"})
+        self.assertIn("Swing the ken like a cape. @@goal@@", said["lesson"][0])
+
+    def test_an_opening_comes_with_its_real_moves(self):
+        with brains(LESSON, route={**ROUTE, "kind": "strategy", "hobby": "chess", "named": "Alien Gambit"}) as said:
+            server.make_lesson({"topic": "Alien Gambit"})
+        o = next(o for o in server.OPENINGS if "Alien" in o["name"])
+        moves = o["moves"].split() if isinstance(o["moves"], str) else o["moves"]
+        for move in moves[:6]:
+            self.assertIn(move, said["lesson"][0])
+
+    def test_no_drawing_is_needed_and_the_tool_is_kept(self):
+        plain = {k: v for k, v in STEP.items() if k != "draw"}
+        s = server.clean_step({**plain, "tool": {"type": "form", "cues": ["a"]}})
+        self.assertNotIn("draw", {k for k, v in s.items() if v}); self.assertEqual(s["tool"]["type"], "form")
+
+    def test_a_native_speaker_says_the_line(self):
+        said = []
+
+        class Talk:
+            def __init__(self, text, voice, **k): said.append((text, voice))
+            async def save(self, path): Path(path).write_bytes(b"mp3")
+        with mock.patch.dict(sys.modules, {"edge_tts": mock.Mock(Communicate=Talk)}):
+            self.assertEqual(self.call("POST", "/api/say", {"text": "Hola", "lang": "es_MX"}), (200, b"mp3"))
+            self.assertEqual(self.call("POST", "/api/say", {"text": "Hola", "lang": "xx"})[0], 400)
+            self.assertEqual(self.call("POST", "/api/say", {"text": "Adiós", "lang": "es-AR"})[0], 200)
+        self.assertEqual(said[0], ("Hola", "es-MX-JorgeNeural")); self.assertIn("es-", said[1][1])
 
     def test_answers_move_but_stay_right(self):
         spots = set()
@@ -162,9 +239,9 @@ class Server(unittest.TestCase):
 
     def test_material_reaches_the_ai(self):
         txt = base64.b64encode(b"The mitochondria note").decode()
-        with mock.patch.object(server, "ask", return_value=LESSON) as a:
+        with brains(LESSON) as said:
             server.make_lesson({"files": [{"name": "n.txt", "data": "data:text/plain;base64," + txt}], "images": [PIC, "http://evil.test/x.png"]})
-        parts = a.call_args[0][0]
+        parts = said["lesson"][0]
         self.assertIn("mitochondria", parts[0]["text"]); self.assertEqual(len(parts), 2)
 
     def test_camera_verdict(self):
@@ -224,9 +301,9 @@ class Server(unittest.TestCase):
             self.assertEqual(self.call("POST", "/api/teach", {"step": STEP, "text": "like this"})[0], 502)
 
     def test_lesson_knows_the_learner(self):
-        with mock.patch.object(server, "ask", return_value=LESSON) as a:
+        with brains(LESSON) as said:
             self.call("POST", "/api/lesson", {"topic": "x", "learner": "They like: pigs", "mode": "practice"})
-        self.assertTrue("They like: pigs" in a.call_args[0][0] and "PRACTICE" in a.call_args[0][0])
+        self.assertTrue("They like: pigs" in said["lesson"][0] and "PRACTICE" in said["lesson"][0])
 
     def test_drawings_are_cleaned(self):
         root = server.drawing.clean(GOOD.replace("<rect", "<script>alert(1)</script><image href='http://evil.test/x'/><rect onclick='x()' style='a:b'", 1))

@@ -1,6 +1,6 @@
 """Makes the copy of the page for GitHub Pages: python3 tools/build_pages.py [folder]   (default: docs/)
 
-It is app/ with app/pages.js in place of the server. The words for the AI come from server.py and coach.py themselves:
+It is app/ with app/pages.js in place of the server. The words for the AI come from server.py, coach.py and lesson.py themselves:
 their functions run here with markers such as @@topic@@ as the learner's words, and what they would send is kept in
 prompts.js. Nothing is sent, and no key or setting of this computer is read. The same files always give the same copy.
 """
@@ -22,12 +22,12 @@ def load():
             os.environ.update({n: f"{tmp}/{n}" for n in names})
             sys.path.insert(0, str(ROOT))
             import server  # noqa: F401
-    import coach, provider, server
-    return server, coach, provider
+    import coach, lesson, provider, server
+    return server, coach, provider, lesson
 
 
 def prompts():
-    server, coach, provider = load()
+    server, coach, provider, lesson = load()
 
     def sent(fn, **body):
         """The first words this function would send for this body."""
@@ -73,9 +73,11 @@ def prompts():
     out = {
         "COACH": server.COACH, "DOT": server.DOT, "STREAMS": coach.STREAMS, "LIBS": coach.LIBS, "CODE": coach.CODE,
         "PRESETS": {k: {n: v for n, v in provider.PRESETS[k].items() if n in ("name", "base", "where", "keys")} for k in PRESETS},
-        "LESSON": parts(server.make_lesson, {"topic": "@@topic@@", "level": "@@level@@"}, learner={"learner": "@@learner@@"}, practice={"mode": "practice"}, material={"notes": "@@material@@"}),
+        "LESSON": {"ROUTE": lesson.ROUTE, "FACTS": {k: lesson.FACTS[k] for k in ("opening", "chess", "told", "unsure")}, "LESSON": lesson.LESSON, "CHECK": lesson.CHECK, "TONGUE": lesson.TONGUE,
+                   "KINDS": {k: {"rules": v["rules"], "tools": v["tools"]} for k, v in lesson.KINDS.items()}, "LEVEL_RULES": lesson.LEVEL_RULES, "TOOLS": list(lesson.TOOLS),
+                   "SHAPES": {"": server.STEP, **{k: lesson.step_shape(k) for k in lesson.KINDS}}, "OPENINGS": server.OPENINGS},
         "ASK": step(sent(server.answer, **here, question="@@question@@")),
-        "FIX": step(sent(server.fix, **here, picked="@@picked@@", right="@@right@@", learner="@@learner@@")),
+        "FIX": swap(step(sent(server.fix, **here, picked="@@picked@@", right="@@right@@", learner="@@learner@@")), server.STEP, "@@shape@@"),
         "TEACH": step(sent(server.teach_back, **here, text="@@text@@")),
         "LOOK": [step(sent(server.look, **here, images=[PIC] * n)) for n in (1, 2)],
         "PLAN": parts(plan, {"goal": "@@goal@@", "devices": device}, learner={"learner": "@@learner@@"}, broken={"broken": {"code": "@@code@@", "error": "@@error@@"}}),
@@ -109,7 +111,7 @@ def build(out):
     last = b'<script src="app.js"></script>'
     assert last in files["index.html"]
     files["index.html"] = files["index.html"].replace(last, b'<script src="prompts.js"></script>\n<script src="pages.js"></script>\n' + last)
-    files["prompts.js"] = ("// Made by tools/build_pages.py from server.py and coach.py.\nwindow.PROMPTS = " + json.dumps(prompts(), indent=1) + ";\n").encode()
+    files["prompts.js"] = ("// Made by tools/build_pages.py from server.py, coach.py and lesson.py.\nwindow.PROMPTS = " + json.dumps(prompts(), indent=1) + ";\n").encode()
     files[".nojekyll"] = b""
     files[MARK] = b"Made by tools/build_pages.py, which empties this folder each time. Change app/ instead.\n"
     for name, data in files.items():

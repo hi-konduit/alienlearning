@@ -37,17 +37,20 @@ function makePages(P, win = {}) {
     const nope = new Map(Array.isArray(c.nope) && c.nope.length === options.length ? options.map((o, i) => [o, cut(str(c.nope[i]), 200)]) : []);
     // The AI likes to put the right answer first. Mix them, so the spot gives nothing away.
     for (let i = options.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [options[i], options[j]] = [options[j], options[i]]; }
-    const out = { title: words(s.title, 60), say: words(s.say), do: words(s.do), ...Object.fromEntries(WAYS.map(w => [w, words(s[w])])),
+    const out = { title: words(s.title, 60), say: words(s.say), do: words(s.do), ...Object.fromEntries(WAYS.filter(w => w !== 'draw' || s.draw).map(w => [w, words(s[w])])),
       check: { q: words(c.q, 300), options, answer: options.indexOf(right), why: words(c.why, 400) } };
     if ([...nope.values()].some(Boolean)) out.check.nope = options.map(o => (o === right ? '' : nope.get(o)));
     const moves = cleanMoves(s.moves);
-    return moves ? { ...out, moves } : out;
+    if (moves) out.moves = moves;
+    // A practice tool is only data. The page checks it with the tool's own code (PRACTICE.md) and leaves out what does not work.
+    if (isObj(s.tool) && P.LESSON.TOOLS.includes(s.tool.type) && jd(s.tool).length <= 9000) out.tool = s.tool;
+    return out;
   }
   function cleanLesson(d) {
     const steps = arr(obj(d).steps).map(cleanStep);
     if (steps.length < 2 || steps.length > 7) throw bad();
     const tongue = cleanTongue(d.tongue);
-    return { title: words(d.title, 80), can: arr(d.can).map(c => words(c, 140)).slice(0, 3), steps, ...(tongue && { tongue }) };
+    return { title: words(d.title, 80), can: arr(d.can).map(c => words(c, 140)).slice(0, 3), steps, ...(Object.hasOwn(P.LESSON.KINDS, d.kind) && { kind: d.kind }), ...(tongue && { tongue }) };
   }
   const pictures = (items, most) => (Array.isArray(items) ? items : []).filter(i => typeof i === 'string' && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(i))
     .slice(0, most).map(url => ({ type: 'image_url', image_url: { url } }));
@@ -153,6 +156,65 @@ function makePages(P, win = {}) {
     throw new Oops(`${p.name} does not accept what I send. Try another model.`);
   }
 
+  // The answer in pieces, without thinking first, like chat_live in provider.py. An AI that can't do that gives one big piece.
+  async function* chatLive(p, model, messages, tokens = 9000, seconds = 60) {
+    const id = p.base + ' ' + model, off = new Set(quirks.get(id)), wait = (whereOf(p.base) === 'pc' ? seconds * 3 : seconds) * 1000;
+    for (let round = 0; round < 5; round++) {
+      const body = { model, messages, stream: true };
+      if (!off.has('format')) body.response_format = { type: 'json_object' };
+      if (!off.has('reasoning')) body.reasoning = { enabled: false };
+      if (!off.has('tokens')) body[off.has('old tokens') ? 'max_completion_tokens' : 'max_tokens'] = tokens;
+      const stop = new AbortController(); let timer = setTimeout(() => stop.abort(), wait);
+      try {
+        const r = await fetch(p.base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(p.key && { Authorization: 'Bearer ' + p.key }) },
+          body: JSON.stringify(body), redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: stop.signal });
+        if (!r.ok) {
+          const said = await r.text(), before = off.size, refuses = name => name in body && said.includes(name);
+          if (r.status === 400 || r.status === 422) {
+            if (refuses('response_format')) off.add('format');
+            if (refuses('reasoning')) off.add('reasoning');
+            if (refuses('max_completion_tokens')) off.add('tokens'); else if (refuses('max_tokens')) off.add('old tokens');
+          }
+          if (off.size === before) throw failed(p, r.status);
+          continue;
+        }
+        quirks.set(id, off);
+        const reader = r.body.getReader(), letters = new TextDecoder(); let line = '', whole = '', held = '';
+        const keep = p.key.length >= 6 ? p.key.length : 0;  // a key could be cut in two by the pieces
+        for (;;) {
+          const { done, value } = await reader.read();
+          clearTimeout(timer); timer = setTimeout(() => stop.abort(), wait);
+          line += done ? letters.decode() + '\n' : letters.decode(value, { stream: true });
+          const lines = line.split('\n'); line = lines.pop();
+          for (const l of lines) {
+            if (!l.startsWith('data:')) { if (!l.startsWith(':')) whole += l + '\n'; continue; }
+            if (l.slice(5).trim() === '[DONE]') continue;
+            const d = JSON.parse(l.slice(5));
+            if (!isObj(d) || d.error) throw new Oops(`${p.name} stopped in the middle. Try again.`);
+            const c = d.choices?.[0]?.delta?.content;
+            if (typeof c !== 'string' || !c) continue;
+            held = hide(p, held + c);
+            if (held.length > keep) { yield held.slice(0, held.length - keep); held = held.slice(held.length - keep); }
+          }
+          if (done) break;
+        }
+        if (held) yield held;
+        if (whole.trim()) {  // it answered in one go
+          const said = JSON.parse(whole).choices[0].message.content;
+          yield hide(p, Array.isArray(said) ? said.map(x => x?.text || '').join('') : String(said || ''));
+        }
+        return;
+      } catch (e) {
+        if (e instanceof Oops) throw e;
+        if (stop.signal.aborted) throw new Oops(`${p.name} took too long. Try again.`);
+        if (e instanceof SyntaxError || (e instanceof TypeError && /undefined|null/.test(e.message))) throw new Oops(`${p.name} sent something I could not read. Try again.`);
+        throw new Oops(whereOf(p.base) === 'pc' ? `I can’t reach ${p.name} on this computer. Check that it runs and that it allows web pages to use it.`
+          : `I can’t reach ${p.name}. Check your internet and the address. Some AI services do not answer web pages at all.`);
+      } finally { clearTimeout(timer); stop.abort(); }
+    }
+    throw new Oops(`${p.name} does not accept what I send. Try another model.`);
+  }
+
   // ---------- what is saved ----------
   // { active, list: [{ id, preset, name, base, model, vision, key, remember }] }. sessionStorage lasts as long as the tab.
   // localStorage lasts, so it only gets what the learner ticked "Remember" for.
@@ -234,11 +296,11 @@ function makePages(P, win = {}) {
   // ---------- the questions, with the words of the Python side ----------
   // All markers at once, so a learner who types @@level@@ gets just that.
   const fill = (words, values) => words.replace(/@@(\w+)@@/g, (_, k) => values[k]);
-  async function ask(content, think = true, seconds = 110) {
+  async function ask(content, think = true, seconds = 110, tokens = 16000) {
     const e = active();
     if (!ready(e)) throw new Oops('I need an AI key first. Open Settings and paste it in.');
-    const answer = await chat(e, (Array.isArray(content) && e.vision) || e.model, system(content), think, 16000, seconds);
-    try { return parse(answer); } catch { throw new Oops('My brain scrambled that answer. Try again.'); }
+    const answer = await chat(e, (Array.isArray(content) && e.vision) || e.model, system(content), think, tokens, seconds);
+    try { return parse(answer); } catch { throw Object.assign(new Oops('My brain scrambled that answer. Try again.'), { scrambled: true }); }
   }
   // clean throws when the answer has the wrong shape. A second try is one more question to the AI.
   async function askFor(tries, question, clean, sorry) {
@@ -255,20 +317,137 @@ function makePages(P, win = {}) {
   }
   const NO_PICTURE = 'I did not get a picture. Try again.';
 
-  function lesson(b) {
-    const topic = cut(str(b.topic), 100), learner = cut(str(b.learner), 2400), pics = pictures(b.images, 12), L = P.LESSON;
+  // ---------- a lesson, part by part: the same way as lesson.py and lesson_parts in server.py ----------
+  const L = P.LESSON, line1 = (v, most) => (typeof v === 'string' ? cut(v.replace(/\s+/g, ' ').trim(), most) : ''), oneOf = (v, list, other) => (list.includes(v) ? v : other);
+  function cleanRoute(d, topic = '') {
+    return { kind: Object.hasOwn(L.KINDS, d.kind) ? d.kind : 'knowledge', hobby: line1(d.hobby, 40) || cut(topic, 40), level: oneOf(d.level, Object.keys(L.LEVEL_RULES), 'beginner'),
+      goal: line1(d.goal, 300) || topic, knows: (Array.isArray(d.knows) ? d.knows : []).slice(0, 4).map(k => line1(k, 120)).filter(Boolean), named: line1(d.named, 60),
+      notes_are: oneOf(d.notes_are, ['about_me', 'material', 'both', 'none'], 'both'), search: line1(d.search, 90), hello: line1(d.hello, 200) };
+  }
+  const plain = s => String(s).toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}_]+/gu, ' ').trim().split(' ');
+  function openingOf(...said) {
+    const all = ` ${said.map(s => plain(s).join(' ')).join(' ')} `;
+    return L.OPENINGS.find(o => all.includes(` ${plain(o.name).filter(w => !['opening', 'defence', 'defense', 'game'].includes(w)).join(' ')} `)) || null;
+  }
+  function factsPart(route, facts) {
+    if (facts?.opening) { const o = facts.opening; return fill(L.FACTS.opening, { ...o, moves: o.moves.map((m, i) => (i % 2 ? '' : `${i / 2 + 1}.`) + m).join(' ') }); }
+    if (facts?.words) return fill(L.FACTS.told, { named: route.named || 'trick', words: facts.words });
+    if (route.kind === 'strategy' && (route.hobby + route.goal).toLowerCase().includes('chess')) return L.FACTS.chess;
+    // A web page can't search for videos, so the AI is told to say what it does not know.
+    return route.named && facts ? fill(L.FACTS.unsure, { named: route.named }) : '';
+  }
+  function lessonPrompt(w, route, facts, source, pics) {
+    const B = L.LESSON, talk = route.kind === 'knowledge';
+    return fill(B.head + (route.knows.length ? B.knows : '') + (w.notes && ['about_me', 'both'].includes(route.notes_are) ? B.notes : '') + (w.learner ? B.learner : '') + (w.practice ? B.practice : '')
+      + (source || pics ? B.material : '') + '@@facts@@' + B.tail, { topic: w.topic || 'whatever the material below is about', goal: route.goal, level: route.level, level_rule: L.LEVEL_RULES[route.level],
+      knows: route.knows.join('; '), notes: cut(w.notes, 3000), learner: w.learner, material: cut(source, 120000), facts: factsPart(route, facts), kind_rules: L.KINDS[route.kind].rules,
+      tongue: talk ? L.TONGUE : '', tongue_field: talk ? '"tongue": {"lang": "...", "words": ["..."]}, ' : '', step: L.SHAPES[route.kind] });
+  }
+  function checkPrompt(route, facts, steps, i, known) {
+    return fill(L.CHECK, { goal: route.goal, level: route.level, level_rule: L.LEVEL_RULES[route.level], facts: factsPart(route, facts), before: jd(steps.slice(0, i).map(s => ({ title: s.title, do: s.do }))),
+      step: jd(steps[i]), known: known ? `Surely wrong: ${known}. Repair that.` : '', knows: route.knows.length ? ` Also wrong: teaching something they can already do: ${route.knows.join('; ')}.` : '', shape: L.SHAPES[route.kind] });
+  }
+  // What is surely wrong with a step, or ''. The page checks the tool itself more closely.
+  function problem(step, kind) {
+    if (/(\? no, (it|that|the)\b|\bno[!,.]? wait\b|[?!.:] wait\b[:,]|\blet me (use|fix|re|correct|try)|\bactually, no\b)/i.test(jd(step))) return 'a field shows the writer thinking out loud';
+    const t = step.tool;
+    if (!t) return kind === 'knowledge' ? '' : 'the practice tool is missing';
+    if (!L.KINDS[kind].tools.includes(t.type)) return 'this practice tool does not belong to this kind of lesson';
+    const calls = t.type === 'code' ? (Array.isArray(t.tests) ? t.tests : []).filter(isObj).map(x => String(x.call || '')) : null;
+    if (calls && (!calls.length || calls.some(c => !c.includes('(') || /^\s*(print|console\.log)\b/.test(c)))) return 'a test must call a function that returns a value, printing can not be tested';
+    return '';
+  }
+  // Reads a lesson while it is still being written. feed(more text) gives the steps that got complete.
+  function partsReader() {
+    let all = '', at = -1;
+    return { get text() { return all; },
+      title() { const m = all.match(/"title"\s*:\s*("(?:[^"\\]|\\.)*")/); try { return m ? JSON.parse(m[1]) : ''; } catch { return ''; } },
+      feed(more) {
+        all += more; const out = [];
+        if (at < 0) { const m = /"steps"\s*:\s*\[/.exec(all); if (!m) return out; at = m.index + m[0].length; }
+        if (!more.includes('}')) return out;
+        for (;;) {
+          const from = at + /^[\s,]*/.exec(all.slice(at))[0].length;
+          if (all[from] !== '{') return out;
+          let depth = 0, inside = false, i = from;
+          for (; i < all.length; i++) {
+            const c = all[i];
+            if (inside) { if (c === '\\') i++; else if (c === '"') inside = false; } else if (c === '"') inside = true; else if (c === '{') depth++; else if (c === '}' && !--depth) break;
+          }
+          if (i >= all.length) return out;
+          at = i + 1; const step = firstObject(all.slice(from, at)); if (step) out.push(step);
+        }
+      } };
+  }
+  function wish(b) {
+    const notes = cut(str(b.notes), 60000), pics = pictures(b.images, 12); let source = '';
     if (str(b.link)) throw new Oops('YouTube links only work in the app on your computer. Paste the words of the video under Notes.', 'link');
-    let material = cut(str(b.notes), 60000);
     for (const f of (b.files || []).slice(0, 3)) {
       const raw = Uint8Array.from(win.atob(String(f.data || '').split(',').pop()), c => c.charCodeAt(0));
       if (String.fromCharCode(...raw.slice(0, 5)) === '%PDF-') throw new Oops('I can only read PDFs in the app on your computer. Take a photo of the page, or paste its words under Notes.');
-      material += `\n\nFile ${cut(String(f.name ?? 'file'), 100)}:\n${cut(new TextDecoder().decode(raw), 60000)}`;
+      source += `\n\nFile ${cut(String(f.name ?? 'file'), 100)}:\n${cut(new TextDecoder().decode(raw), 60000)}`;
     }
-    material = cut(material.trim(), 120000);
-    if (!(topic || material || pics.length)) throw new Oops('Tell me what we are learning first!');
-    const words = fill(L.head + (learner && L.learner) + (b.mode === 'practice' ? L.practice : '') + (material || pics.length ? L.material : '') + L.tail,
-      { topic: topic || 'whatever the material below is about', level: cut(str(b.level || 'a little'), 200), learner, material });
-    return askFor(2, () => ask(pics.length ? [{ type: 'text', text: words }, ...pics] : words), cleanLesson, 'That lesson came out weird. Try again, or say the topic another way.');
+    const w = { topic: cut(str(b.topic), 100), level: cut(str(b.level), 200), notes, learner: cut(str(b.learner), 2400), practice: b.mode === 'practice', how: cut(str(b.how), 1500) };
+    if (!(w.topic || notes || source.trim() || pics.length)) throw new Oops('Tell me what we are learning first!');
+    return { w, source: source.trim(), pics };
+  }
+  // Calls on(name, data) for every part the moment it is there. Stops when on() gives false.
+  async function live(b, on) {
+    const begin = Date.now(), secs = () => Math.round((Date.now() - begin) / 100) / 10, checks = []; let open = true;
+    const tell = (name, d) => { if (open && on(name, d) === false) open = false; return open; };
+    tell('stage', { now: 'read' });
+    const { w, source: own, pics } = wish(b); let source = own, r = {}, facts = null;
+    try {
+      r = await ask(fill(L.ROUTE, { topic: w.topic || 'not said', level: w.level || 'not pressed', notes: cut(w.notes, 3000) || 'none', learner: cut(w.learner, 1200) || 'nothing', added: source || pics.length ? 'They also added files, pictures or a video.' : '' }), false, 25, 700);
+    } catch (e) { if (!e.scrambled) throw e; }  // it could not be read: the lesson can still be made from the words themselves
+    const route = cleanRoute(r, w.topic);
+    if (w.practice) route.named = '';
+    if (w.notes && ['material', 'both'].includes(route.notes_are) && w.notes.length > (route.notes_are === 'material' ? 0 : 600)) source = `${w.notes}\n\n${source}`.trim();
+    if (!tell('plan', { kind: route.kind, level: route.level, goal: route.goal, knows: route.knows, named: route.named, hello: route.hello })) return;
+    if (w.how) facts = { state: 'told', words: w.how };
+    else if (route.named && ['physical', 'creative', 'music'].includes(route.kind) && !source && !pics.length) facts = { state: 'offline' };
+    else if (route.kind === 'strategy') { const o = openingOf(route.named, w.topic, cut(w.notes, 3000)); if (o) facts = { state: 'opening', opening: o }; }
+    if (!tell('stage', { now: 'write' })) return;
+    const prompt = lessonPrompt(w, route, facts, source, pics.length > 0), content = pics.length ? [{ type: 'text', text: prompt }, ...pics] : prompt;
+    async function check(steps, i) {
+      const known = problem(steps[i], route.kind);
+      try {
+        const d = await ask(checkPrompt(route, facts, steps, i, known), 'low', 90, 12000);
+        if (!d.wrong) return;
+        const step = cleanStep(d.new);
+        if (!problem(step, route.kind)) return { i, step, why: words(d.why, 200) };
+      } catch (e) { console.info('a step was not checked', String(e?.message || e).slice(0, 200)); }
+    }
+    let steps, got;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      steps = []; got = partsReader();
+      const e = active(); if (!ready(e)) throw new Oops('I need an AI key first. Open Settings and paste it in.');
+      for await (const more of chatLive(e, (Array.isArray(content) && e.vision) || e.model, system(content))) {
+        for (const raw of got.feed(more)) {
+          let s; try { s = cleanStep(raw); } catch { continue; }
+          if (!steps.length && !tell('title', { title: cut(String(got.title() || w.topic || route.goal), 80), kind: route.kind, level: route.level, seconds: secs() })) return;
+          if (steps.length >= 7) continue;
+          steps.push(s); if (!tell('step', { i: steps.length - 1, step: s })) return;
+          checks.push(check([...steps], steps.length - 1));
+        }
+      }
+      if (steps.length) break;
+      if (attempt) throw new Oops('That lesson came out weird. Try again, or say the topic another way.');
+    }
+    let whole = {}; try { whole = parse(got.text); } catch { /* the steps are there */ }
+    const can = (Array.isArray(whole.can) ? whole.can : []).filter(c => typeof c === 'string' && c.trim()).map(c => cut(c.trim(), 140)).slice(0, 3), tongue = cleanTongue(whole.tongue);
+    tell('done', { can: can.length ? can : [cut(route.goal, 140)], ...(tongue && { tongue }), seconds: secs() });
+    await Promise.all(checks.map(c => c.then(f => f && tell('fix', f))));
+  }
+  // The whole lesson at once.
+  async function lesson(b) {
+    const out = { steps: [] };
+    await live(b, (name, d) => {
+      if (name === 'title') Object.assign(out, { title: d.title, kind: d.kind, level: d.level });
+      if (name === 'step') out.steps.push(d.step);
+      if (name === 'done') { out.can = d.can; if (d.tongue) out.tongue = d.tongue; return false; }
+    });
+    return out;
   }
   function answer(b) {
     const question = cut(str(b.question), 1500);
@@ -276,7 +455,7 @@ function makePages(P, win = {}) {
     return askFor(1, () => ask(fill(P.ASK, { ...context(b), question })), say, 'My brain scrambled that answer. Try again.');
   }
   function fix(b) {
-    const words = fill(P.FIX, { ...context(b), q: cut(String(b.step?.check?.q ?? ''), 300), picked: cut(String(b.picked || ''), 160), right: cut(String(b.right || ''), 160), learner: cut(String(b.learner || 'nothing yet'), 1500) });
+    const words = fill(P.FIX, { ...context(b), shape: L.SHAPES[b.step?.kind] || L.SHAPES[''], q: cut(String(b.step?.check?.q ?? ''), 300), picked: cut(String(b.picked || ''), 160), right: cut(String(b.right || ''), 160), learner: cut(String(b.learner || 'nothing yet'), 1500) });
     return askFor(2, () => ask(words), cleanStep, 'My new idea came out weird.');
   }
   function teach(b) {
@@ -359,8 +538,9 @@ function makePages(P, win = {}) {
     try { return await ROUTES[path](body); }
     catch (e) { if (e instanceof Oops) throw e; console.error(e); throw new Oops('Something broke on my side. Try again.'); }
   }
+  const lessonLive = async (body, on) => { try { await live(body, on); } catch (e) { if (e instanceof Oops) throw e; console.error(e); throw new Oops('Something broke on my side. Try again.'); } };
   const status = async () => ({ key: ready(active()), voice: { note: 'On this web page Alien talks with the voice of your browser. Alien’s own voice, and a voice of your own, are in the app on your computer.' } });
-  return { api, status, state: async () => state(), parse, pictures, hide, baseOf, variants, chat, text, number, options, devices, usable, cleanPlan, cleanMoves, cleanTongue, cleanStep, cleanLesson };
+  return { api, live: lessonLive, status, cleanRoute, openingOf, problem, partsReader, state: async () => state(), parse, pictures, hide, baseOf, variants, chat, text, number, options, devices, usable, cleanPlan, cleanMoves, cleanTongue, cleanStep, cleanLesson };
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = { makePages };
 else window.Pages = makePages(window.PROMPTS, window);

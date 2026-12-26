@@ -5,7 +5,8 @@
 From a test:  with Fake("think", key="sk-good") as ai: ... ai.url, ai.requests, ai.replies.append({...}), ai.modes
 From another process:  GET /_requests, POST /_mode {"modes": [...], "replies": [...], "key": "..."}
 
-modes: no_response_format, no_max_tokens, no_reasoning (400 naming it), 401, 402, 403, 404, 429, 500, slow, redirect,
+A "stream" request gets its answer in small pieces. Sorting a wish and checking a step always get the canned answer, so "replies" are for the rest.
+modes: no_stream, no_response_format, no_max_tokens, no_reasoning (400 naming it), 401, 402, 403, 404, 429, 500, slow, redirect,
        think, fence, broken, echo_key, huge_models, odd_models
 replies, used before the canned ones: a dict (sent as JSON), a str (sent as it is) or [status, body].
 """
@@ -159,8 +160,28 @@ PLANS = {"plant": PLANT, "guitar": GUITAR, "gamepad": GAMEPAD, "drawing": DRAWIN
 LOOK = {"see": "A sheet of paper with a light egg shape on it.", "verdict": "yes", "say": "I see it! That egg is a great start."}
 
 
+ROUTE = {"kind": "knowledge", "hobby": "knots", "level": "beginner", "goal": "Tie a knot that holds.", "knows": [], "named": "", "notes_are": "about_me", "search": "", "hello": "Knots! I will show you one that HOLDS."}
+FINE = {"wrong": False}
+
+
+def quiz(title, say, do):
+    return {"title": title, "say": say, "do": do, "tiny": "Bend it, push it, pull it.", "nickname": "The sleepy snake", "story": "A snake crawls out of its hole, walks around the tree and goes back in.",
+            "check": {"q": "What makes a knot hold?", "options": ["Rubbing", "Colour", "Luck"], "answer": 0, "why": "The rope rubs on itself.", "nope": ["", "Any colour holds.", "Not needed!"]}}
+
+
+LESSON = {"title": "A knot that holds", "can": ["Tie a bowline", "Say why it holds", "Untie it again"], "steps": [
+    quiz("Make the hole", "Every good knot starts with a small LOOP.", "Make a small loop in a rope."), quiz("Up and around", "Now the end goes for a walk!", "Push the end up through the loop and around the rope."),
+    quiz("Back down", "Home again, little snake.", "Push the end back down and pull."), quiz("Test it", "Pull like you MEAN it!", "Hang a bag on it.")]}
+
+
+def always(words):
+    return ROUTE if words.startswith("Sort this learning wish") else FINE if words.startswith("You are now the strict fact checker of one step") else None
+
+
 def canned(words):
     """A sensible answer for what the app asked."""
+    if words.startswith("Make one lesson."):
+        return LESSON
     if "Plan a live lesson" in words:
         goal = words.split("<goal>\n", 1)[-1].split("\n</goal>", 1)[0].lower()
         if any(w in goal for w in ("plant", "soil", "garden")):
@@ -250,13 +271,15 @@ class Handler(BaseHTTPRequestHandler):
         for mode, field in (("no_response_format", "response_format"), ("no_reasoning", "reasoning"), ("no_max_tokens", "max_tokens")):
             if mode in ai.modes and field in body:
                 return self.error(400, f"Unsupported parameter: '{field}' is not supported with this model." + (" Use 'max_completion_tokens' instead." if field == "max_tokens" else ""))
-        if ai.replies:
+        content = body.get("messages", [{}])[-1].get("content", "")
+        content = content if isinstance(content, str) else " ".join(p.get("text", "") for p in content)
+        reply = always(content)
+        if reply is None and ai.replies:
             reply = ai.replies.pop(0)
             if isinstance(reply, list):
                 return self.send(*reply)
-        else:
-            content = body.get("messages", [{}])[-1].get("content", "")
-            reply = canned(content if isinstance(content, str) else " ".join(p.get("text", "") for p in content))
+        elif reply is None:
+            reply = canned(content)
         text = reply if isinstance(reply, str) else json.dumps(reply)
         if "broken" in ai.modes:
             text = text[:len(text) // 2]
@@ -264,6 +287,9 @@ class Handler(BaseHTTPRequestHandler):
             text = f"Here you go:\n```json\n{text}\n```"
         if "think" in ai.modes:
             text = f"<think>\nThe learner wants {{something}}.\n</think>\n\n{text}"
+        if body.get("stream") and "no_stream" not in ai.modes:
+            pieces = [text[i:i + 40] for i in range(0, len(text), 40)]
+            return self.send(200, ": hello\n\n" + "".join(f"data: {json.dumps({'choices': [{'delta': {'content': p}}]})}\n\n" for p in pieces) + "data: [DONE]\n\n", **{"Content-Type": "text/event-stream"})
         self.send(200, {"choices": [{"message": {"role": "assistant", "content": text}, "finish_reason": "stop"}]})
 
     def do_GET(self):

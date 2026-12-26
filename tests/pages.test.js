@@ -14,17 +14,28 @@ function copy(answer = () => said('{"ok": true, "say": "Hi!"}'), kept = {}) {
   global.fetch = async (url, o) => { const got = { url, ...o, body: o.body && JSON.parse(o.body) }; sent.push(got); return answer(got, sent.length); };
   return { win, sent, pages: makePages(LITTLE, win) };
 }
+const STEP = { title: 'T', say: 's', do: 'd', tiny: 't', nickname: 'n', story: 's', draw: 'x', check: { q: 'q', options: ['a', 'b', 'c', 'd'], answer: 2, why: 'w' } };
+const LESSON = { title: 'L', can: ['a', 'b', 'c'], steps: [STEP, STEP] }, ROUTE = { kind: 'knowledge', hobby: 'x', level: 'beginner', goal: 'Know x.', notes_are: 'none' };
 const OR = { preset: 'openrouter', key: 'sk-secret-123', model: 'm' };
 
 const helper = { answers: ({ P, cases }) => {
   const pages = makePages(P);
   return cases.map(([fn, ...inputs]) => { try { return { value: pages[fn](...inputs) }; } catch { return null; } });
 }, prompts: async ({ P, cases }) => {
-  let got = [];
-  copy(({ body }) => { got.push(body.messages[1].content); return said('{"ok": true}'); });
+  let got = [], route, lesson;
+  copy(({ body }) => {
+    const words = body.messages[1].content; got.push(words);
+    if (typeof words === 'string' && words.startsWith('Sort this')) return said(JSON.stringify(route));
+    if (typeof words === 'string' && words.startsWith('You are now the strict fact checker')) return said('{"wrong": false}');
+    return said(JSON.stringify(body.stream ? lesson : { ok: true }));
+  });
   const real = makePages({ ...P, PRESETS }, { atob }), out = [];
   await real.api('provider', OR);
-  for (const [path, body] of cases) { got = []; await real.api(path, body).catch(() => {}); out.push(got[0]); }
+  for (const [path, { _route, ...body }] of cases) {
+    got = []; route = _route || ROUTE; lesson = LESSON;
+    if (path !== 'lesson') { await real.api(path, body).catch(() => {}); out.push(got.slice(0, 1)); continue; }
+    await real.live(body, () => {}); out.push([got[0], got[1], got.find(w => typeof w === 'string' && w.includes('Steps before it: []'))]);
+  }
   return out;
 } }[process.argv[2]];
 if (helper) Promise.resolve(helper(JSON.parse(fs.readFileSync(0, 'utf8')))).then(out => process.stdout.write(JSON.stringify(out)));

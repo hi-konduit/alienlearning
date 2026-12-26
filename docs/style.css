@@ -249,3 +249,18 @@ dialog video { width: 100%; border-radius: 1.4rem; background: #000; display: bl
   .device .btn { justify-self: stretch; min-height: 48px; }
 }
 /* ---------- end of Devices.panel ---------- */
+
+/* A lesson that arrives part by part, and the practice tool beside a step. */
+.tell { min-height: 7.5em; }
+.stages { list-style: none; margin: 0 auto; padding: 0; display: grid; gap: 10px; width: min(100%, 560px); }
+.stages li { position: relative; padding-left: 34px; font-weight: 700; color: var(--tooth); }
+.stages li span { display: block; font-weight: 400; opacity: .85; }
+.stages li::before { content: ''; position: absolute; left: 4px; top: .3em; width: 14px; height: 14px; border-radius: 50%; border: 4px solid var(--skin-hi); border-right-color: transparent; animation: spin 1s linear infinite; }
+.stages li.done::before { background: var(--skin-hi); border-right-color: var(--skin-hi); animation: none; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .stages li::before { animation: none; } }
+.stage.alone { grid-template-columns: 1fr; max-width: 760px; margin-inline: auto; width: 100%; } .stage.alone .see { display: none; }
+.stage.practice { align-items: start; }
+.see > .tool { align-items: stretch; } .see .tool p { text-align: left; }
+#extra { display: grid; gap: 14px; } #extra:empty { display: none; }
+#did.ready { outline: 4px solid var(--tooth); outline-offset: 2px; }

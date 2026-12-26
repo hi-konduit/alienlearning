@@ -394,6 +394,95 @@ def hide(p, text):
     return text.replace(p["key"], "[key]") if len(p["key"]) >= 6 else text
 
 
+def refused(e, body):
+    """What to leave out next time, from the words of a 400."""
+    new, said = set(), e.said
+    if e.code in (400, 422):
+        if "response_format" in said and "response_format" in body:
+            new.add("no_response_format")
+        if "reasoning" in said and "reasoning" in body:
+            new.add("no_reasoning")
+        if "max_completion_tokens" in body and "max_completion_tokens" in said:
+            new.add("no_tokens")
+        elif "max_tokens" in body and "max_tokens" in said:
+            new.add("swap_tokens")
+    return new
+
+
+def lines(p, body, timeout):
+    """The lines of a streamed answer. timeout: the longest wait for the next line."""
+    headers = {"Content-Type": "application/json", **({"Authorization": "Bearer " + p["key"]} if p["key"] else {})}
+    req = urllib.request.Request(p["base"] + "/chat/completions", json.dumps(body).encode(), headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            read = 0
+            while line := r.readline(MOST):
+                read += len(line)
+                if read > MOST * 4:
+                    raise ValueError("answer too long")
+                yield line
+    except urllib.error.HTTPError as e:
+        try:
+            e.said = e.read(20000).decode("utf-8", "replace")
+            e.close()
+        except Exception:
+            e.said = ""
+        raise
+
+
+def chat_live(p, model, messages, tokens=9000, timeout=60):
+    """One chat call that gives the answer in pieces, without thinking first. A service that can't do that gives one big piece."""
+    if p["where"] != "internet":
+        timeout *= 3
+    fixes = set(quirks.get((p["base"], model), ()))
+    for _ in range(5):
+        body = {"model": model, "messages": messages, "stream": True}
+        if "no_response_format" not in fixes:
+            body["response_format"] = {"type": "json_object"}
+        if "no_reasoning" not in fixes:
+            body["reasoning"] = {"enabled": False}
+        if "no_tokens" not in fixes:
+            body["max_completion_tokens" if "swap_tokens" in fixes else "max_tokens"] = tokens
+        whole, held = b"", ""
+        try:
+            for line in lines(p, body, timeout):
+                if not line.startswith(b"data:"):
+                    whole += b"" if line.startswith(b":") else line
+                    continue
+                if line[5:].strip() == b"[DONE]":
+                    break
+                d = json.loads(line[5:])
+                if not isinstance(d, dict) or d.get("error"):
+                    raise Oops(f"{short(p)} stopped in the middle. Try again.")
+                c = (d.get("choices") or [{}])[0].get("delta") or {}
+                if isinstance(c.get("content"), str) and c["content"]:
+                    held += c["content"]
+                    keep = len(p["key"]) if len(p["key"]) >= 6 else 0  # a key could be cut in two by the pieces
+                    out = hide(p, held)
+                    if len(out) > keep:
+                        yield out[:len(out) - keep]
+                        held = out[len(out) - keep:]
+            if held:
+                yield hide(p, held)
+            if whole.strip():  # it answered in one go
+                text = json.loads(whole)["choices"][0]["message"]["content"]
+                yield hide(p, "".join(x.get("text", "") for x in text) if isinstance(text, list) else text or "")
+            break
+        except urllib.error.HTTPError as e:
+            new = refused(e, body)
+            if not new:
+                raise fail(p, e)
+            fixes |= new
+        except (OSError, http.client.HTTPException) as e:
+            raise fail(p, e)
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+            raise Oops(f"{short(p)} sent something I could not read. Try again.")
+    else:
+        raise Oops(f"{short(p)} does not accept what I send. Try another model.")
+    if fixes:
+        quirks[(p["base"], model)] = fixes
+
+
 def chat(p, model, messages, think=True, tokens=16000, timeout=110):
     """One chat call. Gives (text of the answer, why it stopped)."""
     if p["where"] != "internet":
@@ -412,17 +501,7 @@ def chat(p, model, messages, think=True, tokens=16000, timeout=110):
             data = call(p, "/chat/completions", body, timeout)
             break
         except urllib.error.HTTPError as e:
-            new = set()
-            if e.code in (400, 422):
-                said = e.said
-                if "response_format" in said and "response_format" in body:
-                    new.add("no_response_format")
-                if "reasoning" in said and "reasoning" in body:
-                    new.add("no_reasoning")
-                if "max_completion_tokens" in body and "max_completion_tokens" in said:
-                    new.add("no_tokens")
-                elif "max_tokens" in body and "max_tokens" in said:
-                    new.add("swap_tokens")
+            new = refused(e, body)
             if not new:
                 out = fail(p, e)
                 if e.code in (400, 422) and any(isinstance(m["content"], list) and any(x.get("type") != "text" for x in m["content"]) for m in messages):

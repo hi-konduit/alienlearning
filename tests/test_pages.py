@@ -7,8 +7,8 @@ from pathlib import Path
 from unittest import mock
 
 import test_lab, test_server
-from test_server import LESSON, PIC, STEP, server
-import coach, fake_ai, provider
+from test_server import LESSON, PIC, STEP, brains, server
+import coach, fake_ai, lesson, provider
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -76,18 +76,30 @@ class SameAsPython(unittest.TestCase):
             ["coach/look", {"goal": "Draw", "step": {"title": "a é", "do": "b"}, "question": "Is it round?", "images": [PIC], "facts": {"n": 1.5, "list": [1, None, True]}}],
             ["coach/look", {"goal": "Draw", "step": "just words", "question": "x" * 900, "images": [PIC, PIC]}],
         ]
+        opening = {**test_server.ROUTE, "kind": "strategy", "hobby": "chess", "named": "Alien Gambit", "level": "advanced", "knows": ["win"]}
+        super_ = {**test_server.ROUTE, "kind": "physical", "hobby": "kendama", "named": "Superman", "level": "intermediate", "knows": ["play kendama", "spike"], "goal": "Superman, clean", "notes_are": "about_me"}
+        cases += [["lesson", {"topic": "Alien Gambit", "_route": opening}], ["lesson", {"topic": "Kendama", "notes": "I can play. I want Superman $& @@goal@@", "_route": super_}],
+                  ["lesson", {"topic": "Kendama", "how": "Swing @@named@@ $1", "_route": super_}], ["lesson", {"notes": "Study this. " * 90, "_route": {**test_server.ROUTE, "notes_are": "material"}}],
+                  *(["lesson", {"topic": "T", "_route": {**test_server.ROUTE, "kind": k, "level": v}}] for k in lesson.KINDS for v in lesson.LEVELS)]
+        sent = copy.deepcopy(cases)
         want = []
         for path, body in cases:
+            if path == "lesson":  # what is asked to sort the wish, to write the lesson and to check the first step
+                with brains(LESSON, route=body.pop("_route", test_server.ROUTE)) as said, mock.patch.object(server.lesson, "find_videos", return_value={"state": "unsure"}):
+                    list(server.lesson_parts(copy.deepcopy(body)))
+                want.append([said["route"][0], said["lesson"][0], next(c for c in said["check"] if "Steps before it: []" in c)])
+                continue
             got = []
             with mock.patch.object(server, "ask", side_effect=lambda content, **k: got.append(content) or {}):
                 try:
                     server.ROUTES["/api/" + path](copy.deepcopy(body))
                 except provider.Oops:
                     pass
-            want.append(got[0])
-        for (path, body), ours, theirs in zip(cases, want, node("prompts", cases)):
+            want.append(got[:1])
+        for (path, body), ours, theirs in zip(cases, want, node("prompts", sent)):
             with self.subTest(path, body=str(body)[:60]):
-                self.assertEqual(theirs, ours)
+                calm = lambda t: re.sub(r'"options": \[[^\]]*\], "answer": \d', '"options": ANY', t) if isinstance(t, str) else t  # the order is shuffled
+                self.assertEqual([calm(t) for t in theirs], [calm(t) for t in ours])
 
     def test_the_same_answers_are_taken_and_refused(self):
         c, have = STEP["check"], {k: list(v) for k, v in coach.STREAMS.items() if k != "serial"}
@@ -101,13 +113,19 @@ class SameAsPython(unittest.TestCase):
         cases += [["cleanMoves", m] for m in (" R  U R' U' ", "Q", " ".join("R" * 17), ["R"], "r'2 R''", "", None)]
         cases += [["cleanStep", s] for s in (STEP, quiz(nope=["not a", "not b", "c", "not d"]), quiz(nope="x"), quiz(nope=["one"]), quiz(nope=[None, "", "", ""]), {**STEP, "moves": "R U"}, {**STEP, "moves": 5}, quiz(options=[1, 2, 3], answer=0),
                   quiz(answer=True), quiz(answer=9), quiz(answer=-1), quiz(answer="2"), quiz(options=["a", "a", "b"]), quiz(options=["a", "b"]), {**STEP, "title": " "}, {**STEP, "say": 5}, {"title": "x"}, "nope", None)]
+        plainer = {k: v for k, v in STEP.items() if k != "draw"}
+        cases += [["cleanStep", s] for s in (plainer, {**plainer, "tool": {"type": "form", "cues": ["a"]}}, {**plainer, "tool": "form"}, {**STEP, "draw": 5}, {**STEP, "tool": {"type": 5}})]
+        cases += [["cleanRoute", r, "Topic"] for r in ({}, test_server.ROUTE, {"kind": "nope", "level": "pro", "knows": "x"}, {"kind": "music", "level": "advanced", "knows": [" a  b ", "", 5, "c", "d", "e"], "named": "n" * 99, "goal": 5, "notes_are": "x", "hello": "Hi\nyou"})]
+        code = {**plainer, "tool": {"type": "code", "lang": "python", "starter": "def f():\n    pass", "tests": [{"call": "f()", "want": "1"}]}}
+        cases += [["problem", s, k] for s, k in ((plainer, "knowledge"), (plainer, "physical"), (plainer, "code"), (code, "code"), ({**plainer, "say": "It is 5? No, it is 6."}, "knowledge"), ({**plainer, "tool": {"type": "chess"}}, "physical"))]
+        cases += [["cleanLesson", {**LESSON, "kind": k}] for k in ("physical", "nope", 5)]
         cases += [["cleanLesson", d] for d in (LESSON, {**LESSON, "tongue": {"lang": "fr", "words": ["bonjour"]}}, {**LESSON, "tongue": "x"}, {**LESSON, "can": ["a"] * 5}, {**LESSON, "steps": [STEP]}, {**LESSON, "steps": [STEP] * 8}, {**LESSON, "title": ""}, "x")]
         cases += [["options", s, o] for s, o in (("camera.grid", {"rows": 3.9, "cols": 99, "box": {"x": .2, "y": 0, "w": 0, "h": 1}}), ("camera.grid", {"rows": True, "box": {"x": 0, "y": 0, "w": .5, "h": 1, "z": 9}}), ("camera.grid", "x"),
                   ("serial.line", {"baud": 7200}), ("serial.line", {"baud": 9600}), ("ble.value", {"services": ["heart_rate", "x" * 41, 7, -1, 65536, "a b"]}), ("mic.level", {"rows": 3}))]
         cases += [["devices", d] for d in ([{"kind": "mic", "name": "Mic", "state": "ready", "streams": ["mic.onset"]}, {"kind": "gamepad", "state": "what"}, {"kind": "nope"}, 5, {"kind": "camera", "streams": []}], "x", [{"kind": "mic"}] * 50)]
         cases += [["cleanPlan", {**plan, **more}, have] for more in ({}, {"needs": []}, {"needs": [], "code": "live.look('x')"}, {"needs": [{"kind": "serial"}]}, {"needs": [{"kind": "camera", "must": False}]}, {"needs": "x"}, {"steps": "x"},
                   {"steps": [{"title": "a", "do": "d"}]}, {"steps": [{"title": "a", "do": "d"}] * 12}, {"code": " "}, {"code": "x" * 25000}, {"title": 5}, {"libs": None}, {"setup": "a\u0000b", "safety": "s" * 999})]
-        ours = {"parse": provider.parse, "cleanTongue": server.clean_tongue, "cleanMoves": server.clean_moves, "cleanStep": server.clean_step, "cleanLesson": server.clean_lesson, "options": coach.options,
+        ours = {"parse": provider.parse, "cleanRoute": lesson.clean_route, "problem": lesson.problem, "cleanTongue": server.clean_tongue, "cleanMoves": server.clean_moves, "cleanStep": server.clean_step, "cleanLesson": server.clean_lesson, "options": coach.options,
                 "devices": coach.devices, "cleanPlan": lambda d, have: coach.clean(d, {k: set(v) for k, v in have.items()})}
 
         def plain(v):
@@ -238,7 +256,7 @@ class InTheBrowser(unittest.TestCase):
         self.set_up_ai(p, ai)
         ai.replies.append(LESSON)
         p.evaluate("cook({ topic: 'Knots', level: 'Nothing yet' })"); p.wait_for_selector("#did")
-        self.assertIn("Topic: Knots", ai.requests[-1]["body"]["messages"][1]["content"])
+        self.assertTrue(any("Topic: Knots" in r["body"]["messages"][1]["content"] for r in ai.requests))
         # A broken widget is caught by the check and repaired once.
         plan = {**fake_ai.DRAWING, "needs": [], "backdrop": None}
         ai.replies += [{**plan, "code": "nope();"}, {**plan, "code": "live.button('Fixed', () => 1); live.draw(g => { g.fillStyle = '#fff'; g.fillRect(9, 9, 90, 90); });"}]
