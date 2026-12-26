@@ -208,7 +208,7 @@ window.Devices = (() => {
       console.warn('vision:', why);
       closeVision();
       if (!plain && !e.ready) return startEyes(c, true);  // no worker here: try on the page itself, slower
-      broken = 'The body and hand tracker could not start in this browser. The rest of the camera works.';
+      broken = 'The body and hand tracker could not start in this browser. The numbers can’t be checked here, so tick the steps yourself. Or try Chrome or Edge with graphics turned on. The rest of the camera works.';
       change('camera', 'problem', broken, { stream: 'camera.pose' });
     };
     e.failed = failed;

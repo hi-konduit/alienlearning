@@ -283,7 +283,7 @@ window.Coach = (() => {
       const here = found.filter(d => d.kind === need.kind), name = kindName(need.kind);
       const row = document.createElement('div'); row.className = 'need'; row.dataset.kind = need.kind;
       row.innerHTML = `<div><b>${esc(name[0].toUpperCase() + name.slice(1))}</b>${need.must || p.either ? '' : ' <span class="note">(nice to have)</span>'}<p class="note">${esc(need.why || '')}</p><p class="state" role="status"></p></div>
-        ${here.filter(d => d.id && (d.state === 'ready' || d.state === 'ask')).length > 1 ? `<select class="field" aria-label="Which ${esc(name)}">${here.map(d => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('')}</select>` : ''}
+        ${here.filter(d => d.id && (d.state === 'ready' || d.state === 'ask')).length > 1 ? `<select class="field" aria-label="Which ${esc(name)}">${here.map(d => `<option value="${esc(d.id)}">${esc(short(String(d.name || name)))}</option>`).join('')}</select>` : ''}
         <button class="btn">Connect</button><div class="preview"></div>`;
       box.append(row); rows.set(need.kind, row);
       const state = row.querySelector('.state'), button = row.querySelector('button');
@@ -304,7 +304,7 @@ window.Coach = (() => {
         button.disabled = true;
         stuck(here[0]?.why || `I can’t find a ${name} here. Plug one in, then press Look again.`);
         const again = document.createElement('button'); again.className = 'chip'; again.textContent = 'Look again'; again.onclick = () => setup(p); button.after(again);
-      } else state.textContent = here.length === 1 && here[0].name ? `Found: ${here[0].name}` : '';
+      } else state.textContent = here.length === 1 && here[0].name ? `Found: ${short(here[0].name)}` : '';
       button.onclick = async () => {
         button.disabled = true; state.className = 'state'; state.textContent = 'Connecting…';
         try {
@@ -312,7 +312,7 @@ window.Coach = (() => {
           const c = await devices().connect(need.kind, { ...optionsOf(need), ...(id && { id }) });
           if (!row.isConnected) return c?.stop();
           if (!c) { button.disabled = false; state.textContent = 'You did not pick one. Press Connect to try again.'; return; }  // the browser's list was closed
-          conns.set(need.kind, c); button.textContent = 'Connected'; row.classList.add('on'); state.textContent = `On: ${c.name || name}`; row.querySelector('.still')?.remove();
+          conns.set(need.kind, c); button.textContent = 'Connected'; row.classList.add('on'); state.textContent = `On: ${short(c.name || name)}`; row.querySelector('.still')?.remove();
           if (c.video) { row.querySelector('.preview').append(c.video); c.video.play?.().catch(() => {}); }
           sign(); ready();
         } catch (e) { button.disabled = false; if (row.isConnected) stuck(e.message || `I could not open the ${name}.`); }
@@ -356,7 +356,7 @@ window.Coach = (() => {
     endRun(); hush(); document.body.classList.add('lab-on');
     const steps = p.steps || [], cam = conns.get('camera');
     screen(`<div class="lab">
-      <div class="livebar">${conns.size ? `<span class="livesign">LIVE</span><span class="what">${esc(list([...conns.keys()].map(kindName)))} on</span>` : '<span class="what">No device is on</span>'}<button class="btn" id="stop">Stop</button></div>
+      <div class="livebar">${conns.size ? `<span class="livesign">LIVE</span><span class="what">${esc(list([...conns.keys()].map(kindName)))} on</span>` : '<span class="what">No device is on</span>'}<span class="heard" aria-hidden="true"></span><button class="btn" id="stop">Stop</button></div>
       <p class="says" aria-live="polite"></p>
       <div class="lab-grid"><div class="lab-main">
         <div class="lab-stage${cam && p.backdrop === 'camera' ? ' seeing' : ''}"></div>
@@ -365,19 +365,54 @@ window.Coach = (() => {
       </div><div class="lab-side"><ol class="checklist">${steps.map((s, i) => `<li data-i="${i}"><b>${esc(s.title)}</b><span>${esc(s.do)}</span><button class="chip">Done</button></li>`).join('')}</ol>
         ${p.safety ? `<p class="note"><b>Stay safe:</b> ${esc(p.safety)}</p>` : ''}</div></div></div>`, false, '');
     const $q = s => app.querySelector(s), box = $q('.lab-stage');
-    const r = run = { p, offs: [], stats: new Map(), done: new Set(), now: 0, since: Date.now(), looks: 0, lookAt: 0, summary: '' };
+    const r = run = { p, offs: [], stats: new Map(), done: new Set(), by: new Map(), now: 0, since: Date.now(), looks: 0, lookAt: 0, summary: '', problem: '' };
     const says = words => { $q('.says').textContent = words; speak(words); };
     const here = () => run === r && box.isConnected;
+    // The last clear thing a device sent, short and quiet, next to the LIVE pill.
+    const heardBox = $q('.heard');
+    let heardNow = '', heardWant = '', heardAt = 0, heardTimer = null;
+    const showHeard = text => {
+      if (!text || text === heardWant) return;
+      heardWant = text;
+      if (performance.now() - heardAt >= 250) { heardAt = performance.now(); heardNow = text; heardBox.textContent = text; return; }
+      if (!heardTimer) heardTimer = setTimeout(() => {
+        heardTimer = null;
+        if (!here() || heardWant === heardNow) return;
+        heardAt = performance.now(); heardNow = heardWant; heardBox.textContent = heardNow;
+      }, 250 - (performance.now() - heardAt));
+    };
+    const camMiss = { pose: { seen: false, warned: false, timer: null, text: "I can't see you yet" }, hands: { seen: false, warned: false, timer: null, text: "I can't see a hand yet" } };
+    const missLater = key => {
+      const c = camMiss[key];
+      if (c.seen) { c.seen = false; c.warned = false; clearTimeout(c.timer); c.timer = null; }
+      if (c.seen || c.warned || c.timer) return;
+      c.timer = setTimeout(() => { c.timer = null; if (!c.seen) { c.warned = true; showHeard(c.text); } }, 3000);
+    };
+    const heard = (stream, e) => {
+      if (stream === 'midi.note') { if (e.on && e.note) showHeard(`heard ${e.note}`); }
+      else if (stream === 'mic.pitch') { if (e.note && e.clarity > 0.8) showHeard(`heard ${e.note}`); }
+      else if (stream === 'mic.onset') showHeard('heard a clap or hit');
+      else if (stream === 'serial.line') { const t = String(e.text ?? '').slice(0, 20); if (t) showHeard(`got ${t}`); }
+      else if (stream === 'gamepad.state') { const b = e.pressed?.at(-1); if (Number.isInteger(b)) showHeard(`button ${b + 1}`); }
+      else if (stream === 'camera.pose') { const see = e.points && Object.values(e.points).some(p => p && p.v >= 0.5); if (see) { const c = camMiss.pose, first = !c.seen; c.seen = true; c.warned = false; clearTimeout(c.timer); c.timer = null; if (first) showHeard('I see you'); } else missLater('pose'); }
+      else if (stream === 'camera.hands') { const see = Array.isArray(e.hands) && e.hands.length > 0; if (see) { const c = camMiss.hands, first = !c.seen; c.seen = true; c.warned = false; clearTimeout(c.timer); c.timer = null; if (first) showHeard('I see a hand'); } else missLater('hands'); }
+    };
+    const heardStop = () => {
+      clearTimeout(heardTimer); heardTimer = null;
+      for (const c of Object.values(camMiss)) { clearTimeout(c.timer); c.timer = null; c.seen = c.warned = false; }
+      heardNow = heardWant = ''; if (heardBox) heardBox.textContent = '';
+    };
     const mark = () => app.querySelectorAll('.checklist li').forEach((li, i) => { li.className = r.done.has(i) ? 'done' : i === r.now ? 'now' : ''; li.querySelector('button').textContent = r.done.has(i) ? 'Undo' : 'Done'; });
-    const step = (i, state) => {
-      if (state === 'done') { r.done.add(i); if (r.now === i) r.now = Math.min(steps.length - 1, i + 1); } else { r.now = i; r.done.delete(i); }
+    const step = (i, state, who = 'widget') => {
+      if (state === 'done') { r.done.add(i); r.by.set(i, who); if (r.now === i) r.now = Math.min(steps.length - 1, i + 1); }
+      else { r.now = i; r.done.delete(i); r.by.delete(i); }
       mark();
     };
     mark();
     $q('.checklist').onclick = e => {
       const li = e.target.closest('li'); if (!li || !e.target.closest('button')) return;
       const i = +li.dataset.i;
-      if (r.done.has(i)) { r.done.delete(i); r.now = i; mark(); } else step(i, 'done');
+      if (r.done.has(i)) { r.done.delete(i); r.by.delete(i); r.now = i; mark(); } else step(i, 'done', 'you');
     };
     $q('#stop').onclick = () => finish(r);
     if (cam?.video) { box.append(cam.video); cam.video.play?.().catch(() => {}); }
@@ -388,7 +423,8 @@ window.Coach = (() => {
       for (const [stream, opt] of events()) {
         const video = stream.startsWith('camera.') ? cam?.video : null;
         const options = stream === 'camera.grid' && opt?.box && video ? { ...opt, box: place(video).unbox(opt.box) } : opt || {};
-        try { r.offs.push(devices().listen(stream, options, e => { if (here()) give(stream, moved(stream, e, video)); })); }
+        if (stream === 'camera.pose' || stream === 'camera.hands') missLater(stream === 'camera.pose' ? 'pose' : 'hands');
+        try { r.offs.push(devices().listen(stream, options, e => { if (here()) { const ev = moved(stream, e, video); heard(stream, ev); give(stream, ev); } })); }
         catch (e) { $q('.trouble').textContent = e.message; }
       }
     };
@@ -401,12 +437,14 @@ window.Coach = (() => {
       if (!rows.size) view.textContent = 'No device is on, so there are no numbers. Follow the steps and tick them off.';
       let last = 0;
       listen((stream, e) => { if (performance.now() - last > 100) { last = performance.now(); rows.get(stream).textContent = numbers(e); } });
-      return watch(r, says);
+      r.offs.push(heardStop);
+      r.offs.push(watch(r));
+      return;
     }
 
     const buttons = $q('.widget-buttons'), stats = $q('.stats'), trouble = $q('.trouble');
     const start = () => {
-      r.offs.splice(0).forEach(off => off()); r.stage?.stop(); buttons.textContent = ''; trouble.textContent = '';
+      r.offs.splice(0).forEach(off => off()); r.stage?.stop(); buttons.textContent = ''; trouble.textContent = ''; r.problem = '';
       box.querySelector('.stopped')?.remove();
       r.stage = Stage.open(box, p, {
         say: says,
@@ -422,11 +460,12 @@ window.Coach = (() => {
           const b = document.createElement('button'); b.className = 'btn'; b.textContent = name; b.onclick = () => r.stage.press(name); buttons.append(b);
         },
         look: (id, question) => looks(r, id, question, says),
-        finish(summary) { r.summary = summary; finish(r); },
+        finish(summary) { r.summary = summary; r.widgetFinished = true; finish(r); },
         error(text, fatal) { trouble.textContent = fatal ? 'This widget broke and could not start.' : 'Part of this widget broke. It may act oddly.'; console.warn('widget:', text); if (fatal) broke('This widget broke.'); },
         dead: why => broke(why === 'flood' ? 'This widget sent far too much, so I stopped it.' : why === 'left' ? 'This widget tried to leave, so I stopped it.' : 'This widget froze, so I stopped it.'),
       });
       listen((stream, e) => r.stage.send(stream, e));
+      r.offs.push(watch(r), heardStop);
     };
     function broke(why) {
       if (!here()) return;
@@ -442,16 +481,20 @@ window.Coach = (() => {
       r.stage?.tap(Math.round((e.clientX - b.left) / b.width * Stage.W), Math.round((e.clientY - b.top) / b.height * Stage.H));
     };
     start();
-    watch(r, says);
   }
+  const short = name => name.length > 40 ? `${name.slice(0, 39)}…` : name;  // a very long device name
   // A device that goes away is said in plain words.
-  function watch(r, says) {
+  function watch(r) {
     const off = devices()?.on?.('change', c => {
       if (run !== r) return;
       if (!conns.has(c?.kind) || !c.message || !['unplugged', 'back', 'problem', 'permission'].includes(c.type)) return;
-      says(c.message); app.querySelector('.trouble').textContent = c.type === 'unplugged' ? `${c.message} Then press Stop and start again.` : c.message;
+      // Said once, and it stays on the line under the widget: the widget's own words would wipe it off Alien's line at once.
+      if (r.problem === c.message) return;
+      r.problem = c.message;
+      speak(c.message);
+      app.querySelector('.trouble').textContent = c.type === 'unplugged' ? `${c.message} Then press Stop and start again.` : c.message;
     });
-    if (typeof off === 'function') r.offs.push(off);
+    return typeof off === 'function' ? off : () => {};
   }
 
   // Pictures go to the AI only after a yes, at most one every 6 seconds and 12 a time.
@@ -492,16 +535,20 @@ window.Coach = (() => {
     const p = r.p, steps = p.steps || [], seconds = Math.round((Date.now() - r.since) / 1000);
     const time = seconds < 90 ? `${seconds} seconds` : `${Math.round(seconds / 60)} minutes`;
     const used = [...conns.keys()].map(kindName), stats = [...r.stats];
+    // The widget ticks from what the devices sent. Ticks made by hand were never checked.
+    const byHand = r.done.size > 0 && [...r.done].every(i => r.by.get(i) === 'you');
     closeAll(); hush(); document.body.classList.remove('lab-on');
-    const line = 'Nice work, Earthling!';
+    const got = r.done.size, total = steps.length, finished = r.widgetFinished || (total > 0 && got === total);
+    const line = finished ? 'Nice work, Earthling!' : got ? `You got ${got} of ${total} steps. You can go on any time.` : 'Stopped early. No problem, come back any time.';
     screen(`${talk(line, `${p.title}: ${time}.`)}
       ${r.summary ? '<section class="panel"><p id="sum"></p></section>' : ''}
-      <section><h3>Steps ticked: ${r.done.size} of ${steps.length}</h3><ul class="can">${steps.map((s, i) => `<li class="${r.done.has(i) ? '' : 'not'}">${esc(s.title)}${r.done.has(i) ? '' : ' (not yet)'}</li>`).join('')}</ul></section>
+      <section><h3>Steps ticked: ${r.done.size} of ${steps.length}</h3><ul class="can">${steps.map((s, i) => `<li class="${r.done.has(i) ? '' : 'not'}">${esc(s.title)}${r.done.has(i) ? ` <span class="note">(${r.by.get(i) === 'you' ? 'you ticked this' : 'the widget ticked this'})</span>` : ' (not yet)'}</li>`).join('')}</ul></section>
       ${stats.length ? `<div class="stats">${stats.map(([k, v]) => `<div><b>${esc(v.value)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : ''}
-      <p class="note">${used.length ? `I only know what your ${esc(list(used))} picked up, and I can miss or misread things.` : 'No device was on, so I could not check anything. The ticks are yours.'} Everything is off now.</p>
+      <p class="note end-note">${used.length ? (byHand ? 'No step was checked by a device. The ticks are yours.' : `I only know what your ${esc(list(used))} picked up, and I can miss or misread things.`) : 'No device was on, so I could not check anything. The ticks are yours.'} Everything is off now.</p>
       <section class="tongue"><button class="btn go big" id="again">Do it again</button><button class="btn big" id="lab">Back to Live Lab</button></section>`);
     if (r.summary) app.querySelector('#sum').textContent = r.summary;
-    face('party'); speak(line);
+    if (finished) face('party');
+    speak(line);
     app.querySelector('#again').onclick = () => setup(p);
     app.querySelector('#lab').onclick = () => toLab(store.labGoal);
   }
