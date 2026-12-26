@@ -249,11 +249,11 @@ How to draw:
 - Places are facts. Where each thing sits, which side of a part each tube, wire, arrow or line joins it (top, bottom, left, right), what is inside what and in what order: draw it as the standard textbook picture does, not as is handy for the layout. A body seen from the front has its own left on the RIGHT side of the page. Lay out the real places first, then route arrows around them.
 - One idea, not the whole step: skip counts, practice orders and side facts. Show what causes what. Fill the canvas. Leave a free edge of 24.
 - Flat bright fills with thick dark outlines: stroke="#0a2100" stroke-width="5". Good colours: #6ce600 green, #ff6b9d pink, #2f9bff blue, #ffc21a yellow, #ff7a1a orange, #ffffff white.
-- Name a sticker or shape with id='horn'. The named parts are listed above; every sticker also has left, right, top, bottom and center.
+- Name a sticker, a shape (curves too) or a <g> of shapes with id='horn'. Never put a turn or a scale on it. The named parts are listed above; every sticker also has left, right, top, bottom and center.
 - Put lips on a mouthpiece with <sticker e='closed-lips' size='90' touch='horn.mouthpiece'/>: no x or y needed, the computer puts its edge on the part.
 - Every label that belongs to a part goes in <label to='horn.bell' x='620' y='120' size='28'>Bell</label>, never in <text>. The computer makes it bold and dark, centres it and draws the thin line to the part (no line when it is within 30); if the text would leave the canvas it moves it inside.
 - Use <label> for every label that belongs to a part. Never draw your own leader line. Keep <text> only for plain words with no part.
-- An arrow point may be id.part or id (nearest edge of its box) or plain x,y; a named point is moved 14 out from the part, so arrows start and end on free paper.
+- An arrow point may be id.part, or id (the side that faces the rest of the arrow), or plain x,y; a named point is moved 14 out from the part, so arrows start and end on free paper.
 - 3 to 7 short labels, 1 to 4 words each, font-size 24 or more. If a label has no free spot its line crosses another label: move it with x and y. Text is about 0.58 x font-size wide per letter.
 - Leave space between things. Keep one clear reading order, left to right or in a loop.
 - When the important part is small or hidden, draw it big, or in a zoom circle beside the whole thing.

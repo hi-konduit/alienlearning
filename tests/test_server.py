@@ -402,7 +402,26 @@ class Server(unittest.TestCase):
             self.assertTrue(90 <= float(line.get("x2")) <= 190 and 80 <= float(line.get("y2")) <= 180, shape)
         with self.assertRaises(ValueError) as e:
             d.clean("<svg><text id='t' x='100' y='100'>hi</text><label to='t' x='600' y='300' size='28'>T</label></svg>")
-        self.assertIn("plain box", str(e.exception))
+        self.assertIn("no edge to point at", str(e.exception))
+
+    def test_labels_and_arrows_meet_curves_and_groups(self):
+        """The first real drawings with labels lost most tries: every heart chamber is a curved path."""
+        d = server.drawing
+        ring = "M100 200 A60 60 0 0 1 220 200 A60 60 0 0 1 100 200 Z"  # a circle round 160,200
+        for shape in (f"<path id='r' d='{ring}'/>", f"<g id='r'><path d='{ring}'/></g>", f"<g transform='translate(50 20)'><path id='r' d='{ring.replace('100 200', '50 180').replace('220 200', '170 180')}'/></g>",
+                      "<path id='r' d='M100 200 C100 120 220 120 220 200 C220 280 100 280 100 200 Z'/>"):
+            root = d.clean(f"<svg>{shape}<label to='r' x='600' y='200' size='28'>Ring</label><arrow points='600,400 160,400 r' color='#2f9bff'/></svg>")
+            line = next(root.iter("line"))
+            self.assertAlmostEqual(float(line.get("x2")), 220, delta=1, msg=shape); self.assertAlmostEqual(float(line.get("y2")), 200, delta=8, msg=shape)
+            tip = [float(v) for v in root.findall(".//polygon")[-1].get("points").split()[0].split(",")]
+            self.assertAlmostEqual(tip[0], 160, delta=5, msg=shape); self.assertTrue(265 <= tip[1] <= 275, (shape, tip))  # under the ring, not in its middle
+        root = d.clean("<svg><rect id='a' x='100' y='100' width='100' height='100'/><rect id='b' x='500' y='100' width='100' height='100'/><arrow points='a b' color='#2f9bff'/><label to='a' x='150' y='150' size='24'>In</label></svg>")
+        self.assertEqual(list(root.iter("line")), [])  # words inside a shape need no line
+        self.assertAlmostEqual(float(root.findall(".//path")[-1].get("d")[1:].split()[0]), 214, delta=.1)
+        self.assertAlmostEqual(float(root.findall(".//polygon")[-1].get("points").split(",")[0]), 486, delta=.1)
+        with self.assertRaises(ValueError) as e:
+            d.clean("<svg><g transform='rotate(20)'><rect id='a' x='1' y='1' width='90' height='90'/></g><label to='a' x='500' y='300'>A</label></svg>")
+        self.assertIn("turned or scaled", str(e.exception))
 
     def test_a_small_slip_does_not_waste_a_drawing(self):
         short = "<arrow points='100,100 100,133' color='#2f9bff' width='16'/><arrow points='100,300 300,300 300,305' color='#2f9bff'/>"

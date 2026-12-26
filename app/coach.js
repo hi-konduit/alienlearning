@@ -533,7 +533,7 @@ window.Coach = (() => {
   function finish(r) {
     if (run !== r) return;
     const p = r.p, steps = p.steps || [], seconds = Math.round((Date.now() - r.since) / 1000);
-    const time = seconds < 90 ? `${seconds} seconds` : `${Math.round(seconds / 60)} minutes`;
+    const time = seconds < 90 ? `${seconds} second${seconds === 1 ? '' : 's'}` : `${Math.round(seconds / 60)} minutes`;
     const used = [...conns.keys()].map(kindName), stats = [...r.stats];
     // The widget ticks from what the devices sent. Ticks made by hand were never checked.
     const byHand = r.done.size > 0 && [...r.done].every(i => r.by.get(i) === 'you');

@@ -64,7 +64,6 @@ ENDS = {
 CONTENT = {"trombone-side": (0.3, 6.6, 35.8, 26.3), "closed-lips": (1.5, 9.5, 34.5, 27.5), "face": (3.2, 0.4, 32.8, 35.4)}
 SIDES = ("left", "right", "top", "bottom", "center")
 NOTES = weakref.WeakKeyDictionary()  # problems clean() met that need no guess: root -> [words]
-NAMED = set("sticker rect circle ellipse line polygon polyline path".split())  # shapes an id on can be named by a label or an arrow
 TEXT_W = .58  # how wide one letter is at font-size 1, in bold
 
 
@@ -94,6 +93,27 @@ def num(v, d=0.0):
     return float(m[1]) if m else d
 
 
+def _arc(x1, y1, rx, ry, turn, large, sweep, x2, y2, steps=16):
+    """Points along an SVG arc, by the formula of the SVG standard. Its two ends are not included."""
+    rx, ry, a = abs(rx), abs(ry), math.radians(turn)
+    if not rx or not ry or (x1, y1) == (x2, y2):
+        return []
+    co, si, hx, hy = math.cos(a), math.sin(a), (x1 - x2) / 2, (y1 - y2) / 2
+    u, v = co * hx + si * hy, co * hy - si * hx
+    big = max(1, math.sqrt((u / rx) ** 2 + (v / ry) ** 2))
+    rx, ry = rx * big, ry * big
+    k = math.sqrt(max(0, 1 / ((u / rx) ** 2 + (v / ry) ** 2) - 1)) * (1 if bool(large) != bool(sweep) else -1)
+    mx, my = k * rx * v / ry, -k * ry * u / rx
+    t1, t2 = math.atan2((v - my) / ry, (u - mx) / rx), math.atan2((-v - my) / ry, (-u - mx) / rx)
+    way = (t2 - t1) % (2 * math.pi) if sweep else -((t1 - t2) % (2 * math.pi))
+    cx, cy = co * mx - si * my + (x1 + x2) / 2, si * mx + co * my + (y1 + y2) / 2
+    out = []
+    for i in range(1, steps):
+        t = t1 + way * i / steps
+        out.append((cx + co * rx * math.cos(t) - si * ry * math.sin(t), cy + si * rx * math.cos(t) + co * ry * math.sin(t)))
+    return out
+
+
 def _flatten(d, steps=8):
     """Points along a path: line ends, and a few points on each curve, so its real edge can be found."""
     tok = re.findall(r"[MmLlHhVvCcSsQqTtAaZz]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", d)
@@ -118,7 +138,9 @@ def _flatten(d, steps=8):
         elif u == "V":
             y = float(v[0]) + oy
         elif u == "A":
-            x, y = float(v[5]) + ox, float(v[6]) + oy
+            nx, ny = float(v[5]) + ox, float(v[6]) + oy
+            pts += _arc(x, y, *(float(q) for q in v[:5]), nx, ny)
+            x, y = nx, ny
         elif u == "C":
             x1, y1, x2, y2, x3, y3 = float(v[0]) + ox, float(v[1]) + oy, float(v[2]) + ox, float(v[3]) + oy, float(v[4]) + ox, float(v[5]) + oy
             for k in range(1, steps + 1):
@@ -215,60 +237,39 @@ def real_edge(char):
     return tuple(min(max(v, 0.0), 36.0) for v in (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)))
 
 
-def shape_box(e):
-    """The box a plain shape fills: (left, top, right, bottom). None when it has no plain box, like text or a turned group."""
+def moved(e):
+    """How far a plain translate moves this part, or None when it is turned or scaled."""
     t = e.get("transform", "")
     m = re.fullmatch(r"\s*translate\(\s*(-?[\d.]+)(?:[\s,]+(-?[\d.]+))?\s*\)\s*", t)
-    if t.strip() and not m:
-        return None
-    dx, dy = (float(m[1]), float(m[2] or 0)) if m else (0, 0)
-    tag, n, pts = e.tag.removeprefix(NS), num, []
+    return (float(m[1]), float(m[2] or 0)) if m else None if t.strip() else (0, 0)
+
+
+def shape_points(e):
+    """Points close together along the edge of a shape, or of all shapes in a group. Empty for text or a turned shape."""
+    by, tag, pts = moved(e), e.tag.removeprefix(NS) if isinstance(e.tag, str) else "", []
+    if by is None:
+        return []
+    if tag == "g":
+        return [(x + by[0], y + by[1]) for c in e for x, y in shape_points(c)]
     if tag == "line":
-        pts = [(n(e.get("x1")), n(e.get("y1"))), (n(e.get("x2")), n(e.get("y2")))]
+        pts = [(num(e.get("x1")), num(e.get("y1"))), (num(e.get("x2")), num(e.get("y2")))]
     elif tag == "rect":
-        pts = [(n(e.get("x")), n(e.get("y"))), (n(e.get("x")) + n(e.get("width")), n(e.get("y")) + n(e.get("height")))]
+        x, y, w, h = (num(e.get(k)) for k in ("x", "y", "width", "height"))
+        pts = [(x, y), (x + w, y), (x + w, y + h), (x, y + h), (x, y)]
     elif tag in ("circle", "ellipse"):
-        rx, ry = (n(e.get("r")),) * 2 if tag == "circle" else (n(e.get("rx")), n(e.get("ry")))
-        pts = [(n(e.get("cx")) - rx, n(e.get("cy")) - ry), (n(e.get("cx")) + rx, n(e.get("cy")) + ry)]
+        rx, ry = (num(e.get("r")),) * 2 if tag == "circle" else (num(e.get("rx")), num(e.get("ry")))
+        pts = [(num(e.get("cx")) + rx * math.cos(k * math.pi / 32), num(e.get("cy")) + ry * math.sin(k * math.pi / 32)) for k in range(65)]
     elif tag in ("polyline", "polygon"):
         v = [float(q) for q in re.findall(r"-?\d*\.?\d+(?:e-?\d+)?", e.get("points", ""))]
         pts = list(zip(v[::2], v[1::2]))
+        pts += pts[:1] if tag == "polygon" else []
     elif tag == "path":
-        return _path_box(e.get("d", ""), dx, dy)
-    if not pts:
-        return None
-    return (min(x for x, _ in pts) + dx, min(y for _, y in pts) + dy, max(x for x, _ in pts) + dx, max(y for _, y in pts) + dy)
-
-
-def _path_box(d, dx=0, dy=0):
-    """The box of a path's line ends and bends. None when it has curves: they reach further than their points."""
-    if re.search(r"[CcSsQqTtAa]", d):
-        return None
-    pts, cx, cy, sx, sy, cmd, i = [], 0.0, 0.0, 0.0, 0.0, "", 0
-    tok = re.findall(r"[MmLlHhVvZz]|[-+]?(?:\d+\.?\d*|\.\d+)", d)
-    while i < len(tok):
-        if tok[i].isalpha():
-            cmd = tok[i]; i += 1
-            if cmd in "Zz":
-                cx, cy = sx, sy
-                continue
-        k = {"M": 2, "L": 2, "H": 1, "V": 1}[cmd.upper()]
-        v = tok[i:i + k]
-        if len(v) < k or any(w.isalpha() for w in v):
-            return None
-        i += k
-        rel = cmd.islower()
-        if cmd.upper() == "H":
-            cx = float(v[0]) + (cx if rel else 0)
-        elif cmd.upper() == "V":
-            cy = float(v[0]) + (cy if rel else 0)
-        else:
-            cx, cy = float(v[0]) + (cx if rel else 0), float(v[1]) + (cy if rel else 0)
-        if cmd.upper() == "M":
-            sx, sy = cx, cy
-            cmd = "l" if rel else "L"
-        pts.append((cx, cy))
-    return (min(x for x, _ in pts) + dx, min(y for _, y in pts) + dy, max(x for x, _ in pts) + dx, max(y for _, y in pts) + dy) if pts else None
+        pts = _flatten(e.get("d", ""))
+    out = pts[:1]
+    for a, b in zip(pts, pts[1:]):
+        n = min(200, int(math.dist(a, b) // 3) + 1)
+        out += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(1, n + 1)]
+    return [(x + by[0], y + by[1]) for x, y in out]
 
 
 def overlap(a, b, pad=4):
@@ -300,14 +301,20 @@ def clip(x1, y1, x2, y2, r):
 def arrow(e, at=None):
     """<arrow points="x,y x,y ..." color width/> becomes a bent line with round corners and one clean head.
     A point may also be 'id.part' or 'id' when at(id, part) gives its place on the page."""
-    p = []
+    p, bare = [], {}
     for m in re.finditer(r"(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)|([^\s,]+)", e.get("points", "")):
         if m[1] is not None:
             p.append((float(m[1]), float(m[2])))
         elif at is None:
             raise ValueError(f'Arrow point "{m[3]}" is not two numbers like 300,200.')
         else:
+            if "." not in m[3]:
+                bare[len(p)] = m[3]
             p.append(at(m[3]))
+    mid = list(p)
+    for i, name in bare.items():  # a whole thing: the point of its edge that faces the rest of the arrow
+        if len(p) > 1:
+            p[i] = at(name, mid[1] if i == 0 else mid[i - 1])
     p = [q for i, q in enumerate(p) if not i or q != p[i - 1]]
     color, w = e.get("color", "#0a2100"), min(24, max(6, num(e.get("width"), 12)))
     if len(p) < 2 or not re.fullmatch(r"#[0-9a-fA-F]{3,8}|[a-zA-Z]+", color):
@@ -392,41 +399,72 @@ def clean(svg):
                 raise ValueError(f'Two things have the id "{e.get("id")}". Give each one its own id.')
             ids[e.get("id")] = e
 
+    up = {id(c): e for e in all_ for c in e}
+
+    def shift(e):
+        """How far the groups around this part move it."""
+        dx = dy = 0
+        while id(e) in up:
+            e = up[id(e)]
+            by = moved(e)
+            if by is None:
+                raise ValueError("A named thing sits in a group that is turned or scaled. Take that transform away.")
+            dx, dy = dx + by[0], dy + by[1]
+        return dx, dy
+
     def edge_of(e):
         """The real edge box of a sticker on the page, (left, top, right, bottom)."""
-        s = st[id(e)]
-        x, y, size, (l, t, r, b) = s["x"], s["y"], s["size"], s["edge"]
+        s, (dx, dy) = st[id(e)], shift(e)
+        x, y, size, (l, t, r, b) = s["x"] + dx, s["y"] + dy, s["size"], s["edge"]
+        if s["flip"]:
+            l, r = 36 - r, 36 - l
         return (x + l * size / 36, y + t * size / 36, x + r * size / 36, y + b * size / 36)
 
-    def box_of(e):
-        return edge_of(e) if id(e) in st else shape_box(e)
-
-    def parts_of(name):
-        """{part: (x, y, out_x, out_y)} on the page. A sticker's own parts win; left, right, top, bottom, center come from its box."""
+    def edge_points(name):
+        """Points on the drawn edge of a named thing, on the page."""
         e = ids[name]
+        dx, dy = shift(e)
         if id(e) in st:
             s = st[id(e)]
-            named = {k: (s["x"] + (1 - p[0] if s["flip"] else p[0]) * s["size"], s["y"] + p[1] * s["size"], -p[2] if s["flip"] else p[2], p[3]) for k, p in PARTS.get(e.get("e", "").strip(), {}).items()}
-            return {**box_sides(box_of(e)), **named}  # named parts win over the box sides
-        b = shape_box(e)
-        if b is None:
-            raise ValueError(f'"{name}" has no plain box to point at. Name a rect, circle, ellipse, line, polygon, polyline or a path of straight lines, not a {tag_of(e)}.')
-        return box_sides(b)
+            k = s["size"] / 36
+            pts = [(s["x"] + dx + (36 - x if s["flip"] else x) * k, s["y"] + dy + y * k) for x, y in ink_points(s["name"])]
+        else:
+            inside = [q for c in e.iter() if id(c) in st for b in [edge_of(c)] for q in ((b[0], b[1]), (b[2], b[1]), (b[2], b[3]), (b[0], b[3]))]
+            pts = inside + [(x + dx, y + dy) for x, y in shape_points(e)]
+        if not pts:
+            raise ValueError(f'"{name}" has no edge to point at. Put the id on a sticker or a shape that is not turned, not on a {tag_of(e)}.')
+        return pts
+
+    def box_of(name):
+        if id(ids[name]) in st:
+            return edge_of(ids[name])
+        pts = edge_points(name)
+        return min(x for x, _ in pts), min(y for _, y in pts), max(x for x, _ in pts), max(y for _, y in pts)
+
+    def parts_of(name):
+        """{part: (x, y, out_x, out_y)} on the page. A sticker's own parts win; left, right, top, bottom, center come from its edge."""
+        e, b = ids[name], box_of(name)
+        sides = box_sides(b)
+        if id(e) in st:
+            s, (dx, dy) = st[id(e)], shift(e)
+            named = {k: (s["x"] + dx + (1 - p[0] if s["flip"] else p[0]) * s["size"], s["y"] + dy + p[1] * s["size"], -p[2] if s["flip"] else p[2], p[3]) for k, p in PARTS.get(e.get("e", "").strip(), {}).items()}
+            return {**sides, **named}  # named parts win over the box sides
+        # A curved shape touches its box in one place: that place, not the middle of the box side.
+        for side, (x, y, ox, oy) in list(sides.items()):
+            if ox or oy:
+                far = min(edge_points(name), key=lambda q: (round((x - q[0]) * ox + (y - q[1]) * oy), math.dist(q, (x, y))))
+                sides[side] = (*far, ox, oy)
+        return sides
 
     def look(word, out=0):
-        """(x, y, out_x, out_y) of 'id.part' or 'id', moved out along its way out. id alone: the nearest edge of its box."""
+        """(x, y, out_x, out_y) of 'id.part', moved out along its way out."""
         name, _, part = word.partition(".")
         if name not in ids:
             raise ValueError(f'Nothing has the id "{name}". Names in this drawing: {", ".join(sorted(ids)) or "none"}.')
         parts = parts_of(name)
-        if part in parts:
-            x, y, ox, oy = parts[part]
-        elif part:
-            raise ValueError(f'"{name}" has no part "{part}". Parts: {", ".join(parts)}.')
-        else:
-            b = box_of(ids[name])
-            sides = box_sides(b)
-            x, y, ox, oy = min(sides.values(), key=lambda p: math.dist(((b[0] + b[2]) / 2, (b[1] + b[3]) / 2), p[:2]))
+        if part not in parts:
+            raise ValueError(f'"{name}" has no part "{part}". Parts: {", ".join(parts)}.' if part else f'Say which part of "{name}", like "{name}.left". Parts: {", ".join(parts)}.')
+        x, y, ox, oy = parts[part]
         l = math.hypot(ox, oy) or 1
         return x + ox / l * out, y + oy / l * out, ox / l, oy / l
 
@@ -440,10 +478,22 @@ def clean(svg):
             if s["flip"]:
                 pts = [(36 - px, py) for px, py in pts]
             qx, qy = max(pts, key=lambda p: p[0] * -ox + p[1] * -oy)  # the edge of the drawing that faces the part
+            dx, dy = shift(e)
+            tx, ty = tx - dx, ty - dy
             s["x"], s["y"] = min(max(tx - qx * k, 4), W - s["size"] - 4), min(max(ty - qy * k, 4), H - s["size"] - 4)
 
-    def arrow_at(word):
-        x, y, _, _ = look(word, 14)
+    def arrow_at(word, near=None):
+        """Where an arrow meets 'id.part', or a whole 'id': its middle, or 14 off the edge that faces near."""
+        if "." in word or word not in ids:
+            x, y, _, _ = look(word, 14)
+        elif near is None:
+            b = box_of(word)
+            x, y = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+        else:
+            x, y = min(edge_points(word), key=lambda q: math.dist(q, near))
+            d = math.dist((x, y), near)
+            k = min(14, d / 2) / d if d else 0
+            x, y = x + (near[0] - x) * k, y + (near[1] - y) * k
         if not (0 <= x <= W and 0 <= y <= H):
             raise ValueError(f'Arrow point "{word}" lands off the {W} by {H} canvas. Pick another point on free paper.')
         return x, y
@@ -553,17 +603,12 @@ def clean(svg):
             px, py, ox, oy = [float(v) for v in to.split(",")] + [0, 0]
             cx, cy = num(e.get("x"), px + w / 2 + 24), num(e.get("y"), py + 24)
         elif to in ids:
-            # a bare id: the nearest edge of its box, to where the label sits
-            b = box_of(ids[to])
-            if b is None:
-                raise ValueError(f'"{to}" has no plain box to point at. Name a rect, circle, ellipse, line, polygon, polyline or a path of straight lines.')
+            # a bare id: the point of its edge nearest to the label. Words that sit inside a filled shape need no line.
+            b = box_of(to)
             cx, cy = num(e.get("x"), b[2] + w / 2 + 24), num(e.get("y"), (b[1] + b[3]) / 2)
             cx, cy = min(max(cx, 4.2 + w / 2), W - 4.2 - w / 2), min(max(cy, 4.2 + h / 2), H - 4.2 - h / 2)
-            px, py = min(max(cx, b[0]), b[2]), min(max(cy, b[1]), b[3])  # the nearest point on the edge of the box
-            if b[0] < px < b[2] and b[1] < py < b[3]:  # the label sits on the box: take the closest side
-                px, py, ox, oy = min(box_sides(b).values(), key=lambda p: math.dist((p[0], p[1]), (cx, cy)))
-            else:
-                ox, oy = 0, 0
+            inside = tag_of(ids[to]) in ("rect", "circle", "ellipse") and b[0] <= cx - w / 2 and cx + w / 2 <= b[2] and b[1] <= cy - h / 2 and cy + h / 2 <= b[3]
+            px, py = (cx, cy) if inside else min(edge_points(to), key=lambda q: math.dist(q, (cx, cy)))
         else:
             px, py, ox, oy = look(to)
             cx, cy = num(e.get("x"), px + (1 if ox > .4 else -1 if ox < -.4 else 0) * (w / 2 + 24)), num(e.get("y"), py + (1 if oy > .4 else -1 if oy < -.4 else 0) * (h / 2 + 24))
