@@ -18,6 +18,7 @@ function when(iso) {
   return `${day} at ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
 }
 async function api(path, body) {
+  if (window.Pages) return Pages.api(path, body);  // the static copy, with no server
   let r;
   try { r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
   catch { throw new Error('Alien Learning is not running. Open it again from your apps.'); }
@@ -533,6 +534,7 @@ function goes(preset, saved, base) {
     + (GOES[preset] || here || WHERE[saved?.base === base.trim() ? saved.where : ''] || (host ? `They go to whatever answers at ${host}.` : ''));
 }
 function settings(then, more) {
+  if (window.Pages) return Pages.settings(then, more);  // the static copy asks for the learner's own AI key
   hush();
   dialog.onclick = null;
   const easy = !hasKey && !more;   // a child with a Hack Club key sees one box and nothing else
@@ -556,6 +558,7 @@ function settings(then, more) {
 const NO_STATE = { active: 'hackclub', list: [], presets: [{ id: 'hackclub', name: 'Hack Club AI', model: '', where: 'internet', keys: 'https://ai.hackclub.com/dashboard' }] };
 async function brainPart(then, state, said = '') {
   const box = $('#brain');
+  if (window.Pages) return Pages.brainPart(then, state, said);
   if (!state) state = await fetch('/api/provider').then(r => r.ok ? r.json() : Promise.reject()).catch(() => NO_STATE);
   if (!box.isConnected) return;
   const preset = id => state.presets.find(p => p.id === id), active = state.list.find(x => x.id === state.active);
@@ -645,4 +648,4 @@ const soundLabel = () => { $('#sound').textContent = store.sound ? 'Sound on' : 
 $('#sound').onclick = () => { store.sound = !store.sound; save(); soundLabel(); if (!store.sound) hush(); };
 $('#settings').onclick = () => settings(); $('#home').onclick = home;
 soundLabel(); home();
-fetch('/api/status').then(r => r.json()).then(d => { hasKey = d.key; voice = d.voice; }).catch(() => {});
+(window.Pages ? Pages.status() : fetch('/api/status').then(r => r.json())).then(d => { hasKey = d.key; voice = d.voice; }).catch(() => {});
