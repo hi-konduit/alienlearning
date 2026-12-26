@@ -90,7 +90,7 @@ Put `qwen-talker-1.7b-base-Q8_0.gguf` and `qwen-tokenizer-12hz-Q8_0.gguf` in `~/
 
 ## Good to know
 - The AI you pick gets your questions, files and pictures. Microsoft gets the words Alien says, but only when Alien's own voice fails.
-- When you name a trick, a song or a style, the app searches YouTube for its name and reads the captions of one video, so it does not make things up. It finds nothing: it says so and asks you.
+- When you name a trick, a song or a style, the app searches YouTube for its name and reads the captions of one video, so it does not make things up. For a sport or trick it always looks for a tutorial. It finds nothing for your trick: it says so, asks you how it goes, and until then trains another one from a real tutorial.
 - Uploaded videos become 6 pictures. Their sound is not used. YouTube links use the captions.
 - The AI can be wrong. The Roux moves are not AI: the tests check them.
 
