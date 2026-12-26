@@ -46,14 +46,14 @@ How you teach:
 - Explain any special word the first time.
 Never include emoji. Reply with JSON only."""
 
-STEP = """{"title": "one short phrase that names what the learner does or learns in THIS step",
+STEP = """{"title": "2 to 5 words that name what the learner does or learns in THIS step",
  "say": "what Alien says out loud, 20 to 45 words, teaches the one idea of this step",
  "do": "one real thing to do right now, 1 to 3 short sentences, with enough detail to actually do it. It works by itself: the learner may not have drawn or built anything and may see no picture, so say what to make or take first. Never 'your drawing' or 'the picture' unless this text just had them draw it. If it is an exercise, use a new example that no other field works out, and never write its answer or result",
  "tiny": "the same idea as the smallest possible moves, in order",
  "nickname": "a silly nickname for the idea that helps you remember it, and why it fits",
  "story": "the same idea as a 2 to 4 sentence story",
  "draw": "what one clear picture of this idea must show: 2 or 3 real things a beginner recognises, where each one is, what moves where, and 3 to 5 short labels. Words only, no text art. 30 to 70 words, correct",
- "moves": "only for a step about turning a Rubik's cube: the exact cube moves this step teaches or does, in standard notation like 'R', 'U', 'F'' or 'R U R'' U'', and only moves that the step's own words name. No other notation, never an invented algorithm. Leave it out for every other step",
+ "moves": "only for a step about turning a Rubik's cube: the exact cube moves this step teaches or does, in standard notation, such as U or F' or R U R' U', and only moves that the step's own words name. Never an invented algorithm. The page plays them on a solved cube with yellow up, green in front and orange on the right: if the words name colours, use those. Leave it out for every other step",
  "check": {"q": "a question that tests the idea, not the joke", "options": ["4 different short answers, exactly one correct"], "answer": 0, "why": "why the correct one is right, 1 or 2 sentences", "nope": ["one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words. Never mention the right option, its value or the rule that picks it; for the right one an empty string"]}}"""
 
 

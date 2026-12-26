@@ -119,15 +119,13 @@ function cube(box, c, caption = '') {
   // A corner view hides one side, so say which colour is round there. Green is not always drawn in the middle, so say where it is.
   const hidden = c.view === 'left' ? 'Orange is hidden: it is round the right side.' : 'Red is hidden: it is round the left side.';
   // A lesson step's moves start from a solved cube. The colours are always the app's own, so say which is which and what a letter means.
-  const colours = c.fromSolved ? 'Yellow is up, green is in front and orange is on the right. A letter like U or R names a side, not a colour.' : '';
-  const under = caption || (c.keep && c.keep !== 'all' ? 'The goal. Grey squares do not matter yet.' : 'Hold yours like this.');
-  if (!moves.length) { box.innerHTML = Cube.svg(S, opt) + `<p class="note">${esc(under)} Green faces you. ${hidden}</p>`; return; }
+  if (!moves.length) { box.innerHTML = Cube.svg(S, opt) + `<p class="note">${esc(caption || (c.keep && c.keep !== 'all' ? 'The goal. Grey squares do not matter yet.' : 'Hold yours like this.'))} Green faces you. ${hidden}</p>`; return; }
   const states = [c.fromSolved ? S : Cube.run(S, c.start ?? Cube.invert(c.alg))]; moves.forEach(m => states.push(Cube.move(states.at(-1), m)));
   let i = 0;
   box.innerHTML = `<div class="pic"></div><div class="moves">${moves.map(m => `<b>${esc(m)}</b>`).join('')}</div>
     <div class="row"><button class="chip" data-c="back">Back</button><button class="chip" data-c="play">Play</button><button class="chip" data-c="next">Next move</button></div>
     <p class="note over" role="status"></p>${tickNote(c.alg)}
-    <p class="note">${esc(under)}${colours ? ' ' + colours : ''}</p>`;
+    <p class="note">${esc(caption || (c.fromSolved ? 'Yellow is up, green is in front and orange is on the right. A letter like U or R names a side, not a colour.' : 'One example. Your pieces may start somewhere else.'))}</p>`;
   const draw = () => {
     $('.pic', box).innerHTML = Cube.svg(states[i], opt);
     box.querySelectorAll('.moves b').forEach((b, k) => { b.className = k < i - 1 ? 'past' : k === i - 1 ? 'on' : ''; });
