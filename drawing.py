@@ -1,12 +1,12 @@
 """Alien's drawings: the AI writes an SVG, this file cleans it, finds broken parts and turns it into a picture to look at."""
-import math, re, subprocess, zipfile
+import math, re, subprocess, weakref, zipfile
 from functools import lru_cache
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
 W, H = 800, 560
 NS = "{http://www.w3.org/2000/svg}"
-TAGS = set("svg g path rect circle ellipse line polyline polygon text tspan defs marker linearGradient radialGradient stop".split())
+TAGS = set("svg g path rect circle ellipse line polyline polygon text tspan defs marker linearGradient radialGradient stop label".split())
 SHAPES = set("path rect circle ellipse line polyline polygon".split())
 ATTRS = set("""id d x y x1 y1 x2 y2 cx cy r rx ry dx dy width height points transform fill stroke stroke-width stroke-linecap stroke-linejoin
 stroke-dasharray opacity fill-opacity stroke-opacity fill-rule font-size font-weight font-style text-anchor dominant-baseline marker-start marker-mid marker-end
@@ -32,22 +32,46 @@ OURS = {
 
 
 # Which end is which. Nobody can tell from the emoji name, and an arrow into the wrong end teaches something false.
-# Places are parts of the sticker size, from its top left corner.
-ENDS = {
-    "trombone-side": "a trombone seen from the side, the player is on the left. The grey mouthpiece for the lips is at the far left, x+0.02 size, y+0.55 size. The bell, where the sound comes OUT, points right, x+0.75 size, y+0.36 size. The long slide goes to the far right, y+0.62 size",
-    "🪊": "the wide gold cone at the lower left is the bell, where the sound comes OUT. Lips go on the small grey mouthpiece in the middle, at x+0.62 size, y+0.36 size, and the player is at the upper right. With flip the bell is at the lower right, the mouthpiece at x+0.38 size and the player at the upper left",
-    "🎺": "the wide cone at the upper right is the bell, where the sound comes OUT. The grey mouthpiece for the lips is at the lower left, x+0.08 size, y+0.93 size",
-    "🎷": "the wide bell, where the sound comes OUT, is on the left. The grey mouthpiece is at the upper right, x+0.95 size, y+0.12 size",
-    "🔭": "the wide black end at the upper left points at the sky. The eye goes at the narrow dark red end at the right, x+0.95 size, y+0.55 size",
-    "🔬": "the eye goes at the round grey top at the upper right. The thing you look at lies below the dark tip at the left",
-    "🔦": "the light comes out at the upper left. The handle is at the lower right",
+# PARTS: name: (x, y, out_x, out_y). x and y are parts of the sticker size (0 to 1) from its top left corner,
+# and out_x, out_y is the unit direction that points OUT of the sticker there (a mouthpiece: toward the player;
+# a bell: where the sound goes). flip mirrors places and directions. Checked by a dot on each part.
+PARTS = {
+    "trombone-side": {"mouthpiece": (.06, .58, -1, 0), "bell": (.78, .42, 1, 0), "slide": (.958, .625, 1, 0)},
+    "🪊": {"bell": (.16, .50, -.86, .5), "mouthpiece": (.64, .35, .72, -.69)},
+    "🎺": {"mouthpiece": (.10, .90, -.6, .8), "bell": (.85, .16, .7, -.7)},
+    "🎷": {"bell": (.06, .62, -1, 0), "mouthpiece": (.94, .24, .7, -.7)},
+    "🔭": {"sky": (.10, .26, -.58, -.81), "eye": (.99, .56, 1, 0)},
+    "🔬": {"eye": (.85, .10, .6, -.8), "sample": (.13, .50, -.9, -.4)},
+    "🔦": {"light": (.20, .25, -.7, -.7), "handle": (.86, .80, .7, .7)},
+    "face": {"mouth": (.50, .75, 0, .62), "left-cheek": (.25, .53, -.8, 0), "right-cheek": (.75, .53, .8, 0)},
+    "closed-lips": {"left": (.05, .50, -1, 0), "right": (.95, .50, 1, 0), "center": (.50, .50, 0, 1)},
+    "👄": {"left": (.03, .50, -1, 0), "right": (.97, .50, 1, 0), "center": (.50, .50, 0, 1)},
 }
+# One plain sentence per sticker for the artist and the checker.
+ENDS = {
+    "trombone-side": "a trombone seen from the side, the player is on the left. Lips go on the grey mouthpiece at the far left, the bell where the sound comes OUT is the wide cone facing right, and the long slide goes to the far right",
+    "🪊": "the wide gold cone is the bell, where the sound comes OUT. Lips go on the small grey mouthpiece in the middle of the horn, and the player is at the wide end",
+    "🎺": "the wide cone is the bell, where the sound comes OUT. Lips go on the grey mouthpiece at the other end",
+    "🎷": "the wide open end is the bell, where the sound comes OUT. Lips go on the small grey mouthpiece at the upper end",
+    "🔭": "the wide black end points at the sky. The eye looks in at the narrow dark red end",
+    "🔬": "the eye looks in at the round grey top. The sample lies below the dark tip",
+    "🔦": "the light comes out at the wide lit end. The handle is at the other end",
+    "face": "a front face. Lips go on the closed mouth in the middle, with a cheek on each side (as seen on the page)",
+    "closed-lips": "a mouth that is shut, lips pointing forward: touch a mouthpiece with it, or label its two ends and middle",
+    "👄": "an open mouth, lips pointing forward: touch a mouthpiece with it, or label its two ends and middle",
+}
+# The real edge of each of our own stickers on the 36 grid, for stickers that do not fill their box.
+CONTENT = {"trombone-side": (0.3, 6.6, 35.8, 26.3), "closed-lips": (1.5, 9.5, 34.5, 27.5), "face": (3.2, 0.4, 32.8, 35.4)}
+SIDES = ("left", "right", "top", "bottom", "center")
+NOTES = weakref.WeakKeyDictionary()  # problems clean() met that need no guess: root -> [words]
+NAMED = set("sticker rect circle ellipse line polygon polyline path".split())  # shapes an id on can be named by a label or an arrow
+TEXT_W = .58  # how wide one letter is at font-size 1, in bold
 
 
 def facts(svg=None):
     """What the artist and the checker must know about these stickers. svg: only the ones used in it."""
-    out = [f"{e}: {ENDS[e]}." for e in ENDS if svg is None or re.search(rf"<sticker[^>]*{e}", svg)]
-    return "\n- ".join(["", "Which end is which on these stickers (flip mirrors left and right):" , *out])[1:] if out else ""
+    out = [f"{e} ({', '.join(PARTS[e])}): {ENDS[e]}." for e in ENDS if svg is None or re.search(rf"<sticker[^>]*{e}", svg)]
+    return "\n- ".join(["", "Which end is which on these stickers (flip mirrors left and right):", *out])[1:] if out else ""
 
 
 @lru_cache(300)
@@ -70,10 +94,221 @@ def num(v, d=0.0):
     return float(m[1]) if m else d
 
 
-def arrow(e):
-    """<arrow points="x,y x,y ..." color width/> becomes a bent line with round corners and one clean head."""
-    n = [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?", e.get("points", ""))]
-    p = [q for i, q in enumerate(zip(n[::2], n[1::2])) if not i or q != (n[2 * i - 2], n[2 * i - 1])]
+def _flatten(d, steps=8):
+    """Points along a path: line ends, and a few points on each curve, so its real edge can be found."""
+    tok = re.findall(r"[MmLlHhVvCcSsQqTtAaZz]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", d)
+    pts, x, y, sx, sy, lx, ly, cmd, i = [], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, "", 0
+    size = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "S": 4, "Q": 4, "T": 2, "A": 7}
+    while i < len(tok):
+        if tok[i].isalpha():
+            cmd = tok[i]; i += 1
+            if cmd in "Zz":
+                x, y = sx, sy
+                pts.append((x, y))
+            continue
+        n = size[cmd.upper()]
+        v = tok[i:i + n]
+        if len(v) < n or any(t.isalpha() for t in v):
+            break
+        i += n
+        rel, u = cmd.islower(), cmd.upper()
+        ox, oy = (x, y) if rel else (0, 0)
+        if u == "H":
+            x = float(v[0]) + ox
+        elif u == "V":
+            y = float(v[0]) + oy
+        elif u == "A":
+            x, y = float(v[5]) + ox, float(v[6]) + oy
+        elif u == "C":
+            x1, y1, x2, y2, x3, y3 = float(v[0]) + ox, float(v[1]) + oy, float(v[2]) + ox, float(v[3]) + oy, float(v[4]) + ox, float(v[5]) + oy
+            for k in range(1, steps + 1):
+                t = k / steps
+                pts.append(((1 - t) ** 3 * x + 3 * (1 - t) ** 2 * t * x1 + 3 * (1 - t) * t * t * x2 + t ** 3 * x3, (1 - t) ** 3 * y + 3 * (1 - t) ** 2 * t * y1 + 3 * (1 - t) * t * t * y2 + t ** 3 * y3))
+            lx, ly, x, y = x2, y2, x3, y3
+            continue
+        elif u == "Q":
+            x1, y1, x2, y2 = float(v[0]) + ox, float(v[1]) + oy, float(v[2]) + ox, float(v[3]) + oy
+            for k in range(1, steps + 1):
+                t = k / steps
+                pts.append(((1 - t) ** 2 * x + 2 * (1 - t) * t * x1 + t * t * x2, (1 - t) ** 2 * y + 2 * (1 - t) * t * y1 + t * t * y2))
+            lx, ly, x, y = x1, y1, x2, y2
+            continue
+        elif u in ("S", "T"):
+            x1 = 2 * x - lx if u == "S" else x
+            y1 = 2 * y - ly if u == "S" else y
+            if u == "S":
+                x2, y2, nx, ny = float(v[0]) + ox, float(v[1]) + oy, float(v[2]) + ox, float(v[3]) + oy
+                for k in range(1, steps + 1):
+                    t = k / steps
+                    pts.append(((1 - t) ** 3 * x + 3 * (1 - t) ** 2 * t * x1 + 3 * (1 - t) * t * t * x2 + t ** 3 * nx, (1 - t) ** 3 * y + 3 * (1 - t) ** 2 * t * y1 + 3 * (1 - t) * t * t * y2 + t ** 3 * ny))
+                lx, ly, x, y = x2, y2, nx, ny
+            else:
+                nx, ny = float(v[0]) + ox, float(v[1]) + oy
+                for k in range(1, steps + 1):
+                    t = k / steps
+                    pts.append(((1 - t) ** 2 * x + 2 * (1 - t) * t * x1 + t * t * nx, (1 - t) ** 2 * y + 2 * (1 - t) * t * y1 + t * t * ny))
+                lx, ly, x, y = x1, y1, nx, ny
+            continue
+        else:
+            x, y = float(v[-2]) + ox, float(v[-1]) + oy
+        if u == "M":
+            sx, sy = x, y
+            cmd = "l" if rel else "L"
+        pts.append((x, y))
+    return pts
+
+
+@lru_cache(600)
+def ink_points(char):
+    """A cloud of points on the real drawn edge of a sticker, in its 36 grid. Empty when the sticker is unknown."""
+    char = char.strip()
+    art = sticker(char)
+    if not art:
+        return ()
+    out = []
+
+    def walk(e, a, b, c, d, f, g):
+        t = e.get("transform", "")
+        m = re.fullmatch(r"\s*translate\(\s*(-?[\d.]+)[\s,]+(-?[\d.]+)\s*\)\s*", t)
+        n = re.fullmatch(r"\s*rotate\(\s*(-?[\d.]+)[\s,]+(-?[\d.]+)[\s,]+(-?[\d.]+)\s*\)\s*", t)
+        if m:
+            f, g = f + a * float(m[1]) + c * float(m[2]), g + b * float(m[1]) + d * float(m[2])
+        elif n:
+            co, si, px, py = math.cos(math.radians(float(n[1]))), math.sin(math.radians(float(n[1]))), float(n[2]), float(n[3])
+            a, b, c, d, f, g = a * co + c * si, b * co + d * si, c * co - a * si, d * co - b * si, f + a * px + c * py, g + b * px + d * py
+        elif t.strip():
+            return
+        tag = e.tag.removeprefix(NS)
+        if tag == "path":
+            pts = _flatten(e.get("d", ""))
+        elif tag in ("circle", "ellipse"):
+            rx, ry = (num(e.get("r")),) * 2 if tag == "circle" else (num(e.get("rx")), num(e.get("ry")))
+            pts = [(num(e.get("cx")) + rx * math.cos(k * math.pi / 8), num(e.get("cy")) + ry * math.sin(k * math.pi / 8)) for k in range(16)]
+        elif tag == "rect":
+            x0, y0 = num(e.get("x")), num(e.get("y"))
+            pts = [(x0, y0), (x0 + num(e.get("width")), y0), (x0 + num(e.get("width")), y0 + num(e.get("height"))), (x0, y0 + num(e.get("height")))]
+        elif tag in ("polygon", "polyline"):
+            p = [float(q) for q in re.findall(r"-?\d*\.?\d+(?:e-?\d+)?", e.get("points", ""))]
+            pts = list(zip(p[::2], p[1::2]))
+        elif tag == "line":
+            pts = [(num(e.get("x1")), num(e.get("y1"))), (num(e.get("x2")), num(e.get("y2")))]
+        else:
+            pts = []
+        out.extend((a * px + c * py + f, b * px + d * py + g) for px, py in pts)
+        for kid in e:
+            if isinstance(kid.tag, str):
+                walk(kid, a, b, c, d, f, g)
+
+    walk(ET.fromstring(art), 1, 0, 0, 1, 0, 0)
+    return tuple(out)
+
+
+@lru_cache(600)
+def real_edge(char):
+    """The real edge of a ready-made picture on the 36 grid: (left, top, right, bottom)."""
+    char = char.strip()
+    if char in CONTENT:
+        return CONTENT[char]
+    pts = ink_points(char)
+    if not pts:
+        return (0, 0, 36, 36)
+    return tuple(min(max(v, 0.0), 36.0) for v in (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)))
+
+
+def shape_box(e):
+    """The box a plain shape fills: (left, top, right, bottom). None when it has no plain box, like text or a turned group."""
+    t = e.get("transform", "")
+    m = re.fullmatch(r"\s*translate\(\s*(-?[\d.]+)(?:[\s,]+(-?[\d.]+))?\s*\)\s*", t)
+    if t.strip() and not m:
+        return None
+    dx, dy = (float(m[1]), float(m[2] or 0)) if m else (0, 0)
+    tag, n, pts = e.tag.removeprefix(NS), num, []
+    if tag == "line":
+        pts = [(n(e.get("x1")), n(e.get("y1"))), (n(e.get("x2")), n(e.get("y2")))]
+    elif tag == "rect":
+        pts = [(n(e.get("x")), n(e.get("y"))), (n(e.get("x")) + n(e.get("width")), n(e.get("y")) + n(e.get("height")))]
+    elif tag in ("circle", "ellipse"):
+        rx, ry = (n(e.get("r")),) * 2 if tag == "circle" else (n(e.get("rx")), n(e.get("ry")))
+        pts = [(n(e.get("cx")) - rx, n(e.get("cy")) - ry), (n(e.get("cx")) + rx, n(e.get("cy")) + ry)]
+    elif tag in ("polyline", "polygon"):
+        v = [float(q) for q in re.findall(r"-?\d*\.?\d+(?:e-?\d+)?", e.get("points", ""))]
+        pts = list(zip(v[::2], v[1::2]))
+    elif tag == "path":
+        return _path_box(e.get("d", ""), dx, dy)
+    if not pts:
+        return None
+    return (min(x for x, _ in pts) + dx, min(y for _, y in pts) + dy, max(x for x, _ in pts) + dx, max(y for _, y in pts) + dy)
+
+
+def _path_box(d, dx=0, dy=0):
+    """The box of a path's line ends and bends. None when it has curves: they reach further than their points."""
+    if re.search(r"[CcSsQqTtAa]", d):
+        return None
+    pts, cx, cy, sx, sy, cmd, i = [], 0.0, 0.0, 0.0, 0.0, "", 0
+    tok = re.findall(r"[MmLlHhVvZz]|[-+]?(?:\d+\.?\d*|\.\d+)", d)
+    while i < len(tok):
+        if tok[i].isalpha():
+            cmd = tok[i]; i += 1
+            if cmd in "Zz":
+                cx, cy = sx, sy
+                continue
+        k = {"M": 2, "L": 2, "H": 1, "V": 1}[cmd.upper()]
+        v = tok[i:i + k]
+        if len(v) < k or any(w.isalpha() for w in v):
+            return None
+        i += k
+        rel = cmd.islower()
+        if cmd.upper() == "H":
+            cx = float(v[0]) + (cx if rel else 0)
+        elif cmd.upper() == "V":
+            cy = float(v[0]) + (cy if rel else 0)
+        else:
+            cx, cy = float(v[0]) + (cx if rel else 0), float(v[1]) + (cy if rel else 0)
+        if cmd.upper() == "M":
+            sx, sy = cx, cy
+            cmd = "l" if rel else "L"
+        pts.append((cx, cy))
+    return (min(x for x, _ in pts) + dx, min(y for _, y in pts) + dy, max(x for x, _ in pts) + dx, max(y for _, y in pts) + dy) if pts else None
+
+
+def overlap(a, b, pad=4):
+    return min(a[2], b[2]) - max(a[0], b[0]) > pad and min(a[3], b[3]) - max(a[1], b[1]) > pad
+
+
+def clip(x1, y1, x2, y2, r):
+    """The part of a line inside a box, or None."""
+    if x1 == x2:
+        return (x1, max(min(y1, y2), r[1]), x1, min(max(y1, y2), r[3])) if r[0] <= x1 <= r[2] and min(max(y1, y2), r[3]) > max(min(y1, y2), r[1]) else None
+    if y1 == y2:
+        return (max(min(x1, x2), r[0]), y1, min(max(x1, x2), r[2]), y1) if r[1] <= y1 <= r[3] and min(max(x1, x2), r[2]) > max(min(x1, x2), r[0]) else None
+    lo, hi = 0.0, 1.0
+    for p, q in ((-(x2 - x1), x1 - r[0]), (x2 - x1, r[2] - x1), (-(y2 - y1), y1 - r[1]), (y2 - y1, r[3] - y1)):
+        if p == 0:
+            if q < 0:
+                return None
+            continue
+        t = q / p
+        if p < 0:
+            lo = max(lo, t)
+        else:
+            hi = min(hi, t)
+        if lo > hi:
+            return None
+    return x1 + (x2 - x1) * lo, y1 + (y2 - y1) * lo, x1 + (x2 - x1) * hi, y1 + (y2 - y1) * hi
+
+
+def arrow(e, at=None):
+    """<arrow points="x,y x,y ..." color width/> becomes a bent line with round corners and one clean head.
+    A point may also be 'id.part' or 'id' when at(id, part) gives its place on the page."""
+    p = []
+    for m in re.finditer(r"(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)|([^\s,]+)", e.get("points", "")):
+        if m[1] is not None:
+            p.append((float(m[1]), float(m[2])))
+        elif at is None:
+            raise ValueError(f'Arrow point "{m[3]}" is not two numbers like 300,200.')
+        else:
+            p.append(at(m[3]))
+    p = [q for i, q in enumerate(p) if not i or q != p[i - 1]]
     color, w = e.get("color", "#0a2100"), min(24, max(6, num(e.get("width"), 12)))
     if len(p) < 2 or not re.fullmatch(r"#[0-9a-fA-F]{3,8}|[a-zA-Z]+", color):
         raise ValueError("An arrow needs at least two different points like '100,200 300,200' and a color like '#2f9bff'.")
@@ -108,6 +343,18 @@ def arrow(e):
     return g
 
 
+def label_text(words, cx, cy, size):
+    """The bold dark text of a label, centred at cx, cy."""
+    t = ET.Element("text", {"x": f"{cx:.1f}", "y": f"{cy + size * .29:.1f}", "font-size": f"{size:g}", "font-weight": "bold", "text-anchor": "middle", "fill": "#0a2100", "stroke": PAPER, "stroke-width": "7", "stroke-linejoin": "round", "paint-order": "stroke"})
+    t.text = words
+    return t
+
+
+def line_out(box, px, py):
+    """Where a line to (px, py) leaves a text box, on the side that faces it."""
+    return min(max(px, box[0]), box[2]), min(max(py, box[1]), box[3])
+
+
 def clean(svg):
     """Keep only plain drawing parts. No scripts, links, styles or outside files."""
     svg = str(svg or "").strip()
@@ -116,34 +363,106 @@ def clean(svg):
         raise ValueError("The answer is not one plain SVG under 40000 characters with no comments.")
     svg = re.sub(r"&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)", "&amp;", svg)
     try:
-        root = ET.fromstring(svg)
+        tree = ET.fromstring(svg)
     except ET.ParseError as e:
         raise ValueError(f"The SVG is broken XML: {e}.")
 
-    def paste(e):
-        """<sticker e="..." x y size flip> becomes the ready-made picture."""
-        art, size = sticker(e.get("e", "")), num(e.get("size"), 120)
-        if not art:
-            raise ValueError(f'There is no sticker "{e.get("e", "")}". Pick another emoji or draw it with shapes.')
-        if size < 30:
-            raise ValueError(f'Sticker {e.get("e")} is too small (size {size:g}). Use 60 or more.')
-        size = min(size, H - 40)  # one that runs off the paper is moved inside: no reason to throw a drawing away
-        x, y = min(max(num(e.get("x")), 4), W - size - 4), min(max(num(e.get("y")), 4), H - size - 4)
-        k = size / 36
-        g = ET.Element("g", {"transform": f"translate({x + size:g} {y:g}) scale({-k:g} {k:g})" if e.get("flip") else f"translate({x:g} {y:g}) scale({k:g})"})
-        for c in ET.fromstring(art):
-            kid = copy(c)
-            if kid is not None:
-                g.append(kid)
-        return g
+    def tag_of(e):
+        return e.tag.removeprefix(NS) if isinstance(e.tag, str) else ""
 
-    def copy(e):
-        tag = e.tag.removeprefix(NS) if isinstance(e.tag, str) else ""
+    def box_sides(b):
+        cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+        return {"left": (b[0], cy, -1, 0), "right": (b[2], cy, 1, 0), "top": (cx, b[1], 0, -1), "bottom": (cx, b[3], 0, 1), "center": (cx, cy, 0, 0)}
+
+    # Pass 1: read the whole file first, so a label may come before its sticker.
+    all_, ids, st = list(tree.iter()), {}, {}
+    for e in all_:
+        tag = tag_of(e)
         if tag == "sticker":
-            return paste(e)
+            art, size = sticker(e.get("e", "")), num(e.get("size"), 120)
+            if not art:
+                raise ValueError(f'There is no sticker "{e.get("e", "")}". Pick another emoji or draw it with shapes.')
+            if size < 30:
+                raise ValueError(f'Sticker {e.get("e")} is too small (size {size:g}). Use 60 or more.')
+            size = min(size, H - 40)  # one that runs off the paper is moved inside: no reason to throw a drawing away
+            x, y = min(max(num(e.get("x")), 4), W - size - 4), min(max(num(e.get("y")), 4), H - size - 4)
+            st[id(e)] = {"name": e.get("e", "").strip(), "x": x, "y": y, "size": size, "flip": bool(e.get("flip")), "edge": real_edge(e.get("e", "").strip())}
+        if e.get("id") and tag != "label":
+            if e.get("id") in ids:
+                raise ValueError(f'Two things have the id "{e.get("id")}". Give each one its own id.')
+            ids[e.get("id")] = e
+
+    def edge_of(e):
+        """The real edge box of a sticker on the page, (left, top, right, bottom)."""
+        s = st[id(e)]
+        x, y, size, (l, t, r, b) = s["x"], s["y"], s["size"], s["edge"]
+        return (x + l * size / 36, y + t * size / 36, x + r * size / 36, y + b * size / 36)
+
+    def box_of(e):
+        return edge_of(e) if id(e) in st else shape_box(e)
+
+    def parts_of(name):
+        """{part: (x, y, out_x, out_y)} on the page. A sticker's own parts win; left, right, top, bottom, center come from its box."""
+        e = ids[name]
+        if id(e) in st:
+            s = st[id(e)]
+            named = {k: (s["x"] + (1 - p[0] if s["flip"] else p[0]) * s["size"], s["y"] + p[1] * s["size"], -p[2] if s["flip"] else p[2], p[3]) for k, p in PARTS.get(e.get("e", "").strip(), {}).items()}
+            return {**box_sides(box_of(e)), **named}  # named parts win over the box sides
+        b = shape_box(e)
+        if b is None:
+            raise ValueError(f'"{name}" has no plain box to point at. Name a rect, circle, ellipse, line, polygon, polyline or a path of straight lines, not a {tag_of(e)}.')
+        return box_sides(b)
+
+    def look(word, out=0):
+        """(x, y, out_x, out_y) of 'id.part' or 'id', moved out along its way out. id alone: the nearest edge of its box."""
+        name, _, part = word.partition(".")
+        if name not in ids:
+            raise ValueError(f'Nothing has the id "{name}". Names in this drawing: {", ".join(sorted(ids)) or "none"}.')
+        parts = parts_of(name)
+        if part in parts:
+            x, y, ox, oy = parts[part]
+        elif part:
+            raise ValueError(f'"{name}" has no part "{part}". Parts: {", ".join(parts)}.')
+        else:
+            b = box_of(ids[name])
+            sides = box_sides(b)
+            x, y, ox, oy = min(sides.values(), key=lambda p: math.dist(((b[0] + b[2]) / 2, (b[1] + b[3]) / 2), p[:2]))
+        l = math.hypot(ox, oy) or 1
+        return x + ox / l * out, y + oy / l * out, ox / l, oy / l
+
+    # A sticker with touch sits outside that part: its real drawn edge meets the part, on the part's way out.
+    for e in all_:
+        if id(e) in st and e.get("touch"):
+            tx, ty, ox, oy = look(e.get("touch", "").strip())
+            s = st[id(e)]
+            k = s["size"] / 36
+            pts = ink_points(s["name"]) or [(x, y) for x in (0, 36) for y in (0, 36)]
+            if s["flip"]:
+                pts = [(36 - px, py) for px, py in pts]
+            qx, qy = max(pts, key=lambda p: p[0] * -ox + p[1] * -oy)  # the edge of the drawing that faces the part
+            s["x"], s["y"] = min(max(tx - qx * k, 4), W - s["size"] - 4), min(max(ty - qy * k, 4), H - s["size"] - 4)
+
+    def arrow_at(word):
+        x, y, _, _ = look(word, 14)
+        if not (0 <= x <= W and 0 <= y <= H):
+            raise ValueError(f'Arrow point "{word}" lands off the {W} by {H} canvas. Pick another point on free paper.')
+        return x, y
+
+    def copy(e, sticker_at=None):
+        tag = tag_of(e)
+        if tag == "sticker":
+            _, x, y = sticker_at[id(e)]
+            s, flip = st[id(e)], st[id(e)]["flip"]
+            size, k = s["size"], s["size"] / 36
+            g = ET.Element("g", {"transform": f"translate({x + size:g} {y:g}) scale({-k:g} {k:g})" if flip else f"translate({x:g} {y:g}) scale({k:g})"})
+            for c in ET.fromstring(sticker(s["name"])):
+                kid = copy(c, sticker_at)
+                if kid is not None:
+                    g.append(kid)
+            return g
         if tag == "arrow":
-            return arrow(e)
-        if tag not in TAGS:
+            return arrow(e, arrow_at)
+        if tag not in TAGS or tag == "label":
             return None
         out = ET.Element(tag)
         for k, v in e.attrib.items():
@@ -152,13 +471,13 @@ def clean(svg):
         if tag in ("text", "tspan"):
             out.text = e.text
         for c in e:
-            kid = copy(c)
+            kid = copy(c, sticker_at)
             if kid is not None:
                 kid.tail = c.tail if tag in ("text", "tspan") else None
                 out.append(kid)
         return out
 
-    root = copy(root)
+    root = copy(tree, {k: (None, s["x"], s["y"]) for k, s in st.items()})
     if root is None or root.tag != "svg":
         raise ValueError("The answer is not an SVG.")
     for k in list(root.attrib):
@@ -172,6 +491,120 @@ def clean(svg):
         if m and sum(int(v, 16) for v in m.groups()) < 260:
             t.attrib.update({"stroke": PAPER, "stroke-width": "7", "stroke-linejoin": "round", "paint-order": "stroke"})
     root.insert(0, ET.Element("rect", {"width": str(W), "height": str(H), "fill": PAPER}))
+    NOTES.pop(root, None)
+    # Labels: text on free paper, and a thin line from the edge of the text to the part, when it is farther than 30.
+    taken = []  # boxes of text that no label may sit on or draw its line through
+
+    def add_taken(r, dx=0, dy=0):
+        t = r.get("transform", "")
+        m = re.fullmatch(r"\s*translate\(\s*(-?[\d.]+)(?:[\s,]+(-?[\d.]+))?\s*\)\s*", t)
+        if m:
+            dx, dy = dx + float(m[1]), dy + float(m[2] or 0)
+        if r.tag == "text" and not t.strip():
+            size, anchor = num(r.get("font-size"), 16), r.get("text-anchor", "start")
+            words = " ".join("".join(r.itertext()).split())
+            if words:
+                w = len(words) * size * (.58 if str(r.get("font-weight", "")) in ("bold", "700", "800", "900") else .53)
+                x, y = num(r.get("x")) + dx, num(r.get("y")) + dy
+                left = x - (w / 2 if anchor == "middle" else w if anchor == "end" else 0)
+                taken.append((left, y - size * .8, left + w, y + size * .22))
+        elif r.tag == "g" and not t.strip():
+            for c in r:
+                add_taken(c, dx, dy)
+
+    for c in root:
+        add_taken(c)
+
+    def lb(cx, cy, w, size):
+        cx, cy = round(cx, 1), round(cy, 1)  # the text is written to one decimal place
+        return (cx - w / 2, cy - size * .51, cx + w / 2, cy + size * .51)
+
+    def ok_spot(box, px, py, avoid, line):
+        if box[0] < 4 or box[1] < 4 or box[2] > W - 4 or box[3] > H - 4:
+            return False
+        if any(overlap(box, o, 0) for o in avoid):
+            return False
+        if line and px is not None:
+            ex, ey = line_out(box, px, py)
+            if math.dist((ex, ey), (px, py)) > 30 and any(clip(ex, ey, px, py, o) is not None for o in avoid):
+                return False
+        return True
+
+    def around(px, py, w, h, size):
+        """The four sides around the part, then the same pushed a little farther out."""
+        gap = 14
+        base = [(px + w / 2 + gap, py), (px - w / 2 - gap, py), (px, py - h / 2 - gap), (px, py + h / 2 + gap)]
+        out = [tuple(round(v, 1) for v in p) for p in base]
+        for k in (size * 1.3, size * 2.6, size * 3.9):
+            out += [tuple(round(v, 1) for v in (sx + ux * k, sy + uy * k)) for sx, sy in base for ux, uy in ((0, -1), (0, 1), (-1, 0), (1, 0))]
+        return out
+
+    placed = []
+    for e in all_:
+        if tag_of(e) != "label":
+            continue
+        words, size, to = " ".join((e.text or "").split()), num(e.get("size") or e.get("font-size"), 28), (e.get("to") or "").strip()
+        if not words or not to:
+            raise ValueError('A label needs words and to="id.part" (or to="id" or to="x,y").')
+        if size < MIN_TEXT:
+            raise ValueError(f'Label "{words}" is size {size:g}. Use {MIN_TEXT} or more.')
+        w, h = len(words) * size * TEXT_W, size * 1.02
+        if re.fullmatch(r"-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?", to):
+            px, py, ox, oy = [float(v) for v in to.split(",")] + [0, 0]
+            cx, cy = num(e.get("x"), px + w / 2 + 24), num(e.get("y"), py + 24)
+        elif to in ids:
+            # a bare id: the nearest edge of its box, to where the label sits
+            b = box_of(ids[to])
+            if b is None:
+                raise ValueError(f'"{to}" has no plain box to point at. Name a rect, circle, ellipse, line, polygon, polyline or a path of straight lines.')
+            cx, cy = num(e.get("x"), b[2] + w / 2 + 24), num(e.get("y"), (b[1] + b[3]) / 2)
+            cx, cy = min(max(cx, 4.2 + w / 2), W - 4.2 - w / 2), min(max(cy, 4.2 + h / 2), H - 4.2 - h / 2)
+            px, py = min(max(cx, b[0]), b[2]), min(max(cy, b[1]), b[3])  # the nearest point on the edge of the box
+            if b[0] < px < b[2] and b[1] < py < b[3]:  # the label sits on the box: take the closest side
+                px, py, ox, oy = min(box_sides(b).values(), key=lambda p: math.dist((p[0], p[1]), (cx, cy)))
+            else:
+                ox, oy = 0, 0
+        else:
+            px, py, ox, oy = look(to)
+            cx, cy = num(e.get("x"), px + (1 if ox > .4 else -1 if ox < -.4 else 0) * (w / 2 + 24)), num(e.get("y"), py + (1 if oy > .4 else -1 if oy < -.4 else 0) * (h / 2 + 24))
+        cx, cy = min(max(cx, 4.2 + w / 2), W - 4.2 - w / 2), min(max(cy, 4.2 + h / 2), H - 4.2 - h / 2)  # text that leaves the canvas is moved inside
+        cx, cy = round(cx, 1), round(cy, 1)
+        box = lb(cx, cy, w, size)
+        if not ok_spot(box, px, py, taken, True):
+            for sx, sy in around(px, py, w, h, size):  # the four sides around the part for a free spot
+                b2 = lb(sx, sy, w, size)
+                if ok_spot(b2, px, py, taken, True):
+                    cx, cy, box = sx, sy, b2
+                    break
+            else:
+                NOTES.setdefault(root, []).append(f'Label "{words}" has no free spot around "{to}" for its line. Move it to free paper with x and y.')
+        taken.append(box)
+        placed.append({"words": words, "size": size, "to": to, "px": px, "py": py, "cx": cx, "cy": cy, "w": w, "h": h, "box": box})
+
+    # A label placed first may have its line crossed by a label placed later: try its sides once more.
+    for _ in range(2):
+        for it in placed:
+            own = it["box"]
+            others = [o for o in taken if o is not own]
+            ex, ey = line_out(own, it["px"], it["py"])
+            if math.dist((ex, ey), (it["px"], it["py"])) <= 30 or not any(clip(ex, ey, it["px"], it["py"], o) is not None for o in others):
+                continue
+            for sx, sy in around(it["px"], it["py"], it["w"], it["h"], it["size"]):
+                b2 = lb(sx, sy, it["w"], it["size"])
+                if ok_spot(b2, it["px"], it["py"], others, True):
+                    taken[taken.index(own)] = b2
+                    it["cx"], it["cy"], it["box"] = sx, sy, b2
+                    break
+
+    for it in placed:
+        box, px, py = it["box"], it["px"], it["py"]
+        ex, ey = line_out(box, px, py)
+        if math.dist((ex, ey), (px, py)) > 30:
+            if any(clip(ex, ey, px, py, o) is not None for o in taken if o is not box):
+                if f'Label "{it["words"]}" has no free spot around "{it["to"]}" for its line. Move it to free paper with x and y.' not in NOTES.get(root, []):
+                    NOTES.setdefault(root, []).append(f'Label "{it["words"]}" has no free spot around "{it["to"]}" for its line. Move it to free paper with x and y.')
+            root.append(ET.Element("line", {"x1": f"{ex:.1f}", "y1": f"{ey:.1f}", "x2": f"{px:.1f}", "y2": f"{py:.1f}", "stroke": "#0a2100", "stroke-width": "3", "stroke-linecap": "round"}))
+        root.append(label_text(it["words"], it["cx"], it["cy"], it["size"]))
     return root
 
 
@@ -217,7 +650,7 @@ def labels(root):
 
 def problems(root):
     """What is wrong with the drawing, in words the AI can act on. Empty list: it is sound."""
-    out = []
+    out = list(NOTES.get(root, []))
     shapes = sum(e.tag in SHAPES for e in root.iter()) - 1
     if shapes < 5:
         out.append(f"Only {shapes} shapes. Draw the real thing with stickers and shapes, not just words.")

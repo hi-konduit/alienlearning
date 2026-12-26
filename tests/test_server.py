@@ -1,5 +1,6 @@
 """python -m unittest tests/test_server.py  (no internet and no key needed)"""
-import base64, http.client, io, json, os, sys, tempfile, threading, unittest, wave
+import base64, hashlib, http.client, io, json, math, os, re, sys, tempfile, threading, unittest, wave
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
 TMP = tempfile.mkdtemp()
@@ -225,6 +226,161 @@ class Server(unittest.TestCase):
         self.assertIn("size 12", say("<text x='300' y='40' font-size='12'>Tiny</text>"))
         self.assertIn("rotated", say("<text transform='rotate(20)' x='300' y='40' font-size='30'>Turn</text>"))
         self.assertIn("Only 0 shapes", " ".join(server.drawing.problems(server.drawing.clean("<svg><text x='50' y='50' font-size='30'>lips ~~</text></svg>"))))
+
+    def test_facts_list_every_part_name(self):
+        d = server.drawing
+        text = d.facts()
+        for char, parts in d.PARTS.items():
+            self.assertIn(char, text)
+            for name in parts:
+                self.assertIn(name, text)
+
+    def test_every_part_name_with_and_without_flip(self):
+        d = server.drawing
+        for char, parts in d.PARTS.items():
+            for name, (px, py, _, _) in parts.items():
+                for flip in (False, True):
+                    svg = (f"<svg><sticker id='s' e='{char}' x='100' y='100' size='200'" + (" flip='1'" if flip else "") +
+                           f"/><label to='s.{name}' x='620' y='500' size='28'>{name}</label></svg>")
+                    root = d.clean(svg)
+                    line = next(root.iter("line"))
+                    if flip:
+                        px = 1 - px
+                    self.assertAlmostEqual(float(line.get("x2")), 100 + px * 200, delta=.6, msg=f"{char}.{name} flip={flip}")
+                    self.assertAlmostEqual(float(line.get("y2")), 100 + py * 200, delta=.6, msg=f"{char}.{name} flip={flip}")
+
+    def test_touch_leaves_no_gap_and_no_big_overlap(self):
+        d = server.drawing
+        for char in ("trombone-side", "🎺", "🎷", "🪊"):
+            for flip in (False, True):
+                svg = (f"<svg><sticker id='h' e='{char}' x='300' y='150' size='220'" + (" flip='1'" if flip else "") +
+                       "/><sticker e='closed-lips' size='90' touch='h.mouthpiece'/></svg>")
+                root = d.clean(svg)
+                moves = []
+                for g in root.iter("g"):
+                    m = re.fullmatch(r"translate\(([-\d.]+) ([-\d.]+)\) scale\(([-\d.]+)(?: ([-\d.]+))?\)", g.get("transform", ""))
+                    if m:
+                        moves.append((float(m[1]), float(m[2]), float(m[3]), float(m[4] or m[3])))
+                hx, hy, _, _ = moves[0]
+                lx, ly, sx, sy = moves[1]
+                px, py, ox, oy = d.PARTS[char]["mouthpiece"]
+                if flip:
+                    px, ox = 1 - px, -ox
+                part = (300 + px * 220, 150 + py * 220)
+                pts = [(lx + x * sx, ly + y * sy) for x, y in d.ink_points("closed-lips")]
+                self.assertLess(min(math.dist(p, part) for p in pts), .5, f"{char} flip={flip} has a gap")
+                # no ink of the lips goes deeper toward the part than the part itself
+                self.assertLess(max((p[0] - part[0]) * -ox + (p[1] - part[1]) * -oy for p in pts), .5, f"{char} flip={flip} overlaps too much")
+
+    def test_arrow_point_is_moved_out_from_the_part(self):
+        d = server.drawing
+        root = d.clean("<svg><sticker id='horn' e='trombone-side' x='300' y='200' size='240'/><arrow points='horn.bell 720,300' color='#2f9bff' width='12'/></svg>")
+        path = next(p for p in root.iter("path") if p.get("stroke") == "#2f9bff")
+        xs = re.findall(r"-?[\d.]+", path.get("d"))
+        self.assertAlmostEqual(float(xs[0]), 300 + .78 * 240 + 14, delta=.5)
+        self.assertAlmostEqual(float(xs[1]), 200 + .42 * 240, delta=.5)
+
+    def test_label_may_come_before_its_sticker(self):
+        d = server.drawing
+        before = "<svg><label to='horn.bell' x='620' y='120' size='28'>Bell</label><sticker id='horn' e='trombone-side' x='300' y='200' size='240'/><label to='horn.slide' x='620' y='500' size='28'>Slide</label></svg>"
+        after = "<svg><sticker id='horn' e='trombone-side' x='300' y='200' size='240'/><label to='horn.bell' x='620' y='120' size='28'>Bell</label><label to='horn.slide' x='620' y='500' size='28'>Slide</label></svg>"
+        self.assertEqual(d.text(d.clean(before)), d.text(d.clean(after)))
+        arrow = d.clean("<svg><arrow points='horn.bell 740,300' color='#2f9bff'/><sticker id='horn' e='trombone-side' x='300' y='200' size='240'/></svg>")
+        path = next(p for p in arrow.iter("path") if p.get("stroke") == "#2f9bff")
+        self.assertAlmostEqual(float(re.findall(r"-?[\d.]+", path.get("d"))[0]), 300 + .78 * 240 + 14, delta=.5)
+
+    def test_unknown_id_or_part_says_what_exists(self):
+        d = server.drawing
+        svg = "<svg><sticker id='horn' e='trombone-side' x='300' y='200' size='240'/><label to='{}' x='600' y='80' size='28'>X</label></svg>"
+        with self.assertRaises(ValueError) as e:
+            d.clean(svg.format("nope.bell"))
+        self.assertIn("horn", str(e.exception))
+        with self.assertRaises(ValueError) as e:
+            d.clean(svg.format("horn.nope"))
+        for name in ("mouthpiece", "bell", "slide"):
+            self.assertIn(name, str(e.exception))
+        with self.assertRaises(ValueError) as e:
+            d.clean(svg.format("nope"))
+        self.assertIn("horn", str(e.exception))
+        with self.assertRaises(ValueError):
+            d.clean("<svg><sticker id='horn' e='trombone-side' x='300' y='200' size='240'/><arrow points='horn.nope 700,300'/></svg>")
+
+    def test_label_text_is_escaped(self):
+        d = server.drawing
+        root = d.clean("<svg><sticker id='h' e='trombone-side' x='300' y='200' size='240'/><label to='h' x='600' y='80' size='28'>A &lt; B &amp; C &lt;script&gt;x&lt;/script&gt;</label></svg>")
+        t = d.text(root)
+        self.assertIn("A &lt; B &amp; C &lt;script&gt;x&lt;/script&gt;", t)
+        self.assertNotIn("<script", t)
+        self.assertEqual(next(root.iter("text")).text, "A < B & C <script>x</script>")
+
+    def test_label_size_comes_from_its_size_attribute(self):
+        d = server.drawing
+        root = d.clean("<svg><sticker id='h' e='trombone-side' x='300' y='200' size='240'/><label to='h.bell' x='620' y='120' size='40'>Bell</label></svg>")
+        text = next(root.iter("text"))
+        self.assertEqual(text.get("font-size"), "40")
+        self.assertEqual(text.get("font-weight"), "bold")
+        root = d.clean("<svg><sticker id='h' e='trombone-side' x='300' y='200' size='240'/><label to='h.bell' x='620' y='120'>Bell</label></svg>")
+        self.assertEqual(next(root.iter("text")).get("font-size"), "28")
+
+    def test_old_drawings_are_unchanged(self):
+        got = hashlib.sha256(server.drawing.text(server.drawing.clean(GOOD)).encode()).hexdigest()
+        self.assertEqual(got, "6f378ec5649854a771896b37bdfb25f9e5b9034dd6d8ae07e6fac40b446b3eab")
+
+    def test_label_text_is_moved_inside_the_canvas(self):
+        d = server.drawing
+        root = d.clean("<svg><sticker id='h' e='trombone-side' x='300' y='200' size='240'/><label to='h.bell' x='790' y='10' size='28'>Bell</label><label to='h.slide' x='120' y='530' size='28'>Slide</label></svg>")
+        texts, _ = d.labels(root)
+        self.assertEqual(len(texts), 2)
+        for words, x1, y1, x2, y2, size in texts:
+            self.assertTrue(x1 >= 4 and y1 >= 4 and x2 <= d.W - 4 and y2 <= d.H - 4, words)
+        self.assertEqual(d.problems(root), [])
+
+    def test_a_label_line_moves_off_another_label(self):
+        d = server.drawing
+        svg = ("<svg><sticker id='horn' e='trombone-side' x='300' y='200' size='240'/>"
+               "<text x='480' y='225' font-size='28'>Blocker</text>"
+               "<label to='horn.bell' x='620' y='120' size='28'>Bell</label></svg>")
+        root = d.clean(svg)
+        self.assertEqual(d.problems(root), [])
+        box = (480, 225 - 28 * .8, 480 + 7 * 28 * .53, 225 + 28 * .22)
+        for line in root.iter("line"):
+            self.assertIsNone(d.clip(float(line.get("x1")), float(line.get("y1")), float(line.get("x2")), float(line.get("y2")), box))
+
+    def test_a_label_with_no_free_spot_is_reported(self):
+        d = server.drawing
+        words = "word " * 45
+        root = d.clean(f"<svg><sticker id='h' e='trombone-side' x='300' y='200' size='240'/><label to='h.bell' size='40'>{words}</label></svg>")
+        self.assertIn("no free spot", " ".join(d.problems(root)))
+
+    def test_box_sides_work_and_named_parts_win(self):
+        d = server.drawing
+        root = d.clean("<svg><sticker id='b' e='🧠' x='100' y='100' size='120'/><label to='b.left' x='600' y='200' size='28'>Left</label></svg>")
+        line = next(root.iter("line"))
+        ed = d.real_edge("🧠")
+        self.assertAlmostEqual(float(line.get("x2")), 100 + ed[0] * 120 / 36, delta=.6)
+        self.assertAlmostEqual(float(line.get("y2")), 100 + (ed[1] + ed[3]) / 2 * 120 / 36, delta=.6)
+        root = d.clean("<svg><sticker id='m' e='closed-lips' x='100' y='100' size='120'/><label to='m.left' x='600' y='200' size='28'>Left</label></svg>")
+        line = next(root.iter("line"))
+        self.assertAlmostEqual(float(line.get("x2")), 100 + .05 * 120, delta=.2)
+        self.assertAlmostEqual(float(line.get("y2")), 100 + .5 * 120, delta=.2)
+
+    def test_labels_can_point_at_plain_shapes(self):
+        d = server.drawing
+        shapes = ["<rect x='100' y='100' width='80' height='60' fill='#ffc21a'/>",
+                  "<circle cx='140' cy='130' r='40' fill='#ffc21a'/>",
+                  "<ellipse cx='140' cy='130' rx='50' ry='30' fill='#ffc21a'/>",
+                  "<line x1='100' y1='100' x2='180' y2='160' stroke='#0a2100'/>",
+                  "<polygon points='100,100 180,100 140,160' fill='#ffc21a'/>",
+                  "<polyline points='100,100 180,100 140,160' fill='none' stroke='#0a2100'/>",
+                  "<path d='M100 100 L180 100 L140 160 Z' fill='#ffc21a'/>"]
+        for shape in shapes:
+            shape = shape.replace("/>", " id='r'/>")
+            root = d.clean(f"<svg>{shape}<label to='r' x='600' y='300' size='28'>Shape</label></svg>")
+            line = next(root.iter("line"))
+            self.assertTrue(90 <= float(line.get("x2")) <= 190 and 80 <= float(line.get("y2")) <= 180, shape)
+        with self.assertRaises(ValueError) as e:
+            d.clean("<svg><text id='t' x='100' y='100'>hi</text><label to='t' x='600' y='300' size='28'>T</label></svg>")
+        self.assertIn("plain box", str(e.exception))
 
     def test_a_small_slip_does_not_waste_a_drawing(self):
         short = "<arrow points='100,100 100,133' color='#2f9bff' width='16'/><arrow points='100,300 300,300 300,305' color='#2f9bff'/>"
