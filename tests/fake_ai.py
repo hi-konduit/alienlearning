@@ -175,7 +175,7 @@ LESSON = {"title": "A knot that holds", "can": ["Tie a bowline", "Say why it hol
 
 
 def always(words):
-    return ROUTE if words.startswith("Sort this learning wish") else FINE if words.startswith(("You are now the strict fact checker of one step", "You are the strict fact checker of one step")) else None
+    return ROUTE if words.startswith("Sort this learning wish") else FINE if words.startswith(("You are now the strict fact checker of one step", "You are the strict fact checker of one step", "You are the best teacher there is")) else None
 
 
 def canned(words):

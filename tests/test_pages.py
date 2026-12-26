@@ -129,9 +129,14 @@ class SameAsPython(unittest.TestCase):
         ends = lambda why, n=4: chess(fen="1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1", line=[{"move": m, "why": why} for m in "Rd1+ Ke7 Rd4 Ra1".split()[:n]])
         cases += [["board", ends(w)] for w in ("Black checks from behind", "another check", "waits, then checks", "checks if it can", "a check")]
         cases += [["repeated", ends("a"), b] for b in ([], [ends("b")], [plainer, ends("b", 3), ends("c")], [chess(moves=["e4"])])] + [["repeated", plainer, [plainer]]]
+        rows = [{"step": n, "teach": f"idea  {n}", "do": "try it", **({"facts": "E is right"} if n == 3 else {})} for n in (2, 3, 4)]
+        cases += [["planned", d] for d in ({"plan": rows}, {"plan": rows[:2]}, {"plan": [*rows[:2], {"teach": "x"}]}, {"plan": [5, *rows, rows[0]]}, {"plan": "x"}, {})]
+        codes = lambda *calls: {**plainer, "tool": {"type": "code", "tests": [{"call": c, "want": "1"} for c in calls]}}
+        cases += [["repeated", codes("a(1)", "a(2)"), b] for b in ([codes("a(2)", "a(1)")], [plainer, codes("a(1)")], [codes()])] + [["repeated", codes(), [codes()]]]
         cases += [["found", d] for d in ({"mistakes": [{"quote": "a  b", "truth": "c."}, {"truth": "d"}, {"quote": "x"}, 5, {"quote": 3, "truth": "e"}, {"truth": "sixth"}]}, {"mistakes": "x"}, {"mistakes": None}, {})]
         found_in = lesson.clean_route({"kind": "strategy", "level": "advanced", "goal": "g", "hobby": "chess", "knows": ["a", "b"]}, "t")
         cases += [["findPrompt", found_in, {}, [plainer, ends("b")], n] for n in (0, 1)]
+        cases += [["planPrompt", found_in, {}, notes, plainer] for notes in ("", "I can  \n juggle")]
         cut = lambda task, n, total: {**plainer, "tool": {"type": "timeline", "task": task, "total": total, "shots": [{"name": "a", "secs": 5}] * n}}
         cases += [["problem", cut(*x), "creative"] for x in (("Trim every shot to 2 seconds or less.", 4, 20), ("No shot longer than 2.5 seconds.", 8, 30), ("no shot longer than 2.5 s", 8, 20), ("Make it 12 seconds long.", 4, 60), ("Cut", 4, None))]
         cases += [["cleanLesson", {**LESSON, "kind": k}] for k in ("physical", "nope", 5)]
@@ -141,7 +146,7 @@ class SameAsPython(unittest.TestCase):
         cases += [["devices", d] for d in ([{"kind": "mic", "name": "Mic", "state": "ready", "streams": ["mic.onset"]}, {"kind": "gamepad", "state": "what"}, {"kind": "nope"}, 5, {"kind": "camera", "streams": []}], "x", [{"kind": "mic"}] * 50)]
         cases += [["cleanPlan", {**plan, **more}, have] for more in ({}, {"needs": []}, {"needs": [], "code": "live.look('x')"}, {"needs": [{"kind": "serial"}]}, {"needs": [{"kind": "camera", "must": False}]}, {"needs": "x"}, {"steps": "x"},
                   {"steps": [{"title": "a", "do": "d"}]}, {"steps": [{"title": "a", "do": "d"}] * 12}, {"code": " "}, {"code": "x" * 25000}, {"title": 5}, {"libs": None}, {"setup": "a\u0000b", "safety": "s" * 999})]
-        ours = {"parse": provider.parse, "cleanRoute": lesson.clean_route, "problem": lesson.problem, "board": lambda s: list(lesson.board(s)), "repeated": lesson.repeated, "found": lesson.found, "findPrompt": lesson.find_prompt, "cleanTongue": server.clean_tongue, "cleanMoves": server.clean_moves, "cleanStep": server.clean_step, "cleanLesson": server.clean_lesson, "options": coach.options,
+        ours = {"parse": provider.parse, "cleanRoute": lesson.clean_route, "problem": lesson.problem, "board": lambda s: list(lesson.board(s)), "repeated": lesson.repeated, "found": lesson.found, "findPrompt": lesson.find_prompt, "planned": lesson.planned, "planPrompt": lesson.plan_prompt, "cleanTongue": server.clean_tongue, "cleanMoves": server.clean_moves, "cleanStep": server.clean_step, "cleanLesson": server.clean_lesson, "options": coach.options,
                 "devices": coach.devices, "cleanPlan": lambda d, have: coach.clean(d, {k: set(v) for k, v in have.items()})}
 
         def plain(v):

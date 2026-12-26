@@ -381,8 +381,19 @@ function makePages(P, win = {}) {
     if (Array.isArray(t.line)) { const before = Array.isArray(t.before) ? t.before : []; t = { ...t, moves: [...before, ...t.line.map(x => (isObj(x) ? x.move : x))], from: before.length }; }
     const g = playMoves((Array.isArray(t.moves) ? t.moves : []).slice(0, 24), str(t.fen)), first = Number.isInteger(t.from) && t.from >= 0 && t.from < g.fens.length ? t.from : 0;
     let said = g.fens.length ? `Before the learner's first move: ${pieces(g.fens[first])}` : '';
-    if (g.said.length && !g.bad) said += ` All moves: ${numbered(g.fens[0].includes(' w ') ? g.said : ['...', ...g.said])}. After the last move: ${pieces(g.fens.at(-1))}`;
+    if (g.said.length && !g.bad) said += checksSaid(g) + ` All moves: ${numbered(g.fens[0].includes(' w ') ? g.said : ['...', ...g.said])}. After the last move: ${pieces(g.fens.at(-1))}`;
     return [g.bad || claims(step, g.fens) || falseCheck(t, g.said), said];
+  }
+  // From where each check of a line comes, because "from the side" and "from behind" get mixed up, and whether it ends in mate.
+  function checksSaid(g) {
+    const rows = [];
+    g.said.forEach((san, k) => {
+      const m = san.match(/^[RQ].*([a-h])([1-8])[+#]$/); if (!m) return;
+      const [grid, turn] = g.fens[k + 1].split(' '); let king = '';
+      grid.split('/').forEach((row, r) => { let f = 0; for (const c of row) { if (c > '0' && c < '9') f += Number(c); else { if (c === (turn === 'w' ? 'K' : 'k')) king = 'abcdefgh'[f] + (8 - r); f++; } } });
+      if (king[0] === m[1]) rows.push(`${san} along the ${m[1]}-file`); else if (king[1] === m[2]) rows.push(`${san} along row ${m[2]}, from the side`);
+    });
+    return (rows.length ? ` The checks: ${rows.join(', ')}.` : '') + (g.said.at(-1).endsWith('#') ? '' : ' No move of this line is mate.');
   }
   function falseCheck(t, said) {
     const at = Number.isInteger(t.from) ? t.from : 0;
@@ -396,6 +407,8 @@ function makePages(P, win = {}) {
       const b = Array.isArray(t.before) ? t.before : [], moves = Array.isArray(t.line) ? [...b, ...t.line.map(x => (isObj(x) ? x.move : x))] : t.moves;
       return Array.isArray(moves) && moves.length ? jd([str(t.fen), Array.isArray(t.line) ? b.length : t.from ?? null, moves.map(String)]) : '';
     };
+    const tests = s => (isObj(s.tool) && s.tool.type === 'code' && Array.isArray(s.tool.tests) ? jd(s.tool.tests.filter(isObj).map(x => String(x.call)).sort()) : '[]'), code = tests(step), same = code === '[]' ? -1 : before.findIndex(s => tests(s) === code);
+    if (same >= 0) return `it has the same code to write as step ${same + 1}: give it a new task with other tests, one step further`;
     const mine = played(step), i = mine ? before.findIndex(s => played(s) === mine) : -1;
     return i < 0 ? '' : `it plays exactly the same moves on the same board as step ${i + 1}: use another line of the facts, or start later in the line`;
   }
@@ -431,6 +444,14 @@ function makePages(P, win = {}) {
   const checkPrompt = (route, facts, steps, i, known) => lookPrompt(L.CHECK, route, facts, steps, i, known), findPrompt = (route, facts, steps, i) => lookPrompt(L.FIND, route, facts, steps, i);
   // The mistakes of an answer to findPrompt, in words for the one who repairs them, or ''.
   const found = d => (Array.isArray(d.mistakes) ? d.mistakes : []).filter(isObj).slice(0, 4).map(m => [m.quote, m.truth].map(x => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim())).filter(m => m[1]).map(([q, truth]) => `"${cut(q, 200)}": ${cut(truth, 300)}`).join(' / ');
+  const planPrompt = (route, facts, notes, had) => fill(L.PLAN, { hobby: route.hobby || route.goal, goal: route.goal, level: route.level, level_rule: L.LEVEL_RULES[route.level], knows: route.knows.join('; ') || 'nothing said',
+    notes: cut(notes, 3000) || 'none', facts: factsPart(route, facts), had: jd(had), kind_rules: L.KINDS[route.kind].rules });
+  // The three rows of an answer to planPrompt, in words for the writer, or [].
+  function planned(d) {
+    const word = (v, most) => cut((typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim(), most);
+    const rows = (Array.isArray(d.plan) ? d.plan : []).filter(isObj).slice(0, 3).map(p => [word(p.teach, 300), word(p.do, 300), word(p.facts, 600)]);
+    return rows.length === 3 && rows.every(r => r[0] && r[1]) ? rows.map(([teach, todo, sure], i) => `Step ${i + 2}: ${teach} The learner: ${todo}${sure ? ` Right for sure: ${sure}` : ''}`) : [];
+  }
   function lookPrompt(prompt, route, facts, steps, i, known) {
     return fill(prompt, { goal: route.goal, level: route.level, level_rule: L.LEVEL_RULES[route.level], facts: factsPart(route, facts), before: jd(steps.slice(0, i).map(s => ({ title: s.title, do: s.do }))),
       step: jd(steps[i]), known: known ? `Surely wrong: ${known.replace(/\.+$/, '')}. Repair that.` : '', board: board(steps[i])[1] ? `The rules of chess, by a computer, so this is true: ${board(steps[i])[1]}\n` : '', knows: route.knows.length ? ` Also wrong: teaching something they can already do: ${route.knows.join('; ')}.` : '', shape: L.SHAPES[route.kind] });
@@ -555,7 +576,10 @@ function makePages(P, win = {}) {
     }
     for (let attempt = 0; attempt < 3 && !steps.length; attempt++) if (!await write(false, 1)) return;  // step 1, fast
     if (!steps.length) throw new Oops('That lesson came out weird. Try again, or say the topic another way.');
-    const next = (Array.isArray(whole.plan) ? whole.plan : []).filter(p => typeof p === 'string' && p.trim()).map(p => cut(p.trim(), 300)).slice(0, 3);
+    let next = (Array.isArray(whole.plan) ? whole.plan : []).filter(p => typeof p === 'string' && p.trim()).map(p => cut(p.trim(), 300)).slice(0, 3);
+    if (!w.practice && !source && !pics.length) {  // a better plan by the model that checks. With their own material the plan is the material
+      try { const better = planned(await ask(planPrompt(route, facts, w.notes, steps[0]), THINK, 35, 9000, 'checker')); if (better.length) next = better; } catch (e) { console.info('no plan was made', String(e?.message || e).slice(0, 200)); }
+    }
     for (const think of [THINK, false, false]) {  // the others, with time to think. What is still missing is asked for again without it
       try { if (!await write(think, 4, [...steps], next)) return; } catch (e) { if (!think && steps.length === 1) throw e; }
       if (steps.length >= 4) break;
@@ -666,7 +690,7 @@ function makePages(P, win = {}) {
   }
   const lessonLive = async (body, on) => { try { await live(body, on); } catch (e) { if (e instanceof Oops) throw e; console.error(e); throw new Oops('Something broke on my side. Try again.'); } };
   const status = async () => ({ key: ready(active()), voice: { note: 'On this web page Alien talks with the voice of your browser. Alien’s own voice, and a voice of your own, are in the app on your computer.' } });
-  return { api, live: lessonLive, status, cleanRoute, openingOf, problem, repeated, findPrompt, found, board, partsReader, state: async () => state(), parse, pictures, hide, baseOf, variants, chat, text, number, options, devices, usable, cleanPlan, cleanMoves, cleanTongue, cleanStep, cleanLesson };
+  return { api, live: lessonLive, status, cleanRoute, openingOf, problem, repeated, findPrompt, found, planPrompt, planned, board, partsReader, state: async () => state(), parse, pictures, hide, baseOf, variants, chat, text, number, options, devices, usable, cleanPlan, cleanMoves, cleanTongue, cleanStep, cleanLesson };
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = { makePages };
 else window.Pages = makePages(window.PROMPTS, window);

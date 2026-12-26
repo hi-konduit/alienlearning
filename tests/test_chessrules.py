@@ -66,6 +66,17 @@ class ChessRules(unittest.TestCase):
         self.assertIn("as step 2", lesson.repeated(step("x"), [step("x", 3), step("y")]))
         self.assertEqual(lesson.repeated(step("x"), [step("x", 3), {"title": "no tool"}]), "")
 
+    def test_the_board_says_where_a_check_comes_from_and_if_it_is_mate(self):
+        said = lambda fen, *moves: lesson.board({"tool": {"type": "chess", "fen": fen, "line": [{"move": m, "why": "x"} for m in moves]}})[1]
+        words = said("1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1", "Rd1+", "Ke7")
+        self.assertIn("The checks: Rd1+ along the d-file. No move of this line is mate.", words)
+        self.assertIn("Rh8# along row 8, from the side. All moves", said("4k3/8/4K3/8/8/8/8/7R w - - 0 1", "Rh8#"))
+
+    def test_the_same_code_twice_is_no_new_step(self):
+        step = lambda *calls: {"tool": {"type": "code", "tests": [{"call": c, "want": "1"} for c in calls]}}
+        self.assertIn("as step 1", lesson.repeated(step("a(1)", "a(2)"), [step("a(2)", "a(1)")]))
+        self.assertEqual(lesson.repeated(step("a(1)", "a(3)"), [step("a(2)", "a(1)")]), "")
+
     def test_a_cutting_rule_that_can_not_be_kept_is_caught(self):
         step = lambda task, n, total: {"do": "Cut it.", "tool": {"type": "timeline", "task": task, "total": total, "shots": [{"name": "a", "secs": 5}] * n}}
         for task, n, total, bad in (("Trim every shot to 2 seconds or less.", 4, 20, True), ("Hook first, no shot longer than 2.5 seconds.", 8, 30, True), ("No shot longer than 2.5 seconds.", 8, 20, False), ("The first shot runs about 1.5 seconds.", 4, 12, False), ("Make it 12 seconds long.", 4, 60, False)):

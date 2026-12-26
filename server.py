@@ -237,6 +237,15 @@ def mistakes(prompt):
     return lesson.found(ask(prompt, think=False, tokens=2000, timeout=40, job="checker"))
 
 
+def outline(prompt):
+    """A better plan for the steps after the first, or [] when none came: then the writer has its own."""
+    try:
+        return lesson.planned(ask(prompt, think=THINK, tokens=9000, timeout=35, job="checker"))
+    except Oops as e:
+        print("no plan was made:", e, file=sys.stderr, flush=True)
+        return []
+
+
 def look_again(prompt):
     """The strict check of a step. When thinking takes all the room, or the repaired step is missing, it is asked once more without."""
     try:
@@ -361,6 +370,8 @@ def lesson_parts(b):
         if attempt == 2:
             raise Oops("That lesson came out weird. Try again, or say the topic another way.")
     plan = [p.strip()[:300] for p in whole.get("plan") or [] if isinstance(p, str) and p.strip()][:3] if isinstance(whole.get("plan"), list) else []
+    if not w["practice"] and not source and not parts:  # with their own material the plan is the material
+        plan = outline(lesson.plan_prompt(route, facts, w["notes"], steps[0])) or plan
     for think in (THINK, False, False):  # the others, with time to think. What is still missing is asked for again without it
         try:
             for got in write(think, 4, had=list(steps), plan=plan):
