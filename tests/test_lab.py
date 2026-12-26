@@ -485,7 +485,7 @@ class Lab(unittest.TestCase):
     def test_broken_code_gets_one_repair(self):
         ai = self.ai()
         p = self.open()
-        ai.replies += [self.plan_with("nope();"), self.plan_with("live.button('Fixed', () => 1);")]
+        ai.replies += [self.plan_with("nope();"), self.plan_with("live.button('Fixed', () => 1); live.draw(g => { g.fillStyle = '#fff'; g.fillRect(9, 9, 90, 90); });")]
         self.to_lab(p, "hum")
         p.wait_for_selector("#start")
         self.assertIn("nope is not defined", json.dumps(ai.requests[-1]["body"]))
@@ -501,6 +501,111 @@ class Lab(unittest.TestCase):
         self.connect(p, "mic"); p.click("#start")
         p.wait_for_selector(".numbers dd:has-text('rms')")
         self.assertEqual(len(ai.requests), 3)
+
+    # ---------- the check before a learner sees a widget ----------
+    BOX = "live.draw(g => { g.fillStyle = '#fff'; g.fillRect(9, 9, 200, 90); });"
+
+    def check(self, p, plans):
+        """Tries these plans, five at a time, and gives what the check said about each."""
+        full = [{"steps": [{}] * 3, "needs": [], "libs": [], "backdrop": None, **x} for x in plans]
+        return p.evaluate("""async plans => { const out = []; for (let i = 0; i < plans.length; i += 5) out.push(...await Promise.all(plans.slice(i, i + 5).map(x => Stage.tryOut(x)))); return out; }""", full)
+
+    def test_the_check_finds_what_is_broken(self):
+        p = self.open()
+        mic = [{"kind": "mic", "streams": {"mic.pitch": {}}}]
+        cases = [
+            ("nothing at all", "", None, "stayed blank"),
+            ("words but no picture", "live.say('hi'); live.button('Go', () => 1);", None, "stayed blank"),
+            ("one flat colour", "live.draw(g => { g.fillStyle = '#ff0000'; g.fillRect(0, 0, 960, 540); });", None, "stayed blank"),
+            ("dark on dark", "live.draw(g => { g.fillStyle = '#0d1a08'; g.fillRect(9, 9, 400, 200); });", None, "stayed blank"),
+            ("a throw at the start", "nope();", None, "nope is not defined"),
+            ("a throw in draw", "live.draw(() => { null.x; });", None, "null"),
+            ("bad grammar", "let let = (", None, ""),
+            ("a throw after a button", self.BOX + "live.button('Go on', () => { missing.next(); });", None, 'After a press on the button "Go on": missing is not defined'),
+            ("a throw after a tap", self.BOX + "live.tap(() => { gone(); });", None, "After a tap on the picture: gone is not defined"),
+            ("a throw in a drag", self.BOX + "live.drag(e => { if (e.state === 'up') gone(); });", None, "gone is not defined"),
+            ("a throw after typing", self.BOX + "live.type('Name', t => { gone(t); });", None, "After typing in the text box: gone"),
+            ("a throw when the note is not clear", self.BOX + "live.on('mic.pitch', e => { e.note.length; });", mic, "When a device sends an empty event"),
+            ("a promise that fails", self.BOX + "(async () => { await 1; gone(); })();", None, "gone is not defined"),
+            ("a step that is not there", self.BOX + "live.step(3, 'now');", None, "live.step(3) but the plan has 3 steps"),
+            ("a step state that is not there", self.BOX + "live.step(0, 'finished');", None, "takes 'now' or 'done'"),
+            ("a stream nobody asked for", self.BOX + "live.on('midi.note', () => 1);", mic, "live.on('midi.note') gets nothing"),
+            ("a fifth button", self.BOX + "'abcde'.split('').forEach(b => live.button(b, () => 1));", None, "fifth button"),
+            ("a sound that is no sound", self.BOX + "live.play('H9');", None, "live.play got notes"),
+            ("a loop without end", self.BOX + "setTimeout(() => { while (true) {} }, 300);", None, "froze"),
+        ]
+        for (name, _, _, says), got in zip(cases, self.check(p, [{"code": code, "needs": needs or []} for _, code, needs, _ in cases])):
+            with self.subTest(name):
+                self.assertFalse(got["ok"], name)
+                self.assertIn(says, got["error"])
+        self.assertEqual(p.evaluate("document.querySelectorAll('iframe, .stage-try').length"), 0)
+
+    def test_the_check_lets_good_widgets_through(self):
+        p = self.open()
+        cases = [
+            ("a picture", self.BOX, {}),
+            ("a thin line", "live.draw(g => { g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(9, 9); g.lineTo(900, 400); g.stroke(); });", {}),
+            ("a picture that comes a second late", "setTimeout(() => {" + self.BOX + "}, 1000);", {}),
+            ("only words over the camera", "live.say('hi');", {"backdrop": "camera"}),
+            ("everything at once", self.BOX + "live.step(2, 'done'); live.tap(() => 1); live.drag(() => 1); live.type('Name', () => live.type(null)); live.play(['C4', 'E4'], { kind: 'soft' }); live.play('kick', { at: 1 }); live.button('Look', async () => { const r = await live.look('ok?'); live.say(r.see); });", {}),
+        ]
+        for (name, _, _), got in zip(cases, self.check(p, [{"code": code, **more} for _, code, more in cases])):
+            with self.subTest(name):
+                self.assertEqual(got, {"ok": True})
+
+    def test_every_ready_recipe_passes_the_check(self):
+        p = self.open()
+        got = p.evaluate("async () => Object.fromEntries(await Promise.all(Recipes.map(async r => [r.id, await Stage.tryOut(r.plan)])))")
+        self.assertGreaterEqual(len(got), 8)
+        self.assertEqual({k: v for k, v in got.items() if not v["ok"]}, {})
+
+    def test_a_widget_that_stays_broken_is_said_and_can_be_built_again(self):
+        ai = self.ai()
+        p = self.open()
+        steps = {"needs": []}
+        ai.replies += [self.plan_with("live.say('hi');", **steps), self.plan_with("live.step(9, 'now');", **steps), self.plan_with(self.BOX, **steps)]
+        self.to_lab(p, "chess")
+        p.wait_for_selector("#problem:has-text('live.step(9)')")
+        self.assertIn("stayed blank", json.dumps(ai.requests[-1]["body"]))
+        self.assertEqual(len(ai.requests), 3)  # the save test, the plan and one repair: never a second repair
+        p.click("#rebuild")
+        p.wait_for_selector("#start:not([disabled])")
+        self.assertEqual(p.locator("#problem").count(), 0)
+        p.click("#start")
+        p.wait_for_selector(".lab-stage iframe")
+
+    def start(self, p, code, **more):
+        p.evaluate("([code, more]) => Coach.live({ title: 'T', steps: [{ title: 'A', do: 'a' }], needs: [], libs: [], code, ...more })", [code, more])
+
+    def test_a_live_widget_that_draws_nothing_says_so(self):
+        p = self.open()
+        self.start(p, "live.button('Draw', () => {" + self.BOX + "});")
+        p.wait_for_selector(".empty:has-text('has not drawn anything')")
+        p.click(".widget-buttons button")
+        p.wait_for_selector(".empty", state="detached")
+        self.start(p, self.BOX)
+        p.wait_for_timeout(7000)
+        self.assertEqual(p.locator(".empty").count(), 0)
+
+    def test_drag_type_and_sound(self):
+        p = self.open()
+        p.evaluate("window.played = []; Sound.play = m => { played.push(m); }; 0")
+        self.start(p, self.BOX + "let n = 0; live.tap(() => live.stat('taps', ++n)); live.drag(e => { if (e.state !== 'down') live.stat(e.state, e.x + ',' + e.y); }); live.type('Your move', t => { live.stat('typed', t); live.play(['C4', 64], { long: 99 }); });")
+        p.wait_for_selector(".typebox input")
+        b = p.locator(".lab-stage").bounding_box()
+        at = lambda x, y: (b["x"] + b["width"] * x, b["y"] + b["height"] * y)
+        p.mouse.move(*at(.25, .5)); p.mouse.down(); p.mouse.move(*at(.5, .5), steps=4); p.mouse.move(b["x"] + b["width"] + 60, at(0, .5)[1]); p.mouse.up()
+        p.wait_for_selector(".stats :text-is('960,270')")   # let go outside: it stays inside the picture
+        self.assertEqual(p.locator(".stats span:text-is('taps')").count(), 0)  # a real drag is no tap
+        p.mouse.click(*at(.5, .5))
+        p.wait_for_selector(".stats span:text-is('taps')")
+        p.fill(".typebox input", "Nf3"); p.keyboard.press("Enter")
+        p.wait_for_selector(".stats :text-is('Nf3')")
+        p.wait_for_selector(".trouble:has-text('sound is off')")
+        self.assertEqual(p.evaluate("played"), [])
+        p.click("#sound"); p.fill(".typebox input", "e4"); p.keyboard.press("Enter")
+        self.until(p, "played.length === 1")
+        self.assertEqual(p.evaluate("[played[0].long, played[0].notes]"), [4, [60, 64]])
 
     def test_without_a_key_the_goal_is_kept_and_recipes_work(self):
         p = self.open()

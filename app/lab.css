@@ -43,6 +43,10 @@ main.slim:has(.end-note) > .tongue { position: static; }
 .lab-stage.plain video { opacity: .35; }
 .numbers { position: relative; margin: 0; padding: 16px; font-size: 1.05rem; overflow-wrap: anywhere; } .numbers dt { font-weight: 700; color: var(--skin-hi); margin-top: 8px; } .numbers dd { margin: 0; }
 .stopped { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px; text-align: center; background: rgba(10, 33, 0, .94); cursor: default; }
+.empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px; text-align: center; cursor: default; }
+.lab-stage.drags { touch-action: none; }  /* a finger draws here; the page scrolls beside it */
+.typebox { width: 100%; max-width: 640px; } .typebox[hidden] { display: none; }
+.warn #problem { margin: 8px 0 12px; overflow-wrap: anywhere; }
 .ask-look { background: var(--gum); border: 3px solid var(--skin); border-radius: 1.6rem; padding: 16px 20px; text-align: center; display: flex; flex-direction: column; gap: 10px; }
 .stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; } .stats:empty { display: none; }
 .stats > div { display: flex; flex-direction: column; align-items: center; background: var(--gum); border-radius: 1rem; padding: 6px 18px; min-width: 100px; }

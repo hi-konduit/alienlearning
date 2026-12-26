@@ -45,12 +45,21 @@ python3 tests/fake_ai.py 8499
 
 ## Live Lab
 Say what you want to learn, and Alien coaches you live with what you have connected: camera, microphone, MIDI keyboard, game controller, Arduino or other serial board, USB controls, Bluetooth sensors, phone motion or the computer keyboard. The AI plans the steps and writes a small live widget for your goal.
-- **Ready without AI:** scan a cube, push-ups, play the keys, keep a beat, show your work.
+- **Ready without AI:** scan a cube, the Alien Gambit in chess, your first chords on a piano, launch a moon, push-ups, play the keys, keep a beat, show your work.
+- **No device needed:** you can also tap, drag and type on the picture itself.
+- **The toolbelt:** the AI does not write the rules of chess or the maths of a 3D picture itself. It uses tested helpers that are in this repository (`app/tools`): chess (with [chess.js](https://github.com/jhlywa/chess.js), BSD-2), music and sound, 3D and falling things, graphs and drawings, quizzes and timers, and the cube.
+- **Alien tests its own widget first:** it runs out of sight for a few seconds while the app presses, taps, drags and types. A crash, a freeze, a blank picture or a wrong step gets one repair by the AI. If that fails too, you are told what went wrong and can build it again.
 - **You are in charge:** nothing opens before you press Connect, and Stop turns everything off. Alien only listens to devices and never sends anything to them.
 - **Pictures:** body and hand tracking run on this computer. A picture goes to the AI only after you say yes.
-- **The widget is locked in:** it runs in a sandbox with no internet, no files and no way to the rest of the app. Alien tries it first, and stops it when it freezes. The details are in [LAB.md](LAB.md).
+- **The widget is locked in:** it runs in a sandbox with no internet, no files and no way to the rest of the app. Alien stops it when it freezes. The details are in [LAB.md](LAB.md).
 - **Browsers:** Chrome and Edge can use all of it. Firefox and Safari can't use some devices, and Alien says which. Phones need a secure (https) page for the camera, which the app does not have.
 - **Body and hand tracking** needs one download of 27 MB: `python3 tools/get_vision.py`
+
+## The try-out copy for the web
+`docs/` is a copy of the app without a server, for GitHub Pages: open it and the ready lessons work at once, with no key. `python3 tools/build_pages.py` makes it again after a change.
+- **New lessons there need your own AI key**, from OpenRouter, OpenAI or another AI that answers web pages. The key stays in that browser tab, or in that browser if you tick "Remember it in this browser". It is only sent to the AI you picked.
+- **A Hack Club AI key does not work there.** Hack Club AI does not answer web pages, and its rules do not allow a public proxy. Use it in the app on your computer.
+- Body and hand tracking, Alien's own voice, drawings, PDFs and YouTube lessons also need the app on a computer.
 
 ## Alien's voice
 Alien talks as a hyped Space Alien. The voice is Piper plus our own effect (`alien_voice.py`), made on this PC in well under a second. It needs one file:
