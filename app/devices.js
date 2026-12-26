@@ -192,6 +192,7 @@ window.Devices = (() => {
   // ---------- pose and hands ----------
   let found = null, eyes = null, broken = '', seen = [], took = 0;
   async function vision() {
+    if (window.Pages) return { ok: false, why: 'Body and hand tracking only works in the app on your computer. The rest of the camera works here.' };
     found ??= Promise.all(VISION.map(f => fetch('/vision/' + f, { method: 'HEAD' }).then(r => r.ok, () => false))).then(all => {
       if (all.every(Boolean)) return { ok: true, why: '' };
       found = null;  // it may be installed in a moment

@@ -1,295 +1,263 @@
-"""The static copy for GitHub Pages: its build, the prompts, and the page in a real browser under a sub-folder.
-The browser part is skipped where Playwright or its browser is not installed. Nothing here calls a real AI."""
-import base64, functools, json, os, random, re, shutil, subprocess, sys, tempfile, threading, time, unittest
-from http.server import BaseHTTPRequestHandler, SimpleHTTPRequestHandler, ThreadingHTTPServer
+"""The copy for GitHub Pages: how it is built, that app/pages.js sends and accepts the same things as the Python side,
+and the copy itself in a real browser, in a folder below another site's name as GitHub does it. Every AI is a pretend one.
+The browser part is skipped where Playwright and its browser are not installed."""
+import copy, functools, json, re, subprocess, sys, tempfile, threading, unittest
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-import test_server  # sets the test folders (ALIEN_CONFIG, ALIEN_CACHE, ALIEN_ENGINE) before server is imported
-from test_server import server, STEP as AI_STEP, LESSON as AI_LESSON, PIC
-import coach, provider
-from fake_ai import Fake, canned
+import test_lab, test_server
+from test_server import LESSON, PIC, STEP, server
+import coach, fake_ai, provider
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import build_pages  # noqa: E402
 
-try:
-    from playwright.sync_api import sync_playwright
-except ImportError:
-    sync_playwright = None
-
-# Files named in index.html that other builders are making right now. A 404 for these is expected today: the
-# captain empties this list once they are in app/. Do not add anything else to it.
-PENDING = ["recipes/alien-gambit.js", "recipes/chords.js", "recipes/orbit.js", "sound.js", "tools/chess.js"]
-IMG = "data:image/jpeg;base64,AAAA"
+SECRET = re.compile(rb"\bsk-[A-Za-z0-9]{6}|/home/[a-z]|\.config/alien")
 
 
-class Tripwire(BaseHTTPRequestHandler):
-    """Another site. Nothing may ever reach it."""
-    hits = []
-
-    def do_GET(self):
-        self.hits.append(self.path)
-        self.send_response(200); self.send_header("Access-Control-Allow-Origin", "*"); self.send_header("Content-Type", "text/javascript"); self.end_headers()
-        self.wfile.write(b"self.GOT = 1")
-
-    do_POST = do_GET
-    do_OPTIONS = do_GET
-
-    def log_message(self, *a):
-        pass
-
-
-class Silent(SimpleHTTPRequestHandler):
-    """A plain static server (like python -m http.server) under a sub-folder, with no special headers."""
-    def log_message(self, *a):
-        pass
-
-
-# ---------- parity list: good and nasty inputs for the Python functions and the ported JavaScript ones ----------
-def parity_cases():
-    rnd = random.Random(7)
-    step = {"title": "T", "say": "s", "do": "d", "tiny": "t", "nickname": "n", "story": "s", "draw": "x", "check": {"q": "q", "options": ["a", "b", "c", "d"], "answer": 2, "why": "w"}}
-    lesson = {"title": "L", "can": ["a", "b", "c"], "steps": [step, step]}
-    have = {k: {"streams": set(v), "options": {}} for k, v in coach.STREAMS.items()}
-    plan = {"title": " T ", "why": "w", "needs": [{"kind": "mic", "streams": ["mic.pitch", "mic.level", "nope"]}, {"kind": "serial", "streams": {"serial.line": {}}}, {"kind": "camera", "streams": {}, "must": False}],
-            "backdrop": "camera", "setup": "s", "steps": [{"title": "a", "say": "s", "do": "d"}, {"title": "b", "do": "e"}], "safety": "", "libs": ["music", "nope", 5], "code": "```js\nconst x = live.lib.music; if (0) live.lib?.paint.q;\n```"}
-    grid = {"rows": 3.9, "cols": 99, "box": {"x": 0.2, "y": 0, "w": 0, "h": 1}}
-    cases = [
-        ("parse", ('<think>\nThe learner wants {something}.\n</think>\n\n{"a": 1}',)),
-        ("parse", ('Here you go:\n```json\n{"a": {"b": "}"}}\n```',)),
-        ("parse", ('x </think> {"a": [1, 2, true, null, -1.5e2]',)),
-        ("parse", ('<think>cut off',)), ("parse", ('[1, 2]',)), ("parse", ('',)), ("parse", ('{"a": 1',)), ("parse", ('no json here',)),
-        ("parse", ('{"a": 1} {"b": 2}',)), ("parse", ('{"s": "\\u00e9\\n\\"q" } tail',)),
-        ("hide", ("sk-secret-123", "bad key sk-secret-123 here")), ("hide", ("abc", "abc")), ("hide", ("", "text")),
-        ("pictures", ([IMG, "javascript:x", IMG, 5, "data:image/svg+xml;base64,AA", "data:image/png;base64,AAAA"], 2)),
-        ("pictures", ("nope", 4)), ("pictures", ([], 4)),
-        ("cleanTongue", ({"lang": "es_MX", "words": [" hola ", "hola", "", 5, "x" * 81, "adios"]},)),
-        ("cleanTongue", ({"lang": "ES_419", "words": [" usted ", "usted", "", 3]},)),
-        ("cleanTongue", ({"lang": "es", "words": []},)), ("cleanTongue", ({"lang": "en", "words": ["hi"]},)), ("cleanTongue", ("es",)),
-        ("cleanTongue", ({"lang": "es", "words": ["a"] * 100},)), ("cleanTongue", ({"words": ["a"]},)),
-        ("cleanMoves", (" R  U R' U' ",)), ("cleanMoves", ("Q",)), ("cleanMoves", (" ".join(["R"] * 17),)), ("cleanMoves", (["R"],)), ("cleanMoves", ("r'2 R''",)),
-        ("cleanStep", (step,)), ("cleanStep", ({**step, "check": {**step["check"], "nope": ["not a", "not b", "c", "not d"]}},)),
-        ("cleanStep", ({**step, "check": {**step["check"], "nope": "x"}},)), ("cleanStep", ({**step, "check": {**step["check"], "nope": ["only one"]}},)),
-        ("cleanStep", ({**step, "check": {**step["check"], "nope": ["", "", "", ""]}},)), ("cleanStep", ({**step, "moves": "R U R' U'"},)),
-        ("cleanStep", ({**step, "moves": "R Q"},)), ("cleanStep", ({**step, "moves": 5},)), ("cleanStep", ({"title": "x"},)),
-        ("cleanStep", ({**step, "check": {**step["check"], "answer": True}},)), ("cleanStep", ({**step, "check": {**step["check"], "answer": 9}},)),
-        ("cleanStep", ({**step, "check": {**step["check"], "options": ["a", "a", "b", "c"]}},)), ("cleanStep", ({**step, "check": {**step["check"], "options": ["a", "b", "c"]}},)),
-        ("cleanStep", ({**step, "title": "  "},)), ("cleanStep", ({**step, "say": 5},)), ("cleanStep", ("nope",)),
-        ("cleanLesson", (lesson,)), ("cleanLesson", ({**lesson, "tongue": {"lang": "fr", "words": ["bonjour"]}},)), ("cleanLesson", ({**lesson, "tongue": "bad"},)),
-        ("cleanLesson", ({**lesson, "steps": [step]},)), ("cleanLesson", ({**lesson, "steps": [step] * 8},)), ("cleanLesson", ({**lesson, "can": "none"},)), ("cleanLesson", ("x",)),
-        ("text", (" a\u0001b\u007f ", 10, False)), ("text", ("abcdef", 3, False)), ("text", (5, 3, False)), ("text", (" ", 3, True)), ("text", ("é" * 10, 5, False)),
-        ("number", (True, 0, 1)), ("number", (5, 0, 1)), ("number", (-5, 0, 1)), ("number", (0.5, 0, 1)),
-        ("options", ("camera.grid", grid)), ("options", ("camera.grid", {"rows": 0, "cols": 2.5, "box": {"x": 0, "y": 0, "w": 0.5, "h": 1, "z": 9}})),
-        ("options", ("camera.grid", "x")), ("options", ("serial.line", {"baud": 7200})), ("options", ("serial.line", {"baud": 115200})),
-        ("options", ("serial.line", {"baud": True})),
-        ("options", ("ble.value", {"services": "heart_rate"})), ("options", ("mic.level", {"rows": 3})),
-        ("devices", ([{"kind": "mic", "name": "Mic 1", "state": "ready", "streams": ["mic.onset"]}, {"kind": "gamepad", "state": "what"}, {"kind": "nope"}, 5, {"kind": "camera", "streams": []}, {"kind": "keys", "streams": "x"}],)),
-        ("devices", ("nope",)), ("devices", ([{"kind": "mic"}] * 50,)),
-        ("clean", (plan, have)), ("clean", ({**plan, "needs": [{"kind": "serial"}], "code": "live.look('x')"}, have)),
-        ("clean", ({**plan, "needs": [], "code": "live.look('x')"}, have)), ("clean", ({**plan, "steps": [{"title": "a", "do": "d"}]}, have)),
-        ("clean", ({**plan, "code": "  "}, have)), ("clean", ({**plan, "code": "x " * 13000}, have)), ("clean", ({**plan, "title": ""}, have)),
-        ("clean", ({**plan, "needs": "x"}, have)), ("clean", ({**plan, "steps": "x"}, have)), ("clean", ("x", have)),
-        ("clean", ({**plan, "needs": [{"kind": "mic", "streams": {"mic.pitch": {"x": 1}}, "why": "to hear", "must": False}], "backdrop": "camera"}, have)),
-    ]
-    clean_have = {k: {"streams": sorted(v["streams"]), "options": v["options"]} for k, v in have.items()}
-    return [(fn, (args[0], clean_have) if fn == "clean" else args) for fn, args in cases]
-
-
-def py_call(fn, args):
-    if fn == "hide":
-        return provider.hide({"key": args[0]}, args[1])
-    if fn == "parse":
-        return provider.parse(args[0])
-    if fn == "pictures":
-        return provider.pictures(*args)
-    if fn == "cleanTongue":
-        return server.clean_tongue(args[0])
-    if fn == "cleanMoves":
-        return server.clean_moves(args[0])
-    if fn == "cleanStep":
-        return server.clean_step(args[0])
-    if fn == "cleanLesson":
-        return server.clean_lesson(args[0])
-    if fn == "text":
-        return coach.text(*args)
-    if fn == "number":
-        return coach.number(*args)
-    if fn == "options":
-        return coach.options(*args)
-    if fn == "devices":
-        return coach.devices(args[0])
-    if fn == "clean":
-        have = {k: {"streams": set(v["streams"]), "options": v["options"]} for k, v in args[1].items()}
-        have = {k: {"streams": set(v["streams"]), "options": v["options"]} for k, v in have.items()}  # what usable() gives
-        return coach.clean(args[0], have)
-    raise KeyError(fn)
-
-
-def js_values(cases):
-    """Run the JavaScript side once for a list of cases. Gives [(ok, value_or_None)]."""
-    run = subprocess.run(["node", "tests/pages.test.js", "jsonl"], input="\n".join(json.dumps(c) for c in cases) + "\n", capture_output=True, text=True, cwd=ROOT, check=True)
-    return [(g["ok"], g.get("value")) for g in map(json.loads, run.stdout.splitlines())]
-
-
-def mixed_out(v):
-    """A cleaned step, lesson or plan with the right answer first and the other options sorted: the shuffle picked another order."""
-    if not isinstance(v, dict): return v
-    if "check" in v: v = {"steps": [v]}
-    if "steps" not in v: return v
-    steps = []
-    for st in v["steps"]:
-        if not isinstance(st, dict) or not isinstance(st.get("check"), dict): steps.append(st); continue
-        c = st["check"]; r = c["answer"]; rest = sorted(c["options"][:r] + c["options"][r + 1:])
-        nc = {**c, "options": [c["options"][r]] + rest, "answer": 0}
-        if "nope" in c: nc["nope"] = [c["nope"][r], *sorted(c["nope"][:r] + c["nope"][r + 1:])]
-        steps.append({**st, "check": nc})
-    return {**v, "steps": steps}
-
-
-def same(a, b):
-    """Equal as JSON. Only the order the shuffle picked is ignored."""
-    return json.loads(json.dumps(a)) == json.loads(json.dumps(b))
+def node(what, cases):
+    """What tests/pages.test.js says about these cases."""
+    out = subprocess.run(["node", "tests/pages.test.js", what], input=json.dumps({"P": build_pages.prompts(), "cases": cases}), capture_output=True, text=True, cwd=ROOT, check=True)
+    return json.loads(out.stdout)
 
 
 class Build(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
-        self.out = self.tmp / "out"
+        t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup)
+        self.out = Path(t.name) / "copy"
 
-    def build(self, out=None):
-        build_pages.build(out or self.out, quiet=True)
-        return out or self.out
+    def test_the_copy_in_the_repository_is_up_to_date(self):
+        names = build_pages.build(self.out)
+        read = lambda at: {f.relative_to(at).as_posix(): f.read_bytes() for f in at.rglob("*") if f.is_file()}
+        made, kept = read(self.out), read(ROOT / "docs")
+        self.assertEqual(sorted(made), names)
+        self.assertEqual(sorted(n for n in made.keys() | kept.keys() if made.get(n) != kept.get(n)), [], "run python3 tools/build_pages.py")
+        self.assertEqual([n for n, raw in made.items() if SECRET.search(raw)], [])
+        for name in ("index.html", "stage.js", "tools/chess.js", "recipes/alien-gambit.js", "pages.js", "prompts.js", ".nojekyll"):
+            self.assertIn(name, made)
+        build_pages.build(self.out)  # over its own folder, nothing old stays
+        self.assertEqual(read(self.out), made)
 
-    def test_building_twice_gives_the_same_bytes(self):
-        a, b = self.build(self.tmp / "a"), self.build(self.tmp / "b")
-        self.build(a)  # over a folder it made itself: emptied and made again
-        files = lambda d: {f.relative_to(d).as_posix(): f.read_bytes() for f in d.rglob("*") if f.is_file()}
-        self.assertEqual(files(a), files(b))
-        self.assertTrue((a / ".nojekyll").exists() and (a / ".static-copy").exists())
-        # build() again over the same folder gives the same bytes too
-        first = files(a); self.build(a); self.assertEqual(files(a), first)
+    def test_a_folder_it_did_not_make_is_left_alone(self):
+        self.out.mkdir(); (self.out / "mine.txt").write_text("mine")
+        with self.assertRaises(SystemExit):
+            build_pages.build(self.out)
+        self.assertEqual([f.name for f in self.out.iterdir()], ["mine.txt"])
 
-    def test_it_refuses_a_folder_it_did_not_make(self):
-        other = self.tmp / "mine"; other.mkdir(); (other / "keep.txt").write_text("my file")
-        with self.assertRaises(SystemExit): build_pages.build(other, quiet=True)
-        self.assertEqual((other / "keep.txt").read_text(), "my file")
-        empty = self.tmp / "empty"; empty.mkdir(); build_pages.build(empty, quiet=True)  # an empty folder is fine
-        self.assertTrue((empty / ".static-copy").exists())
-
-    def test_the_copy_has_only_page_files(self):
-        out = self.build()
-        names = sorted(f.relative_to(out).as_posix() for f in out.rglob("*") if f.is_file())
-        self.assertEqual([n for n in names if Path(n).suffix and Path(n).suffix.lower() not in build_pages.KINDS], [])
-        self.assertFalse([n for n in names if n.endswith((".key", ".wav", ".mp3", ".pdf", ".py", ".md", ".json", ".zip"))], names)
-        self.assertIn("pages.js", names); self.assertIn("prompts.js", names); self.assertNotIn("stage.js", names)
-        for n in names:
-            raw = (out / n).read_bytes()
-            self.assertNotIn(b"/home/", raw, n)
-            self.assertIsNone(re.search(rb"\bsk-[A-Za-z]", raw), n)
-            if n.endswith((".js", ".html", ".css")): self.assertNotIn(b"../", raw, n)  # nothing points out of the copy
-        # no source folder names from this computer
-        home = str(Path.home())
-        for n in names: self.assertNotIn(home.encode(), (out / n).read_bytes(), n)
-
-    def test_index_and_stage_carry_the_server_policies(self):
-        out = self.build()
-        main, stage = build_pages.csp(server)
-        index = (out / "index.html").read_text(); page = (out / "stage.html").read_text()
-        for text, policy in ((index, main), (page, stage)):
-            line = text.split("\n")[3]
-            self.assertEqual(line, f'<meta http-equiv="Content-Security-Policy" content="{build_pages.html.escape(policy, quote=True)}">')
-        self.assertIn("connect-src 'self' data: blob: https: http://localhost:* http://127.0.0.1:*", main)
-        self.assertNotIn("sandbox", stage)
-        order = [index.index(f'<script src="{s}">') for s in ("prompts.js", "pages.js", "app.js")]
-        self.assertEqual(order, sorted(order))
-        for gone in build_pages.SKIP:
-            if gone.startswith(("recipes/", "sound")): self.assertNotIn(f'src="{gone}"', index)
-
-    def test_the_prompts_are_the_real_ones_with_markers(self):
-        out = self.build()
-        P = json.loads((out / "prompts.js").read_text().split("=", 1)[1].rstrip().rstrip(";"))
-        self.assertEqual(P["COACH"], server.COACH); self.assertEqual(P["CODE"], coach.CODE); self.assertEqual(P["LIBS"], list(coach.LIBS))
-        self.assertEqual(P["STREAMS"], {k: list(v) for k, v in coach.STREAMS.items()})
+    def test_every_marker_is_whole_and_no_hack_club_choice(self):
+        P = build_pages.prompts()
         self.assertEqual(sorted(P["PRESETS"]), ["openai", "openrouter", "other"])
-        self.assertNotIn("hackclub", json.dumps(P["PRESETS"]))
-        for k, v in P.items():
-            if isinstance(v, str): self.assertEqual(v.count("@@") % 2, 0, k)  # every marker is closed
-        for k in ("LESSON_HEAD", "LESSON_LEARNER", "LESSON_MATERIAL", "LESSON_FILE", "CTX", "ASK", "FIX", "TEACH", "LOOK", "PLAN_TOP",
-                  "PLAN_REST", "PLAN_LEARNER", "PLAN_BROKEN", "COACH_LOOK"):
-            self.assertRegex(P[k], r"@@[a-z_]+@@", k)
-        # The JS makes the same words as server.make_lesson for a given input.
-        body = {"topic": "Fractions", "level": "A little bit", "notes": "half of a half", "learner": "Learns fast", "images": []}
-        got = []
-        with mock.patch.object(server, "ask", side_effect=lambda c, **k: (got.append(c), AI_LESSON)[1]):
-            server.make_lesson(body)
-        js = subprocess.run(["node", "-e", JS_PROMPT], input=json.dumps({"P": P, "fn": "lesson", "body": body}), capture_output=True, text=True, cwd=ROOT, check=True).stdout
-        self.assertEqual(json.loads(js), got[0])
-        body2 = {"question": "why?", "lesson": "L", "step": {"title": "t", "say": "s"}, "extra": "x"}
-        with mock.patch.object(server, "ask", side_effect=lambda c, **k: (got.clear(), got.append(c), {})[2]):
-            server.answer(body2)
-        js = subprocess.run(["node", "-e", JS_PROMPT], input=json.dumps({"P": P, "fn": "ask", "body": body2}), capture_output=True, text=True, cwd=ROOT, check=True).stdout
-        self.assertEqual(json.loads(js), got[0])
+        for name, words in P.items():
+            for text in [words] if isinstance(words, str) else words.values() if isinstance(words, dict) else words if isinstance(words, (list, tuple)) else []:
+                if isinstance(text, str):
+                    self.assertEqual(re.sub(r"@@\w+@@", "", text).count("@@"), 0, name)
 
 
-def fake_lesson(content, got):
-    got.append(content)
-    return AI_LESSON  # the second try also sends, so keep only the first
+class SameAsPython(unittest.TestCase):
+    def test_the_same_words_go_to_the_ai(self):
+        step = {**STEP, "title": "Ünï “quotes” 🎹", "say": "two\nlines \"here\"", "do": "@@level@@ $& \\ x" * 90, "pic": {"svg": "<svg/>"}}
+        here = {"lesson": "Piano " * 40, "step": step, "extra": "The cube: R U"}
+        text = "data:text/plain;base64,aMOpbGxvIPCfjrk="
+        keys, mic = {"kind": "keys", "state": "ready"}, {"kind": "mic", "name": 'My "mic" é\u0001', "state": "ask", "streams": ["mic.pitch"]}
+        cases = [
+            ["lesson", {"topic": " Piano "}], ["lesson", {"topic": "Piano", "level": "Quite a lot", "learner": "Likes frogs"}],
+            ["lesson", {"topic": "Old mistakes", "mode": "practice", "learner": "x" * 3000}],
+            ["lesson", {"notes": " My notes @@topic@@ $1 "}], ["lesson", {"topic": "", "images": [PIC, PIC]}],
+            ["lesson", {"topic": "T", "notes": "n", "images": [PIC], "files": [{"name": "a.txt", "data": text}, {"name": "b.md", "data": text}]}],
+            ["lesson", {"topic": "🎹" * 200, "level": "é" * 300, "files": [{"data": text}]}],
+            ["ask", {**here, "question": " why? "}], ["ask", {"question": "why?"}],
+            ["fix", {**here, "picked": "a", "right": "c", "learner": "Likes frogs"}], ["fix", {"step": step}],
+            ["teach", {**here, "text": "it goes up"}],
+            ["look", {**here, "images": [PIC]}], ["look", {**here, "images": [PIC, PIC, "http://x/y.png"]}],
+            ["coach/plan", {"goal": "Chess"}], ["coach/plan", {"goal": "Piano", "devices": [keys, mic, {"kind": "nope"}, 5], "learner": "Likes frogs"}],
+            ["coach/plan", {"goal": "Piano", "devices": [mic], "broken": {"code": "live.x();\n// @@goal@@", "error": "live.x is not a function"}}],
+            ["coach/look", {"goal": "Draw", "step": {"title": "a é", "do": "b"}, "question": "Is it round?", "images": [PIC], "facts": {"n": 1.5, "list": [1, None, True]}}],
+            ["coach/look", {"goal": "Draw", "step": "just words", "question": "x" * 900, "images": [PIC, PIC]}],
+        ]
+        want = []
+        for path, body in cases:
+            got = []
+            with mock.patch.object(server, "ask", side_effect=lambda content, **k: got.append(content) or {}):
+                try:
+                    server.ROUTES["/api/" + path](copy.deepcopy(body))
+                except provider.Oops:
+                    pass
+            want.append(got[0])
+        for (path, body), ours, theirs in zip(cases, want, node("prompts", cases)):
+            with self.subTest(path, body=str(body)[:60]):
+                self.assertEqual(theirs, ours)
+
+    def test_the_same_answers_are_taken_and_refused(self):
+        c, have = STEP["check"], {k: list(v) for k, v in coach.STREAMS.items() if k != "serial"}
+        plan = {"title": " T ", "why": "w", "needs": [{"kind": "mic", "streams": ["mic.pitch", "nope"]}, {"kind": "serial", "streams": {"serial.line": {}}}], "backdrop": "camera",
+                "steps": [{"title": "a", "say": "s", "do": "d"}, {"title": "b", "do": "e"}], "libs": ["music", "nope", 5], "code": "```js\nconst x = live.lib?.paint;\n```"}
+        quiz = lambda **more: {**STEP, "check": {**c, **more}}
+        cases = [["parse", t] for t in (
+            '{"a": 1}', '<think>\nIt wants {something}.\n</think>\n{"a": 1}', 'x </think> {"a": [1, 2]}', '<think>cut off {"a": 1}', 'Here:\n```json\n{"a": {"b": "}"}}\n```', 'Okay {"a": "\\"}"} done',
+            '{"a": "two\nlines\tand a tab"}', '{"a": 1} {"b": 2}', '{"a": 1', "[1, 2]", "", "no", '{"a": nope}', '{"code": "a\\\\"}')]
+        cases += [["cleanTongue", t] for t in ({"lang": "es_MX", "words": [" hola ", "hola", "", 5, "x" * 81, "adios"]}, {"lang": "en", "words": ["hi"]}, {"lang": "es", "words": []}, {"words": ["a"]}, "es", None, {"lang": "es", "words": ["a"] * 99})]
+        cases += [["cleanMoves", m] for m in (" R  U R' U' ", "Q", " ".join("R" * 17), ["R"], "r'2 R''", "", None)]
+        cases += [["cleanStep", s] for s in (STEP, quiz(nope=["not a", "not b", "c", "not d"]), quiz(nope="x"), quiz(nope=["one"]), quiz(nope=[None, "", "", ""]), {**STEP, "moves": "R U"}, {**STEP, "moves": 5}, quiz(options=[1, 2, 3], answer=0),
+                  quiz(answer=True), quiz(answer=9), quiz(answer=-1), quiz(answer="2"), quiz(options=["a", "a", "b"]), quiz(options=["a", "b"]), {**STEP, "title": " "}, {**STEP, "say": 5}, {"title": "x"}, "nope", None)]
+        cases += [["cleanLesson", d] for d in (LESSON, {**LESSON, "tongue": {"lang": "fr", "words": ["bonjour"]}}, {**LESSON, "tongue": "x"}, {**LESSON, "can": ["a"] * 5}, {**LESSON, "steps": [STEP]}, {**LESSON, "steps": [STEP] * 8}, {**LESSON, "title": ""}, "x")]
+        cases += [["options", s, o] for s, o in (("camera.grid", {"rows": 3.9, "cols": 99, "box": {"x": .2, "y": 0, "w": 0, "h": 1}}), ("camera.grid", {"rows": True, "box": {"x": 0, "y": 0, "w": .5, "h": 1, "z": 9}}), ("camera.grid", "x"),
+                  ("serial.line", {"baud": 7200}), ("serial.line", {"baud": 9600}), ("ble.value", {"services": ["heart_rate", "x" * 41, 7, -1, 65536, "a b"]}), ("mic.level", {"rows": 3}))]
+        cases += [["devices", d] for d in ([{"kind": "mic", "name": "Mic", "state": "ready", "streams": ["mic.onset"]}, {"kind": "gamepad", "state": "what"}, {"kind": "nope"}, 5, {"kind": "camera", "streams": []}], "x", [{"kind": "mic"}] * 50)]
+        cases += [["cleanPlan", {**plan, **more}, have] for more in ({}, {"needs": []}, {"needs": [], "code": "live.look('x')"}, {"needs": [{"kind": "serial"}]}, {"needs": [{"kind": "camera", "must": False}]}, {"needs": "x"}, {"steps": "x"},
+                  {"steps": [{"title": "a", "do": "d"}]}, {"steps": [{"title": "a", "do": "d"}] * 12}, {"code": " "}, {"code": "x" * 25000}, {"title": 5}, {"libs": None}, {"setup": "a\u0000b", "safety": "s" * 999})]
+        ours = {"parse": provider.parse, "cleanTongue": server.clean_tongue, "cleanMoves": server.clean_moves, "cleanStep": server.clean_step, "cleanLesson": server.clean_lesson, "options": coach.options,
+                "devices": coach.devices, "cleanPlan": lambda d, have: coach.clean(d, {k: set(v) for k, v in have.items()})}
+
+        def plain(v):
+            """Without the order the shuffle picked."""
+            if isinstance(v, dict) and "options" in v and "answer" in v:
+                nope = v.get("nope") or [""] * len(v["options"])
+                return {**v, "options": sorted(zip(v["options"], nope)), "answer": v["options"][v["answer"]], "nope": None}
+            return {k: plain(x) for k, x in v.items()} if isinstance(v, dict) else [plain(x) for x in v] if isinstance(v, list) else v
+        for (fn, *inputs), theirs in zip(cases, node("answers", cases)):
+            with self.subTest(fn, inputs=str(inputs)[:100]):
+                try:
+                    want = {"value": ours[fn](*copy.deepcopy(inputs))}
+                except (KeyError, TypeError, ValueError, AttributeError):
+                    want = None
+                self.assertEqual(plain(theirs), plain(want))
 
 
-JS_PROMPT = r"""
-const { makePages } = require('./app/pages.js');
-const { P, fn, body } = JSON.parse(require('fs').readFileSync(0, 'utf8'));
-const sent = [];
-const message = text => ({ choices: [{ message: { content: text } }] });
-global.fetch = async (url, o) => {
-  const m = JSON.parse(o.body).messages[1].content;
-  if (typeof m === 'string' && m.length < 80) return new Response(JSON.stringify(message('{"ok": true}')), { status: 200 });  // the probe
-  sent.push(m);
-  const step = { title: 'T', say: 's', do: 'd', tiny: 't', nickname: 'n', story: 's', draw: 'x', check: { q: 'q', options: ['a', 'b', 'c'], answer: 1, why: 'w' } };
-  return new Response(JSON.stringify(message(JSON.stringify({ title: 'L', can: ['a', 'b', 'c'], steps: [step, step] }))), { status: 200 });
-};
-global.localStorage = {}; global.window = {};
-const pages = makePages(P, {});
-(async () => {
-  const st = await pages.api('provider', { preset: 'other', base: 'https://example.test/v1', model: 'm', key: 'sk-test-1234', remember: false });
-  if (!st.ready) throw new Error('not ready');
-  if (fn === 'lesson') await pages.api('lesson', body);
-  else await pages.api('ask', body);
-  console.log(JSON.stringify(sent[0]));
-  process.exit(0);
-})().catch(e => { console.error(e.message); process.exit(1); });
-"""
+class Static(SimpleHTTPRequestHandler):
+    """GitHub Pages in short: files only, below /alien, and no safety headers."""
+    asked = []
+
+    def do_GET(self):
+        self.asked.append(self.path)
+        if not self.path.startswith("/alien/"):
+            return self.send_error(404)
+        self.path = self.path.removeprefix("/alien")
+        super().do_GET()
+
+    def do_POST(self):
+        self.asked.append("POST " + self.path); self.send_error(405)
+
+    def log_message(self, *a):
+        pass
 
 
-class Parity(unittest.TestCase):
-    def test_the_same_inputs_give_the_same_result_or_both_refuse(self):
-        cases = parity_cases()
-        self.assertGreaterEqual(len(cases), 40)
-        self.assertEqual(len({fn for fn, _ in cases}), 12)
-        got = js_values([{"fn": fn, "args": args} for fn, args in cases])
-        refused = 0
-        for (fn, args), (ok, value) in zip(cases, got):
-            try:
-                want = py_call(fn, args)
-            except Exception:
-                self.assertFalse(ok, f"{fn} {args!r:.120}: Python refused, JavaScript did not")
-                refused += 1
-                continue
-            self.assertTrue(ok, f"{fn} {args!r:.120}: Python said {want!r:.120}, JavaScript refused")
-            self.assertTrue(same(mixed_out(want), mixed_out(value)), f"{fn} {args!r:.120}: {want!r:.200} != {value!r:.200}")
-        self.assertGreaterEqual(refused, 20)  # nasty inputs really are refused, not quietly dropped
+class OpenAI(fake_ai.Handler):
+    """The pretend AI, but it answers web pages, as OpenRouter and OpenAI do."""
+    def end_headers(self):
+        self.send_header("Access-Control-Allow-Origin", "*"); self.send_header("Access-Control-Allow-Headers", "authorization, content-type")
+        super().end_headers()
 
-    def test_shuffle_moves_the_answer_and_keeps_it_right(self):
-        cases = [{"fn": "cleanStep", "args": [{"title": "T", "say": "s", "do": "d", "tiny": "t", "nickname": "n", "story": "s", "draw": "x",
-                  "check": {"q": "q", "options": ["a", "b", "c", "d"], "answer": 2, "why": "w", "nope": ["n1", "n2", "n3", "n4"]}}]} for _ in range(30)]
-        got = js_values(cases)
-        spots = set()
-        for _, step in got:
-            c = step["check"]; self.assertEqual(c["options"][c["answer"]], "c"); spots.add(c["answer"])
-            self.assertEqual(dict(zip(c["options"], c["nope"])), {"a": "n1", "b": "n2", "c": "", "d": "n4"})
-        self.assertGreater(len(spots), 1)
+    def do_OPTIONS(self):
+        self.send_response(204); self.send_header("Content-Length", "0"); self.end_headers()
+
+
+@unittest.skipUnless(test_lab.sync_playwright, "Playwright is not installed")
+class InTheBrowser(unittest.TestCase):
+    launch = classmethod(test_lab.Lab.launch.__func__)
+    until, run_widget, to_lab, connect = (getattr(test_lab.Lab, n) for n in ("until", "run_widget", "to_lab", "connect"))
+    # The walls around AI code hold here too, where a meta tag has to do the work of the server's headers.
+    for name in ("test_widget_code_can_not_get_out", "test_the_policy_holds_even_without_the_second_lock", "test_the_frame_can_not_be_steered_to_another_site", "test_every_ready_recipe_passes_the_check"):
+        locals()[name] = getattr(test_lab.Lab, name)
+    del name
+
+    @classmethod
+    def setUpClass(cls):
+        cls.play = test_lab.sync_playwright().start(); cls.addClassCleanup(cls.play.stop)
+        try:
+            cls.browser = cls.launch()
+        except Exception:
+            raise unittest.SkipTest("Playwright has no browser here")
+        cls.addClassCleanup(cls.browser.close)
+        t = tempfile.TemporaryDirectory(); cls.addClassCleanup(t.cleanup)
+        build_pages.build(Path(t.name) / "copy")
+        s, wire = (ThreadingHTTPServer(("127.0.0.1", 0), h) for h in (functools.partial(Static, directory=t.name + "/copy"), test_lab.Tripwire))
+        for x in (s, wire):
+            threading.Thread(target=x.serve_forever, daemon=True).start()
+            cls.addClassCleanup(x.server_close); cls.addClassCleanup(x.shutdown)
+        cls.url, cls.away = f"http://localhost:{s.server_address[1]}/alien", f"127.0.0.1:{wire.server_address[1]}"
+
+    def setUp(self):
+        test_lab.Tripwire.hits.clear(); Static.asked.clear()
+        p = mock.patch.object(test_lab, "URL", self.url); p.start(); self.addCleanup(p.stop)
+
+    def ai(self):
+        ai = fake_ai.Fake(key="sk-pretend-1"); ai.server.RequestHandlerClass = type("H", (OpenAI,), {"ai": ai})
+        ai.start(); self.addCleanup(ai.stop)
+        return ai
+
+    def open(self, script="", also=""):
+        c = self.browser.new_context(viewport={"width": 1280, "height": 720}, permissions=["camera", "microphone", "midi"]); self.addCleanup(c.close)
+        c.add_init_script(test_lab.START)
+        if script:
+            c.add_init_script(script)
+        p = c.new_page(); p.set_default_timeout(15000)
+        errors, self.other = [], []
+        p.on("pageerror", lambda e: errors.append(str(e))); self.addCleanup(lambda: self.assertEqual(errors, []))
+
+        def stop(r):
+            self.other.append(r.request.url); r.abort()
+        p.route(lambda u: not u.startswith(self.url) and self.away not in u and not (also and u.startswith(also)), stop)
+        p.goto(self.url + "/")
+        p.wait_for_selector("nav.teeth")
+        return p
+
+    def set_up_ai(self, p, ai, remember=False):
+        p.click("#settings"); p.wait_for_selector("#aiform")
+        if p.input_value("[name=preset]") != "other":  # else it is the saved one, and this changes it
+            p.select_option("[name=preset]", "other")
+        p.fill("[name=base]", ai.url); p.fill("[name=key]", "sk-pretend-1"); p.fill("[name=model]", "fake-small")
+        p.set_checked("[name=remember]", remember)
+        p.click("#aiform .btn.go"); p.wait_for_selector("#ainote:has-text('It works')")
+        p.click("[data-x]")
+
+    def test_it_works_at_once_without_a_key(self):
+        p = self.open()
+        p.evaluate("tab = 'roux'; home()"); p.wait_for_selector(".course svg")
+        p.evaluate("teach(Roux.lessons[0], 0)"); p.wait_for_selector("#did"); p.click("#home")
+        self.to_lab(p); p.click("text=The Alien Gambit"); p.wait_for_selector("#start"); p.click("#start"); p.wait_for_selector(".lab-stage iframe")
+        p.wait_for_timeout(1000); p.click("#stop"); p.wait_for_selector("#again")
+        self.assertEqual([a for a in Static.asked if not a.startswith("/alien/") or "/api/" in a or "/vision/" in a], [])  # nothing asks for a server
+        self.assertEqual([u for u in self.other if "youtube" not in u and "ytimg" not in u], [])
+        p.click("#home"); self.to_lab(p, "underwater basket weaving")
+        self.assertIn("needs an AI key", p.inner_text("#labwhy"))
+
+    def test_hack_club_is_named_and_sends_nothing(self):
+        p = self.open()
+        p.click("#settings"); p.wait_for_selector("#aiform")
+        self.assertEqual(p.input_value("[name=preset]"), "openrouter"); self.assertFalse(p.is_visible("#nope"))
+        self.assertIn("voice of your browser", p.inner_text("#voice"))
+        p.select_option("[name=preset]", "hackclub")
+        self.assertIn("does not work on this web page", p.inner_text("#nope")); self.assertFalse(p.is_visible("[name=key]")); self.assertFalse(p.is_visible("#aiform .btn.go"))
+        p.select_option("[name=preset]", "openrouter"); self.assertTrue(p.is_visible("[name=key]"))
+        self.assertEqual(self.other, [])
+
+    def test_a_key_of_your_own_makes_lessons_and_labs(self):
+        ai = self.ai(); p = self.open(also=ai.url)
+        self.set_up_ai(p, ai)
+        ai.replies.append(LESSON)
+        p.evaluate("cook({ topic: 'Knots', level: 'Nothing yet' })"); p.wait_for_selector("#did")
+        self.assertIn("Topic: Knots", ai.requests[-1]["body"]["messages"][1]["content"])
+        # A broken widget is caught by the check and repaired once.
+        plan = {**fake_ai.DRAWING, "needs": [], "backdrop": None}
+        ai.replies += [{**plan, "code": "nope();"}, {**plan, "code": "live.button('Fixed', () => 1); live.draw(g => { g.fillStyle = '#fff'; g.fillRect(9, 9, 90, 90); });"}]
+        p.click("#home"); self.to_lab(p, "knots"); p.wait_for_selector("#start:not([disabled])")
+        self.assertIn("nope is not defined", ai.requests[-1]["body"]["messages"][1]["content"])
+        p.click("#start"); p.wait_for_selector(".widget-buttons >> text=Fixed"); p.click("#stop")
+        self.assertEqual({r["auth"] for r in ai.requests}, {"Bearer sk-pretend-1"})
+        # The key is in this tab only. Then it is remembered, and then removed.
+        self.assertNotIn("sk-pretend", p.evaluate("JSON.stringify(localStorage)"))
+        p.reload(); self.until(p, "hasKey")
+        self.set_up_ai(p, ai, remember=True); self.assertIn("sk-pretend", p.evaluate("JSON.stringify(localStorage)"))
+        p.click("#settings"); p.click("[data-rm]"); p.click("[data-rm]"); p.wait_for_selector("text=No AI is set up yet")
+        self.assertNotIn("sk-pretend", p.evaluate("JSON.stringify([localStorage, sessionStorage])")); self.assertFalse(p.evaluate("hasKey"))
+
+    def test_an_ai_that_does_not_answer_web_pages_is_said_plainly(self):
+        ai = fake_ai.Fake().start(); self.addCleanup(ai.stop); p = self.open(also=ai.url)
+        p.click("#settings"); p.select_option("[name=preset]", "other"); p.fill("[name=base]", ai.url); p.fill("[name=model]", "m"); p.click("#aiform .btn.go")
+        p.wait_for_selector("#ainote:has-text('allows web pages to use it')")
+        self.assertEqual(p.locator(".brains li").count(), 0)
 
 
 if __name__ == "__main__":

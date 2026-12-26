@@ -18,7 +18,7 @@ function when(iso) {
   return `${day} at ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
 }
 async function api(path, body) {
-  if (window.Pages) return Pages.api(path, body);  // the static copy, with no server
+  if (window.Pages) return Pages.api(path, body);  // the web copy has no server: app/pages.js
   let r;
   try { r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
   catch { throw new Error('Alien Learning is not running. Open it again from your apps.'); }
@@ -75,10 +75,10 @@ const picture = p => `<img class="pic" alt="${esc(p.alt)}" src="data:image/svg+x
 function showDrawing(box, lesson, s) {
   const put = html => { if (box.isConnected) box.innerHTML = html; };
   if (s.pic) return put(picture(s.pic));
-  if (!hasKey) return put('<p class="note">I need your Hack Club key to draw this. Paste it in Settings.</p>');
+  if (!hasKey && !window.Pages) return put('<p class="note">I need an AI key to draw this. Paste one in Settings.</p>');
   put('<div class="load" role="progressbar" aria-label="Drawing"><i></i></div><p class="note">I’m drawing this one, and I check it before you see it. That can take a few minutes. Don’t wait for me: carry on!</p>');
   drawStep(lesson, s).then(p => put(picture(p)), e => {
-    put(`<p>${esc(e.message)}</p><button class="btn">Draw it again</button>`);
+    put(`<p>${esc(e.message)}</p>${window.Pages ? '' : '<button class="btn">Draw it again</button>'}`);
     const b = $('.btn', box); if (b) b.onclick = x => { x.stopPropagation(); showDrawing(box, lesson, s); };
   });
 }
@@ -443,7 +443,7 @@ function teach(lesson, i, detour, instead) {
 }
 async function mixUp(lesson, i, s, picked, way) {
   const back = () => { teach(lesson, i); $('#stuck').click(); }, sorry = why => teach(lesson, i, undefined, { way, why });
-  if (!hasKey) return sorry('I need your Hack Club key to build a new step. Paste it in Settings.');
+  if (!hasKey) return sorry('I need an AI key to build a new step. Paste one in Settings.');
   const line = 'I see what happened there! Building you a new angle!';
   show(`${talk(line)}<div class="load" role="progressbar" aria-label="Making a new step"><i></i></div><div class="row mid"><button class="btn line" id="no">Show me the old one again</button></div>`, true); face('thinking');
   const here = $('.load'); $('#no').onclick = back; app.onclick = null; speak(line);
@@ -534,15 +534,14 @@ function goes(preset, saved, base) {
     + (GOES[preset] || here || WHERE[saved?.base === base.trim() ? saved.where : ''] || (host ? `They go to whatever answers at ${host}.` : ''));
 }
 function settings(then, more) {
-  if (window.Pages) return Pages.settings(then, more);  // the static copy asks for the learner's own AI key
   hush();
   dialog.onclick = null;
-  const easy = !hasKey && !more;   // a child with a Hack Club key sees one box and nothing else
+  const easy = !hasKey && !more && !window.Pages;   // a child with a Hack Club key sees one box and nothing else
   dialog.innerHTML = `<h2>${hasKey || more ? 'Settings' : 'I need a brain!'}</h2>${easy ? `<p>Paste your Hack Club AI key. A key is like a password that lets me use the AI (DeepSeek V4.1 Flash), and you get $3 of AI every day. Without it I can still teach the cube, but I can’t make new lessons or answer questions. Get a key at <a href="https://ai.hackclub.com/dashboard" target="_blank" rel="noopener">ai.hackclub.com</a>.</p>
     <form class="kit"><label>Hack Club AI key<input class="field" type="password" name="key" autocomplete="off" placeholder="Paste it here" required></label>
     <p class="note" id="keynote" role="status">It stays on this computer and only goes to Hack Club. Your questions, files, pictures and the notes about what works for you go to Hack Club’s AI too.</p>
     <div class="row"><button class="btn go">Save key</button><button type="button" class="btn line" data-x>Close</button></div></form><p><button type="button" class="chip" id="otherai">I use a different AI</button></p>`
-    : '<section class="kit" id="brain"><p class="note">One moment…</p></section><div class="row"><button type="button" class="btn line" data-x>Close</button></div>'}<hr><section class="kit" id="voice"></section>`;
+    : `${window.Pages ? '<p>This is the try-out copy for the web. The ready lessons need no key. New lessons and questions need your own AI key. The full app runs on your computer.</p>' : ''}<section class="kit" id="brain"><p class="note">One moment…</p></section><div class="row"><button type="button" class="btn line" data-x>Close</button></div>`}<hr><section class="kit" id="voice"></section>`;
   dialog.querySelectorAll('[data-x]').forEach(b => { b.onclick = () => dialog.close(); });
   if (easy) {
     $('#otherai').onclick = () => settings(then, true);
@@ -558,23 +557,23 @@ function settings(then, more) {
 const NO_STATE = { active: 'hackclub', list: [], presets: [{ id: 'hackclub', name: 'Hack Club AI', model: '', where: 'internet', keys: 'https://ai.hackclub.com/dashboard' }] };
 async function brainPart(then, state, said = '') {
   const box = $('#brain');
-  if (window.Pages) return Pages.brainPart(then, state, said);
-  if (!state) state = await fetch('/api/provider').then(r => r.ok ? r.json() : Promise.reject()).catch(() => NO_STATE);
+  if (!state) state = await (window.Pages ? Pages.state() : fetch('/api/provider').then(r => r.ok ? r.json() : Promise.reject()).catch(() => NO_STATE));
   if (!box.isConnected) return;
   const preset = id => state.presets.find(p => p.id === id), active = state.list.find(x => x.id === state.active);
   box.innerHTML = `<h3>Alien’s brain</h3>
     ${state.list.length ? `<ul class="brains">${state.list.map(x => `<li><p><b>${esc(x.name)}</b><span>${esc(x.model)}${x.id === state.active ? ' · <em>in use</em>' : ''}</span></p>
       ${x.id === state.active ? '' : `<button type="button" class="chip" data-use="${esc(x.id)}">Use</button>`}<button type="button" class="chip" data-edit="${esc(x.id)}">Change</button><button type="button" class="chip" data-rm="${esc(x.id)}">Remove</button></li>`).join('')}</ul>` : '<p>No AI is set up yet. Without one I can still teach the cube, but I can’t make new lessons or answer questions.</p>'}
     <form class="kit" id="aiform" novalidate>
-      <label>AI service<select class="field" name="preset">${state.presets.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label>
+      <label>AI service<select class="field" name="preset">${state.presets.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label><p class="panel warn" id="nope" hidden></p><div class="kit" id="fields">
       <label data-f="base">Address<input class="field" name="base" autocomplete="off" spellcheck="false" placeholder="http://localhost:11434/v1"></label>
       <label data-f="key">Key<input class="field" type="password" name="key" autocomplete="off"></label><p class="note" id="getkey"></p>
       <label>Model<input class="field" name="model" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Name of the model"></label>
       <div class="row"><button type="button" class="chip" id="list">Show models</button><select class="field pickmodel" aria-label="Models this AI offers" hidden></select></div>
       <label>Model that looks at pictures<input class="field" name="vision" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Empty: same model"></label>
+      ${window.Pages ? '<label class="tick"><input type="checkbox" name="remember"> Remember the key in this browser</label><p class="note">Without it, the key is gone when you close this tab. Do not tick it on a shared computer: other people, and other pages at this web address, could read it.</p>' : ''}
       <p class="note" id="goes"></p>
       <p class="note" id="ainote" role="status">${esc(said)}</p>
-      <div class="row"><button class="btn go">Test and save</button></div>
+      <div class="row"><button class="btn go">Test and save</button></div></div>
     </form>`;
   const f = $('#aiform'), note = $('#ainote'), pickmodel = $('.pickmodel', f); let editing;
   const tell = (text, bad) => { note.className = bad ? 'err' : 'note'; note.textContent = text; };
@@ -582,7 +581,9 @@ async function brainPart(then, state, said = '') {
   // The form for one choice: a saved one to change, or a fresh one.
   const fill = (id, saved = state.list.find(x => x.id === id && x.preset !== 'other')) => {
     const p = preset(saved?.preset || id); editing = saved;
-    f.preset.value = p.id; f.base.value = saved?.base || ''; f.key.value = '';
+    f.preset.value = p.id; $('#nope').hidden = !p.note; $('#nope').textContent = p.note || ''; $('#fields').hidden = !!p.note;  // one that can't work here
+    if (f.remember) f.remember.checked = !!saved?.remember;
+    f.base.value = saved?.base || ''; f.key.value = '';
     f.model.value = saved?.model || p.model || ''; f.vision.value = saved && saved.vision !== saved.model ? saved.vision : '';
     $('[data-f=base]', f).hidden = p.id !== 'other';
     $('[data-f=key]', f).hidden = p.where === 'pc';
@@ -590,10 +591,9 @@ async function brainPart(then, state, said = '') {
     $('#getkey').innerHTML = p.keys ? `Get a key at <a href="${esc(p.keys)}" target="_blank" rel="noopener">${esc(new URL(p.keys).host)}</a>.` : '';
     pickmodel.hidden = true; where();
   };
-  const sent = () => ({ id: editing?.id, preset: f.preset.value, base: f.base.value, key: f.key.value, model: f.model.value, vision: f.vision.value });
+  const sent = () => ({ id: editing?.id, preset: f.preset.value, base: f.base.value, key: f.key.value, model: f.model.value, vision: f.vision.value, remember: f.remember?.checked });
   const done = (next, words) => { hasKey = next.ready; if (box.isConnected) { brainPart(then, next, words); voicePart(); } };
-  fill(active?.preset || 'hackclub', active);
-  if (!active) fill('hackclub');
+  fill(active?.preset || state.presets[0].id, active);
   f.preset.onchange = () => { tell(''); fill(f.preset.value); };
   f.base.oninput = where;
   pickmodel.onchange = () => { if (pickmodel.value) f.model.value = pickmodel.value; };
@@ -626,6 +626,7 @@ async function brainPart(then, state, said = '') {
 }
 function voicePart(problem = '') {
   const box = $('#voice');
+  if (voice.note) return box.innerHTML = `<h3>Alien’s voice</h3><p class="note">${esc(voice.note)}</p>`;
   box.innerHTML = `<h3>Alien’s voice</h3>
     ${voice.mine ? `<div class="row" role="group" aria-label="Pick a voice"><button class="chip" data-v="alien" aria-pressed="${!store.myVoice}">Space Alien (fast)</button><button class="chip" data-v="me" aria-pressed="${store.myVoice}">My voice (slow)</button></div>` : '<p><b>Space Alien.</b> Record yourself and you can pick your own voice too.</p>'}
     <p class="note">${voice.alien ? 'The Space Alien is made on this computer.' : 'The Space Alien voice is not set up on this computer, so you hear a Microsoft voice.'} ${voice.engine ? 'Your own voice takes 4 seconds or more for each new line. Your recording stays on this computer. Only record yourself.' : 'A voice of your own is not set up on this computer.'} If a voice breaks, Microsoft reads out Alien’s words instead.</p>
