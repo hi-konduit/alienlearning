@@ -1,5 +1,5 @@
 """python -m unittest tests/test_server.py  (no internet and no key needed)"""
-import base64, http.client, io, json, os, sys, tempfile, threading, unittest, wave
+import base64, http.client, io, json, os, subprocess, sys, tempfile, threading, unittest, wave
 from pathlib import Path
 from unittest import mock
 TMP = tempfile.mkdtemp()
@@ -102,6 +102,28 @@ class Server(unittest.TestCase):
             self.assertEqual(dict(zip(c["options"], c["nope"])), {"a": "not a", "b": "not b", "c": "", "d": "not d"})
         for bad in (None, "x", ["only one"], [""] * 4):
             self.assertNotIn("nope", server.clean_step({**STEP, "check": {**STEP["check"], "nope": bad}})["check"])
+
+    def test_cube_moves_are_kept_only_when_they_are_real_moves(self):
+        self.assertEqual(server.clean_step({**STEP, "moves": " R  U R' U' "})["moves"], "R U R' U'")
+        self.assertEqual(server.clean_step({**STEP, "moves": " ".join(["R"] * 16)})["moves"], " ".join(["R"] * 16))
+        for bad in (None, 5, ["R"], "", "  ", "R Q", "r3", "X2", "R_U", "R U.", "R-", " ".join(["R"] * 17)):
+            out = server.clean_step({**STEP, "moves": bad})
+            self.assertNotIn("moves", out, bad)
+            self.assertEqual(out["title"], "T")
+        self.assertNotIn("moves", server.clean_step(STEP))
+
+    def test_python_and_the_page_cube_read_the_same_move_tokens(self):
+        base = [f + s for f in "RLUDFBrlufMxyz" for s in ("", "'", "2")]
+        self.assertTrue(all(server.clean_moves(t) == t for t in base))  # every real token is kept
+        # Each token alone, one line out each: what Cube.parse and Cube.move take.
+        node = 'const C = require("./app/cube.js"); for (const t of require("fs").readFileSync(0, "utf8").split("\\n")) { try { C.run(C.solved(), t); console.log("ok"); } catch { console.log("no"); } }'
+        ok = lambda ts: subprocess.run(["node", "-e", node], input="\n".join(ts), capture_output=True, text=True, cwd=str(server.ROOT)).stdout.split()  # one line out per token
+        self.assertEqual(ok(base), ["ok"] * len(base))
+        odd = ("r'", "l'", "u'", "f'", "R'2", "R2'", "R''", "R22", "r2'", "x'", "y2", "z'", "M'")  # marks the page reads
+        self.assertEqual(ok(odd), ["ok"] * len(odd))
+        self.assertTrue(all(server.clean_moves(t) == t for t in odd))
+        self.assertEqual(ok(("X", "Rw", "3Rw")), ["no", "ok", "no"])  # the page takes Rw loosely; the server does not
+        self.assertIsNone(server.clean_moves("Rw"))
 
     def test_the_lesson_keeps_its_foreign_words(self):
         t = {"lang": "ES_419", "words": [" usted ", "usted", "", 3]}
