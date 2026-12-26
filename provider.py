@@ -430,8 +430,8 @@ def lines(p, body, timeout):
         raise
 
 
-def chat_live(p, model, messages, tokens=9000, timeout=60):
-    """One chat call that gives the answer in pieces, without thinking first. A service that can't do that gives one big piece."""
+def chat_live(p, model, messages, think=False, tokens=9000, timeout=60):
+    """One chat call that gives the answer in pieces, without thinking first unless think says how hard. A service that can't do that gives one big piece."""
     if p["where"] != "internet":
         timeout *= 3
     fixes = set(quirks.get((p["base"], model), ()))
@@ -440,7 +440,7 @@ def chat_live(p, model, messages, tokens=9000, timeout=60):
         if "no_response_format" not in fixes:
             body["response_format"] = {"type": "json_object"}
         if "no_reasoning" not in fixes:
-            body["reasoning"] = {"enabled": False}
+            body["reasoning"] = {"effort": think} if think else {"enabled": False}
         if "no_tokens" not in fixes:
             body["max_completion_tokens" if "swap_tokens" in fixes else "max_tokens"] = tokens
         whole, held = b"", ""

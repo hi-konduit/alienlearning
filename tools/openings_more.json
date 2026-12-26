@@ -1,0 +1,526 @@
+{
+ "Alien Gambit": [
+  {
+   "line": [
+    "c5",
+    "Bc4+",
+    "e6",
+    "Qe2",
+    "cxd4"
+   ],
+   "score": "Black is better by 2.4 pawns"
+  },
+  {
+   "line": [
+    "Be6",
+    "Bd3",
+    "c5",
+    "dxc5",
+    "Nc6"
+   ],
+   "score": "Black is better by 2.0 pawns"
+  },
+  {
+   "line": [
+    "e6",
+    "Ne5+",
+    "Kg8",
+    "Bd3",
+    "Bd7"
+   ],
+   "score": "Black is better by 1.7 pawns"
+  },
+  {
+   "line": [
+    "Nbd7",
+    "Bf4",
+    "g6",
+    "Bc4+",
+    "Nd5"
+   ],
+   "score": "Black is better by 1.6 pawns"
+  },
+  {
+   "line": [
+    "Bg4",
+    "Ne5+",
+    "Ke8",
+    "Nxg4",
+    "Qd6"
+   ],
+   "score": "White is better by 5.7 pawns"
+  },
+  {
+   "line": [
+    "g6",
+    "Bd3",
+    "Bf5",
+    "Ne5+",
+    "Kg7"
+   ],
+   "score": "Black is better by 1.5 pawns"
+  }
+ ],
+ "Italian Game": [
+  {
+   "line": [
+    "Nf6",
+    "d3",
+    "Bc5",
+    "O-O",
+    "d6"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "Bc5",
+    "c3",
+    "Nf6",
+    "d4",
+    "exd4"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "d6",
+    "Nc3",
+    "Be7",
+    "d4",
+    "exd4"
+   ],
+   "score": "White is better by 0.4 pawns"
+  },
+  {
+   "line": [
+    "Be7",
+    "d4",
+    "exd4",
+    "c3",
+    "d6"
+   ],
+   "score": "White is better by 0.5 pawns"
+  }
+ ],
+ "Ruy Lopez": [
+  {
+   "line": [
+    "Nf6",
+    "O-O",
+    "Nxe4",
+    "Re1",
+    "Nd6"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "a6",
+    "Ba4",
+    "Nf6",
+    "O-O",
+    "b5"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "Be7",
+    "O-O",
+    "a6",
+    "Bxc6",
+    "dxc6"
+   ],
+   "score": "White is better by 0.4 pawns"
+  },
+  {
+   "line": [
+    "Nge7",
+    "O-O",
+    "Ng6",
+    "d4",
+    "exd4"
+   ],
+   "score": "White is better by 0.6 pawns"
+  }
+ ],
+ "King's Gambit": [
+  {
+   "line": [
+    "exf4",
+    "Nf3",
+    "g5",
+    "d4",
+    "g4"
+   ],
+   "score": "Black is better by 0.4 pawns"
+  },
+  {
+   "line": [
+    "d5",
+    "exd5",
+    "exf4",
+    "Nf3",
+    "Nf6"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "Bc5",
+    "Nf3",
+    "d6",
+    "c3",
+    "Nf6"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "d6",
+    "d3",
+    "f5",
+    "g3",
+    "Nc6"
+   ],
+   "score": "about equal"
+  }
+ ],
+ "Queen's Gambit": [
+  {
+   "line": [
+    "e6",
+    "Nc3",
+    "c5",
+    "cxd5",
+    "exd5"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "c6",
+    "Nf3",
+    "Nf6",
+    "Nc3",
+    "dxc4"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "dxc4",
+    "e4",
+    "e5",
+    "Nf3",
+    "exd4"
+   ],
+   "score": "White is better by 0.4 pawns"
+  },
+  {
+   "line": [
+    "c5",
+    "cxd5",
+    "Qxd5",
+    "Nf3",
+    "cxd4"
+   ],
+   "score": "White is better by 0.4 pawns"
+  }
+ ],
+ "London System": [
+  {
+   "line": [
+    "c5",
+    "e3",
+    "Nc6",
+    "Nf3",
+    "Nf6"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "e6",
+    "e3",
+    "Nf6",
+    "Nf3",
+    "Bd6"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "Nf6",
+    "e3",
+    "e6",
+    "Nf3",
+    "Bd6"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "Bf5",
+    "c4",
+    "Nf6",
+    "e3",
+    "e6"
+   ],
+   "score": "about equal"
+  }
+ ],
+ "King's Indian Defence": [
+  {
+   "line": [
+    "Nc3",
+    "d5",
+    "cxd5",
+    "Nxd5",
+    "e4"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "h3",
+    "Bg7",
+    "Nc3",
+    "d5",
+    "Nf3"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "Nf3",
+    "Bg7",
+    "Nc3",
+    "d5",
+    "cxd5"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "h4",
+    "c5",
+    "d5",
+    "Bg7",
+    "Nc3"
+   ],
+   "score": "about equal"
+  }
+ ],
+ "Nimzo-Indian Defence": [
+  {
+   "line": [
+    "Nf3",
+    "O-O",
+    "e3",
+    "d5",
+    "Bd3"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "Qc2",
+    "d5",
+    "a3",
+    "Bxc3+",
+    "Qxc3"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "e3",
+    "O-O",
+    "Bd3",
+    "d5",
+    "Nf3"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "Bd2",
+    "O-O",
+    "e3",
+    "b6",
+    "Nf3"
+   ],
+   "score": "about equal"
+  }
+ ],
+ "English Opening": [
+  {
+   "line": [
+    "e5",
+    "g3",
+    "d5",
+    "cxd5",
+    "Nf6"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "Nf6",
+    "Nf3",
+    "c5",
+    "g3",
+    "Nc6"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "c5",
+    "Nf3",
+    "Nf6",
+    "g3",
+    "Nc6"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "e6",
+    "d4",
+    "d5",
+    "Nc3",
+    "Be7"
+   ],
+   "score": "about equal"
+  }
+ ],
+ "Réti Opening": [
+  {
+   "line": [
+    "d4",
+    "b4",
+    "f6",
+    "Qa4+",
+    "Bd7"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "e6",
+    "d4",
+    "Nf6",
+    "cxd5",
+    "exd5"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "c6",
+    "e3",
+    "Nf6",
+    "d4",
+    "e6"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "dxc4",
+    "e3",
+    "Nf6",
+    "Bxc4",
+    "c5"
+   ],
+   "score": "about equal"
+  }
+ ],
+ "Scandinavian Defence": [
+  {
+   "line": [
+    "Qd8",
+    "d4",
+    "Nf6",
+    "Nf3",
+    "g6"
+   ],
+   "score": "White is better by 0.7 pawns"
+  },
+  {
+   "line": [
+    "Qa5",
+    "d4",
+    "Nf6",
+    "Nf3",
+    "Bf5"
+   ],
+   "score": "White is better by 0.7 pawns"
+  },
+  {
+   "line": [
+    "Qd6",
+    "d4",
+    "Nf6",
+    "Nf3",
+    "g6"
+   ],
+   "score": "White is better by 0.8 pawns"
+  },
+  {
+   "line": [
+    "Qe5+",
+    "Be2",
+    "c6",
+    "Nf3",
+    "Qc7"
+   ],
+   "score": "White is better by 1.1 pawns"
+  }
+ ],
+ "Caro-Kann Defence": [
+  {
+   "line": [
+    "e5",
+    "Bf5",
+    "Nf3",
+    "e6",
+    "Be2"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "Nd2",
+    "dxe4",
+    "Nxe4",
+    "Nf6",
+    "Nxf6+"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "Nc3",
+    "dxe4",
+    "Nxe4",
+    "Nf6",
+    "Nxf6+"
+   ],
+   "score": "about equal"
+  },
+  {
+   "line": [
+    "exd5",
+    "cxd5",
+    "Nf3",
+    "Nf6",
+    "h3"
+   ],
+   "score": "about equal"
+  }
+ ]
+}

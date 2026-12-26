@@ -3,7 +3,7 @@
 //   node tests/pages.test.js answers   what pages.js makes of each [function, ...inputs]
 //   node tests/pages.test.js prompts   what pages.js sends for each [route, body]
 const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs');
-const { makePages } = require('../app/pages.js');
+const { makePages } = require('../app/pages.js'), { Chess } = require('../app/tools/chess.js');
 const PRESETS = { openrouter: { name: 'OpenRouter', base: 'https://openrouter.test/v1', where: 'internet' }, other: { name: 'Other', base: null } };
 const LITTLE = { COACH: 'You are Alien.', DOT: 'data:image/png;base64,AAAA', PRESETS, STREAMS: { mic: ['mic.level', 'mic.pitch'], camera: ['camera.grid'] }, LIBS: ['music', 'chess'], CODE: 100, ASK: 'Asks: @@question@@ in @@lesson@@' };
 
@@ -19,7 +19,7 @@ const LESSON = { title: 'L', can: ['a', 'b', 'c'], steps: [STEP, STEP] }, ROUTE 
 const OR = { preset: 'openrouter', key: 'sk-secret-123', model: 'm' };
 
 const helper = { answers: ({ P, cases }) => {
-  const pages = makePages(P);
+  const pages = makePages(P, { Chess });
   return cases.map(([fn, ...inputs]) => { try { return { value: pages[fn](...inputs) }; } catch { return null; } });
 }, prompts: async ({ P, cases }) => {
   let got = [], route, lesson;
@@ -29,12 +29,12 @@ const helper = { answers: ({ P, cases }) => {
     if (typeof words === 'string' && words.startsWith('You are now the strict fact checker')) return said('{"wrong": false}');
     return said(JSON.stringify(body.stream ? lesson : { ok: true }));
   });
-  const real = makePages({ ...P, PRESETS }, { atob }), out = [];
+  const real = makePages({ ...P, PRESETS }, { atob, Chess }), out = [];
   await real.api('provider', OR);
   for (const [path, { _route, ...body }] of cases) {
     got = []; route = _route || ROUTE; lesson = LESSON;
     if (path !== 'lesson') { await real.api(path, body).catch(() => {}); out.push(got.slice(0, 1)); continue; }
-    await real.live(body, () => {}); out.push([got[0], got[1], got.find(w => typeof w === 'string' && w.includes('Steps before it: []'))]);
+    await real.live(body, () => {}); const wrote = got.filter(w => (typeof w === 'string' ? w : w[0].text).startsWith('Make one lesson.')); out.push([got[0], wrote[0], wrote[1], got.find(w => typeof w === 'string' && w.includes('Steps before it: []'))]);
   }
   return out;
 } }[process.argv[2]];

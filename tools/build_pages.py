@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MARK = ".static-copy"  # only a folder with this file in it is ever emptied
-KINDS = {".html", ".js", ".css", ".svg", ".woff2"}
+KINDS = {".html", ".js", ".mjs", ".wasm", ".css", ".svg", ".woff2"}
 PRESETS = ("openrouter", "openai", "other")  # not Hack Club: it does not answer web pages. app/pages.js says so.
 PIC = "data:image/jpeg;base64,AAAA"
 
@@ -73,9 +73,9 @@ def prompts():
     out = {
         "COACH": server.COACH, "DOT": server.DOT, "STREAMS": coach.STREAMS, "LIBS": coach.LIBS, "CODE": coach.CODE,
         "PRESETS": {k: {n: v for n, v in provider.PRESETS[k].items() if n in ("name", "base", "where", "keys")} for k in PRESETS},
-        "LESSON": {"ROUTE": lesson.ROUTE, "FACTS": {k: lesson.FACTS[k] for k in ("opening", "chess", "told", "unsure")}, "LESSON": lesson.LESSON, "CHECK": lesson.CHECK, "TONGUE": lesson.TONGUE,
+        "LESSON": {"ROUTE": lesson.ROUTE, "FACTS": {k: lesson.FACTS[k] for k in ("opening", "next", "endgame", "chess", "chords", "told", "unsure")}, "LESSON": lesson.LESSON, "CHECK": lesson.CHECK, "TONGUE": lesson.TONGUE,
                    "KINDS": {k: {"rules": v["rules"], "tools": v["tools"]} for k, v in lesson.KINDS.items()}, "LEVEL_RULES": lesson.LEVEL_RULES, "TOOLS": list(lesson.TOOLS),
-                   "SHAPES": {"": server.STEP, **{k: lesson.step_shape(k) for k in lesson.KINDS}}, "OPENINGS": server.OPENINGS},
+                   "SHAPES": {"": server.STEP, **{k: lesson.step_shape(k) for k in lesson.KINDS}}, "OPENINGS": server.OPENINGS, "ENDGAMES": lesson.ENDGAMES, "CHORDS": lesson.SHAPES},
         "ASK": step(sent(server.answer, **here, question="@@question@@")),
         "FIX": swap(step(sent(server.fix, **here, picked="@@picked@@", right="@@right@@", learner="@@learner@@")), server.STEP, "@@shape@@"),
         "TEACH": step(sent(server.teach_back, **here, text="@@text@@")),
@@ -88,12 +88,13 @@ def prompts():
 
 
 def rules():
-    """The server's security rules as meta tags: (page, stage). The page may also call the AI the learner picked."""
+    """The server's security rules as meta tags, by file. The page may also call the AI the learner picked."""
     server = load()[0]
     own, cage = "connect-src 'self' data: blob:", "sandbox allow-scripts; "
-    assert own in server.CSP and cage in server.STAGE_CSP
-    # A meta tag can't hold "sandbox". The frame's own sandbox attribute in app/coach.js does that job.
-    return server.CSP.replace(own, own + " https: http://localhost:* http://127.0.0.1:*"), server.STAGE_CSP.replace(cage, "")
+    assert own in server.CSP and all(cage in rule for rule in server.CAGES.values())
+    # A meta tag can't hold "sandbox". The frame's own sandbox attribute in app/coach.js and app/practice/code.js does that job.
+    return {"index.html": server.CSP.replace(own, own + " https: http://localhost:* http://127.0.0.1:*"),
+            **{Path(name).relative_to(ROOT / "app").as_posix(): rule.replace(cage, "") for name, rule in server.CAGES.items()}}
 
 
 def build(out):
@@ -103,7 +104,7 @@ def build(out):
             sys.exit(f"{out} is not empty and was not made by this tool, so I leave it alone.")
         shutil.rmtree(out)
     files = {f.relative_to(ROOT / "app").as_posix(): f.read_bytes() for f in sorted((ROOT / "app").rglob("*")) if f.is_file() and f.suffix in KINDS}
-    for name, rule in zip(("index.html", "stage.html"), rules()):
+    for name, rule in rules().items():
         head = '<head>\n<meta charset="utf-8">\n'
         page = files[name].decode()
         assert head in page

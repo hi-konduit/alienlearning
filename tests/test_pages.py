@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import build_pages  # noqa: E402
 
-SECRET = re.compile(rb"\bsk-[A-Za-z0-9]{6}|/home/[a-z]|\.config/alien")
+SECRET = re.compile(rb"\bsk-[A-Za-z0-9]{6}|/home/(?!web_user\b)[a-z]|\.config/alien")
 
 
 def node(what, cases):
@@ -35,7 +35,7 @@ class Build(unittest.TestCase):
         self.assertEqual(sorted(made), names)
         self.assertEqual(sorted(n for n in made.keys() | kept.keys() if made.get(n) != kept.get(n)), [], "run python3 tools/build_pages.py")
         self.assertEqual([n for n, raw in made.items() if SECRET.search(raw)], [])
-        for name in ("index.html", "stage.js", "tools/chess.js", "recipes/alien-gambit.js", "pages.js", "prompts.js", ".nojekyll"):
+        for name in ("index.html", "stage.js", "tools/chess.js", "recipes/alien-gambit.js", "practice/code.js", "practice/runner.html", "practice/python/micropython.wasm", "practice/python/micropython.mjs", "pages.js", "prompts.js", ".nojekyll"):
             self.assertIn(name, made)
         build_pages.build(self.out)  # over its own folder, nothing old stays
         self.assertEqual(read(self.out), made)
@@ -80,6 +80,7 @@ class SameAsPython(unittest.TestCase):
         super_ = {**test_server.ROUTE, "kind": "physical", "hobby": "kendama", "named": "Superman", "level": "intermediate", "knows": ["play kendama", "spike"], "goal": "Superman, clean", "notes_are": "about_me"}
         cases += [["lesson", {"topic": "Alien Gambit", "_route": opening}], ["lesson", {"topic": "Kendama", "notes": "I can play. I want Superman $& @@goal@@", "_route": super_}],
                   ["lesson", {"topic": "Kendama", "how": "Swing @@named@@ $1", "_route": super_}], ["lesson", {"notes": "Study this. " * 90, "_route": {**test_server.ROUTE, "notes_are": "material"}}],
+                  ["lesson", {"topic": "The Lucena position", "_route": {**opening, "named": "Lucena"}}], ["lesson", {"topic": "Guitar", "_route": {**test_server.ROUTE, "kind": "music", "hobby": "guitar", "goal": "Change chords."}}],
                   *(["lesson", {"topic": "T", "_route": {**test_server.ROUTE, "kind": k, "level": v}}] for k in lesson.KINDS for v in lesson.LEVELS)]
         sent = copy.deepcopy(cases)
         want = []
@@ -87,7 +88,7 @@ class SameAsPython(unittest.TestCase):
             if path == "lesson":  # what is asked to sort the wish, to write the lesson and to check the first step
                 with brains(LESSON, route=body.pop("_route", test_server.ROUTE)) as said, mock.patch.object(server.lesson, "find_videos", return_value={"state": "unsure"}):
                     list(server.lesson_parts(copy.deepcopy(body)))
-                want.append([said["route"][0], said["lesson"][0], next(c for c in said["check"] if "Steps before it: []" in c)])
+                want.append([said["route"][0], said["lesson"][0], said["lesson"][1], next(c for c in said["check"] if "Steps before it: []" in c)])
                 continue
             got = []
             with mock.patch.object(server, "ask", side_effect=lambda content, **k: got.append(content) or {}):
@@ -98,7 +99,7 @@ class SameAsPython(unittest.TestCase):
             want.append(got[:1])
         for (path, body), ours, theirs in zip(cases, want, node("prompts", sent)):
             with self.subTest(path, body=str(body)[:60]):
-                calm = lambda t: re.sub(r'"options": \[[^\]]*\], "answer": \d', '"options": ANY', t) if isinstance(t, str) else t  # the order is shuffled
+                calm = lambda t: re.sub(r'"options": \[[^\]]*\], "answer": \d', '"options": ANY', t) if isinstance(t, str) else [calm(x) for x in t] if isinstance(t, list) else {k: calm(x) for k, x in t.items()} if isinstance(t, dict) else t  # the order is shuffled
                 self.assertEqual([calm(t) for t in theirs], [calm(t) for t in ours])
 
     def test_the_same_answers_are_taken_and_refused(self):
@@ -118,6 +119,13 @@ class SameAsPython(unittest.TestCase):
         cases += [["cleanRoute", r, "Topic"] for r in ({}, test_server.ROUTE, {"kind": "nope", "level": "pro", "knows": "x"}, {"kind": "music", "level": "advanced", "knows": [" a  b ", "", 5, "c", "d", "e"], "named": "n" * 99, "goal": 5, "notes_are": "x", "hello": "Hi\nyou"})]
         code = {**plainer, "tool": {"type": "code", "lang": "python", "starter": "def f():\n    pass", "tests": [{"call": "f()", "want": "1"}]}}
         cases += [["problem", s, k] for s, k in ((plainer, "knowledge"), (plainer, "physical"), (plainer, "code"), (code, "code"), ({**plainer, "say": "It is 5? No, it is 6."}, "knowledge"), ({**plainer, "tool": {"type": "chess"}}, "physical"))]
+        chess = lambda **t: {**plainer, "tool": {"type": "chess", **t}}
+        cases += [["board", s] for s in (plainer, chess(before=["e4", "e5"], line=[{"move": "Nf3", "why": "w"}, {"move": "Nc6"}]), chess(moves=["e4", "c5"], **{"from": 1}), chess(fen="1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1", line=[{"move": "Rd1+"}]),
+                  chess(fen="4k3/8/8/8/8/8/8/4K2R b - - 0 1", line=[{"move": "Ke7"}, {"move": "Rh7+"}]), chess(line=[{"move": "Ke2"}]), chess())]
+        cases += [["problem", chess(line=[{"move": "e4"}]), "strategy"]]
+        said = lambda **more: {**chess(before=["e4", "e5"], line=[{"move": "Nf3"}, {"move": "d6"}, {"move": "Bb5+"}]), **more}
+        ask = lambda *options: {"check": {**c, "options": list(options)}}
+        cases += [["board", s] for s in (said(), said(say="Bb5+ hurts, Nxe5+ does not"), said(do="Play Ng5+!"), said(**ask("Nc3", "2.Bc4", "f7", "Ke2")), said(**ask("Nh7", "a", "b", "c")), said(**ask("O-O", "a", "b", "c")))]
         cases += [["cleanLesson", {**LESSON, "kind": k}] for k in ("physical", "nope", 5)]
         cases += [["cleanLesson", d] for d in (LESSON, {**LESSON, "tongue": {"lang": "fr", "words": ["bonjour"]}}, {**LESSON, "tongue": "x"}, {**LESSON, "can": ["a"] * 5}, {**LESSON, "steps": [STEP]}, {**LESSON, "steps": [STEP] * 8}, {**LESSON, "title": ""}, "x")]
         cases += [["options", s, o] for s, o in (("camera.grid", {"rows": 3.9, "cols": 99, "box": {"x": .2, "y": 0, "w": 0, "h": 1}}), ("camera.grid", {"rows": True, "box": {"x": 0, "y": 0, "w": .5, "h": 1, "z": 9}}), ("camera.grid", "x"),
@@ -125,7 +133,7 @@ class SameAsPython(unittest.TestCase):
         cases += [["devices", d] for d in ([{"kind": "mic", "name": "Mic", "state": "ready", "streams": ["mic.onset"]}, {"kind": "gamepad", "state": "what"}, {"kind": "nope"}, 5, {"kind": "camera", "streams": []}], "x", [{"kind": "mic"}] * 50)]
         cases += [["cleanPlan", {**plan, **more}, have] for more in ({}, {"needs": []}, {"needs": [], "code": "live.look('x')"}, {"needs": [{"kind": "serial"}]}, {"needs": [{"kind": "camera", "must": False}]}, {"needs": "x"}, {"steps": "x"},
                   {"steps": [{"title": "a", "do": "d"}]}, {"steps": [{"title": "a", "do": "d"}] * 12}, {"code": " "}, {"code": "x" * 25000}, {"title": 5}, {"libs": None}, {"setup": "a\u0000b", "safety": "s" * 999})]
-        ours = {"parse": provider.parse, "cleanRoute": lesson.clean_route, "problem": lesson.problem, "cleanTongue": server.clean_tongue, "cleanMoves": server.clean_moves, "cleanStep": server.clean_step, "cleanLesson": server.clean_lesson, "options": coach.options,
+        ours = {"parse": provider.parse, "cleanRoute": lesson.clean_route, "problem": lesson.problem, "board": lambda s: list(lesson.board(s)), "cleanTongue": server.clean_tongue, "cleanMoves": server.clean_moves, "cleanStep": server.clean_step, "cleanLesson": server.clean_lesson, "options": coach.options,
                 "devices": coach.devices, "cleanPlan": lambda d, have: coach.clean(d, {k: set(v) for k, v in have.items()})}
 
         def plain(v):

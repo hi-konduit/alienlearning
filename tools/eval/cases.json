@@ -1,0 +1,20 @@
+[
+ {"id": "physical-1", "kind": "physical", "level": ["beginner"], "topic": "skateboard kickflip", "button": "A little bit", "notes": "I can roll and do an ollie sometimes."},
+ {"id": "physical-2", "kind": "physical", "level": ["intermediate", "advanced"], "topic": "Kendama", "button": "", "notes": "I can already play kendama pretty well. I want to learn tricks like Superman with proper form."},
+ {"id": "physical-3", "kind": "physical", "level": ["advanced", "intermediate"], "topic": "Basketball", "button": "Quite a lot", "notes": "I play varsity. My free throws drop from 85 to 60 percent late in games. Fix my routine under fatigue."},
+ {"id": "music-1", "kind": "music", "level": ["beginner"], "topic": "Piano", "button": "Nothing yet", "notes": ""},
+ {"id": "music-2", "kind": "music", "level": ["intermediate"], "topic": "Guitar", "button": "", "notes": "I know open chords and can strum songs. I want smooth fast changes from C to G to D."},
+ {"id": "music-3", "kind": "music", "level": ["advanced"], "topic": "Jazz piano", "button": "Quite a lot", "notes": "I play ii-V-I in all keys with shell voicings. I want tritone substitutions with rootless voicings."},
+ {"id": "code-1", "kind": "code", "level": ["beginner"], "topic": "Learn to code", "button": "Nothing yet", "notes": "I love AI and use chatbots every day but never wrote code. I want to build my own AI things."},
+ {"id": "code-2", "kind": "code", "level": ["intermediate"], "topic": "JavaScript", "button": "", "notes": "I know functions, loops and arrays. I want to really get map, filter and reduce."},
+ {"id": "code-3", "kind": "code", "level": ["advanced"], "topic": "Python", "button": "Quite a lot", "notes": "I write Python at work. I want to write my own decorators with arguments and caching."},
+ {"id": "strategy-1", "kind": "strategy", "level": ["beginner"], "topic": "Chess", "button": "Nothing yet", "notes": "I only know how the pieces move. How do I win a game?"},
+ {"id": "strategy-2", "kind": "strategy", "level": ["intermediate"], "topic": "Alien Gambit", "button": "", "notes": "I am about 1200 and play the Caro-Kann as black sometimes. I want to play the Alien Gambit as white."},
+ {"id": "strategy-3", "kind": "strategy", "level": ["advanced"], "topic": "Chess endgames", "button": "Quite a lot", "notes": "I am 1900. I want to convert rook endings with the Lucena position every time."},
+ {"id": "creative-1", "kind": "creative", "level": ["beginner"], "topic": "Sketching", "button": "Nothing yet", "notes": "I can only draw stick figures. I want to sketch a face."},
+ {"id": "creative-2", "kind": "creative", "level": ["intermediate"], "topic": "Video editing", "button": "", "notes": "I already cut short videos. I want my cuts to land on the beat and keep people watching."},
+ {"id": "creative-3", "kind": "creative", "level": ["advanced"], "topic": "Portrait drawing", "button": "Quite a lot", "notes": "I draw portraits with good likeness. My shading looks flat. I want strong planes and edge control."},
+ {"id": "knowledge-1", "kind": "knowledge", "level": ["beginner"], "topic": "Spanish speaking", "button": "Nothing yet", "notes": "I want to order food in Mexico."},
+ {"id": "knowledge-2", "kind": "knowledge", "level": ["intermediate"], "topic": "Spanish", "button": "", "notes": "I can hold a simple chat. I mix up por and para when I speak."},
+ {"id": "knowledge-3", "kind": "knowledge", "level": ["advanced"], "topic": "Cell biology", "button": "Quite a lot", "notes": "I know glycolysis and the Krebs cycle well. I want to really understand how the proton gradient makes ATP, at university level."}
+]

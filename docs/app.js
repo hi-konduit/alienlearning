@@ -392,18 +392,20 @@ async function cook(body, back) {
       if (d.state === 'none') { extra.unknown = d.named; extra.asked = { topic: body.topic, level: body.level, notes: body.notes }; stage(`I found no real tutorial for “${d.named}”`, 'I will not make its moves up.'); }
     }
     if (name === 'title') {
-      lesson = { id: 'mine-' + Date.now(), title: d.title, kind: d.kind, level: d.level, can: [plan?.goal || d.title], steps: [], ...extra };
+      lesson = { id: 'mine-' + Date.now(), title: d.title, kind: d.kind, level: d.level, goal: plan?.goal, named: plan?.named, can: [plan?.goal || d.title], steps: [], ...extra };
+      if (d.tongue) lesson.tongue = d.tongue;
       making.set(lesson, {});
       store.mine.unshift(lesson); store.mine.splice(30).forEach(o => delete store.progress[o.id]);
     }
     if (name === 'step' && lesson) {
       lesson.steps[d.i] = d.step; save();
-      if (d.step.tool && window.Practice) toolOf(d.step);  // checked while the learner reads
+      if (d.step.tool && window.Practice) toolOf(d.step, lesson);  // checked while the learner reads
       if (!d.i && here.isConnected) teach(lesson, 0);
       making.get(lesson)?.wake?.();
     }
     if (name === 'done' && lesson) { lesson.can = d.can; if (d.tongue) lesson.tongue = d.tongue; finished(); }
     if (name === 'fix' && lesson?.steps[d.i]) {
+      if (d.step.tool && window.Practice) toolOf(d.step, lesson);
       lesson.steps[d.i] = d.step;
       // A step the learner has not seen yet is just right from the start. For one they saw, Alien says what was wrong.
       const seen = prog(lesson.id).step >= d.i || prog(lesson.id).done;
@@ -471,7 +473,8 @@ function teach(lesson, i, detour, instead) {
   // The practice tool of the step: tested code of our own, with the data the AI filled in. One that does not hold up is left out.
   async function practise() {
     see.innerHTML = '<p class="loading">Setting up your practice tool...</p>';
-    const ready = await toolOf(s); if (!see.isConnected) return;
+    const ready = await toolOf(s, detour ? null : lesson); if (!see.isConnected) return;
+    if (ready?.now) return teach(lesson, i);   // the step was repaired while they waited: its words changed too
     see.innerHTML = ''; if (!ready) return pictureOf(see);
     see.classList.add('tool'); $('.stage').classList.add('practice');
     const box = see.appendChild(document.createElement('div')), note = see.appendChild(document.createElement('p')); note.className = 'note'; note.setAttribute('role', 'status');
@@ -553,7 +556,20 @@ async function sayForeign(text, lang) {
   }
 }
 const toolsReady = new WeakMap();
-const toolOf = s => { if (!toolsReady.has(s)) toolsReady.set(s, Practice.ready(s.tool)); return toolsReady.get(s); };
+// The tool of a step, tested by really running it. When it fails, the AI hears exactly why and repairs the step, once.
+const toolOf = (s, lesson) => {
+  if (!toolsReady.has(s)) toolsReady.set(s, (async () => {
+    let why = ''; const tool = await Practice.ready(s.tool, w => { why = w; });
+    if (tool || !why || !lesson || !hasKey || s.mended) return tool;
+    try {
+      const { step } = await api('mend', { step: { ...s, pic: undefined }, why, lesson: lesson.title, plan: { kind: lesson.kind, level: lesson.level, goal: lesson.goal || lesson.title, named: lesson.named } });
+      step.mended = true; const i = lesson.steps.indexOf(s); if (i < 0) return null;
+      const good = await toolOf(step, lesson); if (!good) return null;
+      lesson.steps[i] = step; save(); return { now: step };
+    } catch (e) { console.info('the step was not repaired:', String(e?.message || e).slice(0, 200)); return null; }
+  })());
+  return toolsReady.get(s);
+};
 
 // ---------- a lesson that is still being written ----------
 let onScreen = null;        // the lesson the learner is in
@@ -579,7 +595,7 @@ function extras(lesson, i, detour) {
   if (detour || i) return;
   if (lesson.video) box.insertAdjacentHTML('beforeend', `<p class="note">${lesson.video.used ? 'I built this lesson on a real tutorial' : 'A real tutorial to watch'}: <a href="https://www.youtube.com/watch?v=${encodeURIComponent(lesson.video.id)}" target="_blank" rel="noopener">${esc(lesson.video.title)}</a> by ${esc(lesson.video.channel)}.</p>`);
   if (lesson.unknown) {
-    box.insertAdjacentHTML('beforeend', `<form class="panel kit" id="how"><p><b>I could not find “${esc(lesson.unknown)}” anywhere, so I will not make it up.</b> How does yours go? Then every step fits it.</p>
+    box.insertAdjacentHTML('beforeend', `<form class="panel kit" id="how"><p><b>I could not find “${esc(lesson.unknown)}” anywhere, so I will not make it up.</b> How does yours go? Then every step fits it. Until then we train another trick that is as hard.</p>
       <textarea class="field" name="how" maxlength="1500" aria-label="How your ${esc(lesson.unknown)} goes" placeholder="First I ... then I ... and it ends with ..."></textarea><button class="btn">Make the lesson fit my trick</button></form>`);
     $('#how').onsubmit = e => { e.preventDefault(); const how = e.target.how.value.trim(); if (!how) return e.target.how.focus(); cook({ ...lesson.asked, how }, why => { teach(lesson, i); $('#how textarea').value = how; $('#askerr').textContent = why.message; }); };
   }

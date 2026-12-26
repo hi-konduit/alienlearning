@@ -8,6 +8,10 @@ os.environ.update(ALIEN_PORT=os.environ.get("ALIEN_TEST_PORT", "8429"), ALIEN_CO
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import server
 
+# These tests write and delete keys, voices and models. Someone imported the server too early: stop before anything real is touched.
+if any(not str(d).startswith(tempfile.gettempdir()) for d in (server.CONFIG, server.CACHE, server.ENGINE)):
+    raise SystemExit("The tests would use your real settings folder, so nothing was run. Import test_server before server or lesson.")
+
 STEP = {"title": "T", "say": "s", "do": "d", "tiny": "t", "nickname": "n", "story": "s", "draw": "x", "check": {"q": "q", "options": ["a", "b", "c", "d"], "answer": 2, "why": "w"}}
 LESSON = {"title": "L", "can": ["a", "b", "c"], "steps": [STEP, STEP]}
 GOOD = "<svg><sticker e='\N{MOUTH}' x='60' y='200' size='200'/><arrow points='300,300 500,300' color='#2f9bff'/><rect x='520' y='200' width='100' height='90' fill='#ffc21a'/><circle cx='700' cy='300' r='40'/><text x='60' y='500' font-size='30'>Lips</text><text x='520' y='500' font-size='30'>Mouthpiece</text></svg>"
@@ -35,7 +39,7 @@ def brains(*lessons, route=ROUTE, check=None):
         said[first].append(content)
         return route if first == "route" else check(content) if check else {"wrong": False}
 
-    def live(content, **k):
+    def live(content, *a, **k):
         said["lesson"].append(content)
         text = json.dumps(left.pop(0) if len(left) > 1 else left[0])
         return (text[i:i + 17] for i in range(0, len(text), 17))
@@ -109,7 +113,7 @@ class Server(unittest.TestCase):
     def test_bad_answer_is_retried_then_ok(self):
         bad = {**LESSON, "steps": [{**STEP, "check": {**STEP["check"], "answer": 9}}] * 2}
         with brains(bad, LESSON) as said:
-            self.assertEqual(server.make_lesson({"topic": "x"})["title"], "L"); self.assertEqual(len(said["lesson"]), 2)
+            self.assertEqual(server.make_lesson({"topic": "x"})["title"], "L"); self.assertEqual(len(said["lesson"]), 4)  # step 1 twice, then the others twice, because one was missing
         with brains(bad) as said, self.assertRaises(server.Oops):
             server.make_lesson({"topic": "x"})
 
@@ -122,8 +126,55 @@ class Server(unittest.TestCase):
     def test_a_lesson_arrives_part_by_part(self):
         with brains(LESSON):
             parts = self.live({"topic": "x"})
-        self.assertEqual([p["part"] for p in parts], ["stage", "plan", "stage", "title", "step", "step", "done"])
-        self.assertEqual((parts[3]["title"], parts[4]["i"], parts[5]["i"], parts[6]["can"]), ("L", 0, 1, ["a", "b", "c"]))
+        self.assertEqual([p["part"] for p in parts], ["stage", "plan", "stage", "title", "step", "step", "step", "step", "done"])
+        self.assertEqual((parts[3]["title"], [p["i"] for p in parts[4:8]], parts[8]["can"]), ("L", [0, 1, 2, 3], ["a", "b", "c"]))
+
+    def test_step_1_comes_first_and_the_others_are_written_with_it_in_view(self):
+        one = {"title": "L", "tongue": {"lang": "es", "words": ["hola"]}, "steps": [{**STEP, "title": "One"}, {**STEP, "title": "Too many"}], "plan": ["say hola", "ask back"]}
+        rest = {"tongue": {"lang": "es", "words": ["adios"]}, "steps": [{**STEP, "title": t} for t in ("Two", "Three", "Four", "Five")], "can": ["a"]}
+        with brains(one, rest) as said:
+            parts = self.live({"topic": "x"})
+        self.assertEqual([p["step"]["title"] for p in parts if p["part"] == "step"], ["One", "Two", "Three", "Four"])
+        self.assertEqual([p["tongue"]["words"] for p in parts if p.get("tongue")], [["hola"], ["hola", "adios"]])  # known before step 1 is on the screen
+        self.assertIn("ONLY step 1", said["lesson"][0]); self.assertIn("say hola / ask back", said["lesson"][1]); self.assertIn('"title": "One"', said["lesson"][1])
+
+    def test_steps_that_are_missing_are_asked_for_once_more(self):
+        one, two, rest = ({"title": "L", "steps": [{**STEP, "title": t} for t in names]} for names in (["One"], ["Two"], ["Three", "Four"]))
+        with brains(one, two, rest) as said:
+            parts = self.live({"topic": "x"})
+        self.assertEqual([p["step"]["title"] for p in parts if p["part"] == "step"], ["One", "Two", "Three", "Four"])
+        self.assertIn("ONLY steps 2, 3 and 4.", said["lesson"][1]); self.assertIn("ONLY steps 3 and 4.", said["lesson"][2]); self.assertIn('"title": "Two"', said["lesson"][2])
+
+    def test_a_check_that_can_not_be_read_is_asked_again_without_thinking(self):
+        asked = []
+
+        def ask(content, think=True, **k):
+            asked.append(think)
+            if think:
+                raise server.Oops("scrambled", 502)
+            return {"wrong": False}
+        with mock.patch.object(server, "ask", side_effect=ask):
+            self.assertEqual(server.look_again("x"), {"wrong": False})
+        self.assertEqual(asked, ["low", False])
+
+    def test_a_tool_that_failed_in_the_page_is_repaired(self):
+        chess = lambda *line: {**STEP, "tool": {"type": "chess", "before": ["e4"], "line": [{"move": m, "why": "w"} for m in line], "side": "black"}}
+        body = {"step": chess("Nf3"), "why": "move 2, Nf3, is not allowed", "plan": {"kind": "strategy", "goal": "chess"}}
+        with mock.patch.object(server, "ask", side_effect=lambda c, **k: self.assertIn("move 2, Nf3, is not allowed", c) or {"wrong": True, "why": "w", "new": chess("e5", "Nf3")}):
+            code, raw = self.call("POST", "/api/mend", body)
+        self.assertEqual((code, json.loads(raw)["step"]["tool"]["line"][0]["move"]), (200, "e5"))
+        with mock.patch.object(server, "ask", side_effect=lambda c, **k: {"wrong": True, "why": "w", "new": chess("Ke4")}):
+            self.assertEqual(self.call("POST", "/api/mend", body)[0], 502)  # still not legal: it is not handed out
+        self.assertEqual(self.call("POST", "/api/mend", {"step": {"title": "x"}})[0], 400)
+
+    def test_the_code_runner_page_is_a_cage(self):
+        c = http.client.HTTPConnection("127.0.0.1", server.PORT, timeout=10)
+        for path, caged in (("/practice/runner.html", True), ("/stage.html", True), ("/", False)):
+            c.request("GET", path, headers={"Host": f"localhost:{server.PORT}"}); r = c.getresponse(); r.read()
+            rule = r.getheader("Content-Security-Policy")
+            self.assertEqual(rule.startswith("sandbox allow-scripts; default-src 'none'"), caged, path)
+            if caged:
+                self.assertIn("connect-src 'none'", rule); self.assertNotIn("allow-same-origin", rule)
 
     def test_a_mistake_found_later_is_sent_as_a_repaired_step(self):
         find = lambda words: {"wrong": True, "why": "It was 4.", "new": {**STEP, "title": "Right"}} if "Steps before it: []" in words else {"wrong": True, "why": "bad repair", "new": {"title": "no"}}

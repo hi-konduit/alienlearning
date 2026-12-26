@@ -20,6 +20,8 @@ CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval' " + YT + "; sty
 # The stage runs code written by the AI: no origin, no network, no pictures, no frames.
 STAGE_CSP = ("sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; "
              "connect-src 'none'; img-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'")
+# The code runner of the lessons is the same cage, and may start the Python engine it is handed.
+CAGES = {str(ROOT / "app/stage.html"): STAGE_CSP, str(ROOT / "app/practice/runner.html"): STAGE_CSP.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'")}
 # The learner's own voice: Qwen3-TTS on this PC's graphics card. Nothing about it leaves the PC.
 ENGINE = Path(os.environ.get("ALIEN_ENGINE", Path.home() / ".local/share/alien-learning"))
 QWEN = {"tool": ENGINE / "qwentts.cpp/build/qwen-tts", "model": ENGINE / "models/qwen-talker-1.7b-base-Q8_0.gguf", "codec": ENGINE / "models/qwen-tokenizer-12hz-Q8_0.gguf"}
@@ -80,13 +82,13 @@ def ask(content, *, think=True, key=None, tokens=16000, timeout=110, prov=None, 
         raise Oops("My brain scrambled that answer. Try again.")
 
 
-def ask_live(content, tokens=9000, timeout=60):
-    """The answer of the AI in small pieces, while it is still writing. No long thinking first: that took most of a minute."""
+def ask_live(content, think=False, tokens=9000, timeout=60):
+    """The answer of the AI in small pieces, while it is still writing. think: False, or how hard, for what nobody waits for."""
     p = provider.active()
     if not provider.ready(p):
         raise Oops("I need your Hack Club key first. Open Settings and paste it in.", 401)
     seeing = isinstance(content, list) and any(x.get("type") != "text" for x in content)
-    yield from provider.chat_live(p, p["vision" if seeing else "model"], [{"role": "system", "content": COACH}, {"role": "user", "content": content}], tokens, timeout)
+    yield from provider.chat_live(p, p["vision" if seeing else "model"], [{"role": "system", "content": COACH}, {"role": "user", "content": content}], think, tokens, timeout)
 
 
 def words(v, limit=900):
@@ -190,7 +192,8 @@ def openings():
     out = []
     for name, side, moves, idea in re.findall(r"""\{ name: ('[^']+'|"[^"]+"), side: '(\w+)', moves: \[([^\]]+)\],\s*idea: '([^']+)'""", (ROOT / "app/tools/board.js").read_text()):
         out.append({"name": name[1:-1], "side": side, "moves": re.findall(r"'([^']+)'", moves), "idea": idea})
-    return out
+    more = json.loads((ROOT / "tools/openings_more.json").read_text())  # good answers after each line, by tools/openings_more.mjs
+    return [{**o, "more": more.get(o["name"], [])} for o in out]
 
 
 OPENINGS = openings()
@@ -217,6 +220,37 @@ def wish(b):
     if not (ask_for["topic"] or notes or source.strip() or parts):
         raise Oops("Tell me what we are learning first!", 400)
     return ask_for, source.strip(), parts
+
+
+def look_again(prompt):
+    """The strict check of a step. When thinking takes all the room, or the repaired step is missing, it is asked once more without."""
+    try:
+        d = ask(prompt, think="low", tokens=9000, timeout=60)
+        if not d.get("wrong") or isinstance(d.get("new"), dict):
+            return d
+    except Oops as e:
+        if e.code != 502:
+            raise
+    return ask(prompt, think=False, tokens=5000, timeout=40)
+
+
+def mend(b):
+    """The page ran the practice tool of a step for real and it did not hold up: the step comes back repaired. {step, why, plan}"""
+    try:
+        step = clean_step(b["step"])
+    except (KeyError, TypeError, ValueError, AttributeError):
+        raise Oops("I need a whole step to repair.", 400) from None
+    route = lesson.clean_route(b.get("plan") if isinstance(b.get("plan"), dict) else {}, str(b.get("lesson") or "")[:100])
+    why = words(b.get("why"), 600)
+    facts = lesson.strategy_facts(route, OPENINGS, route["goal"])
+    known = f"the page ran the practice tool and it failed: {why}"
+    try:
+        new = clean_step(look_again(lesson.check_prompt(route, facts, [step], 0, known))["new"])
+    except (KeyError, TypeError, ValueError, AttributeError):
+        raise Oops("I could not repair that step.") from None
+    if wrong := lesson.problem(new, route["kind"]):
+        raise Oops("I could not repair that step: " + wrong[:200])
+    return {"step": new}
 
 
 def lesson_parts(b):
@@ -246,55 +280,77 @@ def lesson_parts(b):
             yield "stage", {"now": "watch", "named": route["named"], "video": facts["video"]}
             facts = lesson.read_videos(route, facts)
         yield "facts", {"state": facts["state"], "named": route["named"], **({"video": facts["video"], "used": bool(facts.get("words"))} if facts.get("video") else {})}
-    elif route["kind"] == "strategy" and (o := lesson.opening_of(OPENINGS, route["named"], w["topic"], w["notes"][:3000])):
-        facts = {"state": "opening", "opening": o}
+    else:
+        facts = lesson.strategy_facts(route, OPENINGS, w["topic"], w["notes"][:3000])
     yield "stage", {"now": "write"}
-    prompt = lesson.lesson_prompt(w, route, facts, source, bool(parts))
-    content = [{"type": "text", "text": prompt}, *parts] if parts else prompt
-    pool, checks = ThreadPoolExecutor(5), {}
+    pool, checks, steps, can, tongue = ThreadPoolExecutor(5), {}, [], [], None
 
     def check(steps, i):
         """A second, slower look at one step while the learner is busy. It finds what a fast writer gets wrong."""
-        known = lesson.problem(steps[i], route["kind"])
+        step, why = steps[i], ""
         try:
-            d = ask(lesson.check_prompt(route, facts, steps, i, known), think="low", tokens=12000, timeout=90)
-            if not d.get("wrong"):
-                return None
-            new = clean_step(d["new"])
-            if lesson.problem(new, route["kind"]):
-                return None
-            return {"i": i, "step": new, "why": words(d.get("why"), 200)}
+            for _ in range(2):
+                known = lesson.problem(step, route["kind"])
+                if why and not known:
+                    break
+                d = look_again(lesson.check_prompt(route, facts, [*steps[:i], step], i, known))
+                if not d.get("wrong"):
+                    break
+                step, why = clean_step(d["new"]), why or words(d.get("why"), 200)
+            return {"i": i, "step": step, "why": why} if why and not lesson.problem(step, route["kind"]) else None
         except (Oops, KeyError, TypeError, ValueError, AttributeError) as e:
             print(f"step {i} was not checked: {type(e).__name__} {e}", file=sys.stderr, flush=True)
             return None
 
-    for attempt in range(2):
-        got, steps, title = lesson.Parts(), [], ""
-        for more in ask_live(content):
-            for s in got.feed(more):
+    def write(think, most, **more):
+        """Asks for steps and gives each one when it is complete, then what else the answer said."""
+        prompt, got = lesson.lesson_prompt(w, route, facts, source, bool(parts), **more), lesson.Parts()
+        for piece in ask_live([{"type": "text", "text": prompt}, *parts] if parts else prompt, think, 9000 if think else 6000, 50 if think else 60):
+            for s in got.feed(piece):
                 try:
                     s = clean_step(s)
                 except (KeyError, TypeError, ValueError) as e:
                     print("a step was left out:", type(e).__name__, e, "| fields:", list(s) if isinstance(s, dict) else type(s).__name__, file=sys.stderr, flush=True)
                     continue
-                if not steps:
-                    title = str(got.title() or w["topic"] or route["goal"])[:80]
-                    yield "title", {"title": title, "kind": route["kind"], "level": route["level"], "seconds": round(time.monotonic() - begin, 1)}
-                if len(steps) < 7:
+                if len(steps) < most:
                     steps.append(s)
-                    yield "step", {"i": len(steps) - 1, "step": s}
-                    checks[len(steps) - 1] = pool.submit(check, list(steps), len(steps) - 1)
+                    yield got
+        try:
+            whole.update(provider.parse(got.text))
+        except ValueError:
+            pass
+
+    def added():
+        i = len(steps) - 1
+        checks[i] = pool.submit(check, list(steps), i)
+        return "step", {"i": i, "step": steps[i]}
+
+    whole = {}
+    for attempt in range(2):  # step 1, fast
+        for got in write(False, 1):
+            tongue = clean_tongue(got.tongue())
+            yield "title", {"title": str(got.title() or w["topic"] or route["goal"])[:80], "kind": route["kind"], "level": route["level"], **({"tongue": tongue} if tongue else {}), "seconds": round(time.monotonic() - begin, 1)}
+            yield added()
         if steps:
             break
         if attempt:
             raise Oops("That lesson came out weird. Try again, or say the topic another way.")
-    try:
-        whole = provider.parse(got.text)
-    except ValueError:
-        whole = {}
-    can = [c.strip()[:140] for c in whole.get("can") or [] if isinstance(c, str) and c.strip()][:3] or [route["goal"][:140]]
-    tongue = clean_tongue(whole.get("tongue"))
-    yield "done", {"can": can, **({"tongue": tongue} if tongue else {}), "seconds": round(time.monotonic() - begin, 1)}
+    plan = [p.strip()[:300] for p in whole.get("plan") or [] if isinstance(p, str) and p.strip()][:3] if isinstance(whole.get("plan"), list) else []
+    for think in ("low", False):  # the others, with time to think. An AI that can't gets a second go without it
+        try:
+            for got in write(think, 4, had=list(steps), plan=plan):
+                yield added()
+        except Oops as e:
+            print("the other steps:", e, file=sys.stderr, flush=True)
+            if not think and len(steps) == 1:
+                raise
+        if len(steps) >= 4:
+            break
+    if isinstance(whole.get("can"), list):
+        can = [c.strip()[:140] for c in whole["can"] if isinstance(c, str) and c.strip()][:3]
+    more = clean_tongue(whole.get("tongue"))
+    tongue = clean_tongue({"lang": tongue["lang"], "words": [*tongue["words"], *more["words"]]}) if tongue and more else tongue or more
+    yield "done", {"can": can or [route["goal"][:140]], **({"tongue": tongue} if tongue else {}), "seconds": round(time.monotonic() - begin, 1)}
     pool.shutdown(wait=False)
     for f in as_completed(checks.values()):
         if f.result():
@@ -680,7 +736,7 @@ def status():
             "ai": {"name": p["name"], "model": p["model"], "vision": p["vision"]}}
 
 
-ROUTES = {"/api/lesson": make_lesson, "/api/ask": answer, "/api/fix": fix, "/api/teach": teach_back, "/api/look": look, "/api/draw": draw, "/api/key": set_key, "/api/voice": set_voice,
+ROUTES = {"/api/lesson": make_lesson, "/api/ask": answer, "/api/fix": fix, "/api/mend": mend, "/api/teach": teach_back, "/api/look": look, "/api/draw": draw, "/api/key": set_key, "/api/voice": set_voice,
           "/api/provider": set_provider, "/api/provider/use": use_provider, "/api/provider/remove": remove_provider,
           "/api/provider/models": lambda b: {"models": provider.models(b)},
           "/api/coach/plan": lambda b: coach.plan(b, ask), "/api/coach/look": lambda b: coach.look(b, ask)}
@@ -719,8 +775,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         self.send_header("X-Content-Type-Options", "nosniff")
         # By the file that is served, so no other spelling of its path gets the softer rules.
-        stage = self.translate_path(getattr(self, "path", "/")) == str(ROOT / "app" / "stage.html")
-        self.send_header("Content-Security-Policy", STAGE_CSP if stage else CSP)
+        self.send_header("Content-Security-Policy", CAGES.get(self.translate_path(getattr(self, "path", "/")), CSP))
         super().end_headers()
 
     def reply(self, code, body, kind="application/json"):
