@@ -406,14 +406,14 @@ class Lab(unittest.TestCase):
         for type_ in ("problem", "problem", "permission"):
             p.evaluate("([type, m]) => fire('camera', type, m)", [type_, msg])
         p.wait_for_timeout(200)
-        self.assertEqual(p.inner_text(".says"), msg)
-        self.assertEqual(p.inner_text(".trouble"), "")
+        self.assertEqual(p.inner_text(".trouble"), msg)
         self.assertEqual(p.locator("main").inner_text().count(msg[:40]), 1)
-        # A microphone pulled out in the middle adds one thing to the trouble line, not the same words again.
+        p.evaluate("Coach.leave()")
+        # A microphone pulled out in the middle: the same words once, and what to do next.
         start("mic", "mic.level"); p.wait_for_selector(".lab iframe")
         out = "The microphone was unplugged. Plug it back in, then press Connect."
         p.evaluate("m => fire('mic', 'unplugged', m)", out)
-        self.assertEqual(p.inner_text(".says"), out)
+        self.assertEqual(p.locator("main").inner_text().count(out), 1)
         self.assertEqual(p.inner_text(".trouble"), f"{out} Then press Stop and start again.")
         # The tracker text says what the learner can do.
         src = (ROOT / "app/devices.js").read_text()
