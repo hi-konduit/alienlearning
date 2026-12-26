@@ -32,7 +32,7 @@
       if (at < TUNE.length) return;
       playing = false; live.step(1, 'done'); live.step(2, 'now');
       const sum = `Ode to Joy, all ${TUNE.length} notes, ${wrong} wrong key${wrong === 1 ? '' : 's'} on the way. The first note starts the clock. The other ${TUNE.length - 1}: ${good} on time, ${early} early, ${late} late.`;
-      note = sum; live.say(wrong ? 'You got to the end! Try for fewer wrong keys.' : 'Every key right! Wonderful!');
+      note = `Done! ${good} of ${TUNE.length - 1} on time, ${wrong} wrong key${wrong === 1 ? '' : 's'}.`; live.say(wrong ? 'You got to the end! Try for fewer wrong keys.' : 'Every key right! Wonderful!');
       live.button('Stop and see my summary', () => live.finish(sum));
     }
     function played(midi, t) {
@@ -41,10 +41,10 @@
       if (playing) judge(midi, t);
     }
     live.on('midi.note', e => {
-      mic = false;
+      const was = playing; mic = false;
       if (e.on) { held.add(e.midi); played(e.midi, e.t); } else held.delete(e.midi);
       const chord = M.chordName([...held]);
-      if (!playing) note = chord || (held.size ? [...held].sort((a, b) => a - b).map(M.noteName).join('  ') : note);
+      if (!playing && !was && e.on) note = chord || (held.size ? [...held].sort((a, b) => a - b).map(M.noteName).join('  ') : note);
       if (chord) live.stat('Chord', chord);
     });
     // A new note by ear: the same pitch twice in a row, after quiet, a new strike or another note.

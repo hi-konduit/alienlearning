@@ -49,9 +49,7 @@ test('the tune counts add up and the first note is not called timed', () => {
   s.send('midi.note', { t: t + 600, on: true, midi: TUNE[TUNE.length - 1] });
   assert.equal(s.got.stat['On time'], '12 of 14 timed');
   s.send('midi.note', { t: t + 700, on: false, midi: TUNE[TUNE.length - 1] }); s.draw(t + 699);
-  assert.match(s.got.words.join(' '), /15 notes/);
-  assert.match(s.got.words.join(' '), /first note starts the clock/);
-  assert.match(s.got.words.join(' '), /1 wrong key on the way.*The other 14: 12 on time, 1 early, 0 late/);
+  assert.match(s.got.words.join(' '), /Done! 12 of 14 on time, 1 wrong key\./);
   s.buttons['Stop and see my summary']();
-  assert.match(s.got.done, /The other 14: 12 on time, 1 early, 0 late/);
+  assert.match(s.got.done, /all 15 notes, 1 wrong key on the way\. The first note starts the clock\. The other 14: 12 on time, 1 early, 1 late/);
 });
