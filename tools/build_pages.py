@@ -73,7 +73,7 @@ def prompts():
     out = {
         "COACH": server.COACH, "DOT": server.DOT, "STREAMS": coach.STREAMS, "LIBS": coach.LIBS, "CODE": coach.CODE,
         "PRESETS": {k: {n: v for n, v in provider.PRESETS[k].items() if n in ("name", "base", "where", "keys")} for k in PRESETS},
-        "LESSON": {"ROUTE": lesson.ROUTE, "FACTS": {k: lesson.FACTS[k] for k in ("opening", "next", "endgame", "chess", "chords", "told", "unsure")}, "LESSON": lesson.LESSON, "CHECK": lesson.CHECK, "TONGUE": lesson.TONGUE,
+        "LESSON": {"ROUTE": lesson.ROUTE, "FACTS": {k: lesson.FACTS[k] for k in ("opening", "next", "endgame", "chess", "chords", "told", "unsure")}, "LESSON": lesson.LESSON, "CHECK": lesson.CHECK, "FIND": lesson.FIND, "TONGUE": lesson.TONGUE,
                    "KINDS": {k: {"rules": v["rules"], "tools": v["tools"]} for k, v in lesson.KINDS.items()}, "LEVEL_RULES": lesson.LEVEL_RULES, "TOOLS": list(lesson.TOOLS),
                    "SHAPES": {"": server.STEP, **{k: lesson.step_shape(k) for k in lesson.KINDS}}, "OPENINGS": server.OPENINGS, "ENDGAMES": lesson.ENDGAMES, "CHORDS": lesson.SHAPES},
         "ASK": step(sent(server.answer, **here, question="@@question@@")),

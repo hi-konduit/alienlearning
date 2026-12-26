@@ -430,6 +430,13 @@ def lines(p, body, timeout):
         raise
 
 
+def effort(think):
+    """How to ask for thinking: False, True, "low" or a number, the most tokens it may think. Without a limit some models think until no room is left for the answer."""
+    if not think:
+        return {"enabled": False}
+    return {"effort": "high" if think is True else think} if think is True or isinstance(think, str) else {"max_tokens": think}
+
+
 def chat_live(p, model, messages, think=False, tokens=9000, timeout=60):
     """One chat call that gives the answer in pieces, without thinking first unless think says how hard. A service that can't do that gives one big piece."""
     if p["where"] != "internet":
@@ -440,7 +447,7 @@ def chat_live(p, model, messages, think=False, tokens=9000, timeout=60):
         if "no_response_format" not in fixes:
             body["response_format"] = {"type": "json_object"}
         if "no_reasoning" not in fixes:
-            body["reasoning"] = {"effort": think} if think else {"enabled": False}
+            body["reasoning"] = effort(think)
         if "no_tokens" not in fixes:
             body["max_completion_tokens" if "swap_tokens" in fixes else "max_tokens"] = tokens
         whole, held = b"", ""
@@ -494,7 +501,7 @@ def chat(p, model, messages, think=True, tokens=16000, timeout=110):
             body["response_format"] = {"type": "json_object"}
         if "no_reasoning" not in fixes:
             # Without thinking the default model gets details wrong (it misplaced guitar fingers), so lessons think.
-            body["reasoning"] = {"effort": think if isinstance(think, str) else "high"} if think else {"enabled": False}
+            body["reasoning"] = effort(think)
         if "no_tokens" not in fixes:
             body["max_completion_tokens" if "swap_tokens" in fixes else "max_tokens"] = tokens
         try:

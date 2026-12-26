@@ -34,7 +34,7 @@ class ChessRules(unittest.TestCase):
 
     def test_the_named_endgames_are_legal_both_ways_round(self):
         for e in lesson.ENDGAMES:
-            for fen, moves in ((e["fen"], e["moves"]), (e["fen2"], e["moves2"])):
+            for fen, moves in ((e["fen"], e["moves"]), (e["fen2"], e["moves2"]), (e["fen"], e["other"]), (e["fen2"], e["other2"])):
                 with self.subTest(e["name"], fen=fen):
                     game = chessrules.play(moves, fen)
                     self.assertEqual((game["bad"], game["said"]), ("", moves))
@@ -55,6 +55,21 @@ class ChessRules(unittest.TestCase):
         self.assertIn("no check", lesson.board(step(say="Play Bc4+ now"))[0])
         self.assertIn("Nh5", lesson.board(step(check={"options": ["Nc3", "Nh5"]}))[0])
         self.assertEqual(lesson.board(step(check={"options": ["f7", "h2", "3.Bc4"]}))[0], "")
+
+    def test_a_waiting_move_is_not_called_a_check_and_no_line_comes_twice(self):
+        e = lesson.ENDGAMES[0]
+        step = lambda why, n=4: {"tool": {"type": "chess", "fen": e["fen"], "line": [{"move": m, "why": why if m == "Ra1" else "x"} for m in e["moves"][:n]]}}
+        for why in ("Black checks from behind", "another check", "A check from the side"):
+            self.assertIn("beside Ra1", lesson.board(step(why))[0], why)
+        for why in ("waits, to check from behind later", "checks if the king can run", "gets ready for the checks"):
+            self.assertEqual(lesson.board(step(why))[0], "", why)
+        self.assertIn("as step 2", lesson.repeated(step("x"), [step("x", 3), step("y")]))
+        self.assertEqual(lesson.repeated(step("x"), [step("x", 3), {"title": "no tool"}]), "")
+
+    def test_a_cutting_rule_that_can_not_be_kept_is_caught(self):
+        step = lambda task, n, total: {"do": "Cut it.", "tool": {"type": "timeline", "task": task, "total": total, "shots": [{"name": "a", "secs": 5}] * n}}
+        for task, n, total, bad in (("Trim every shot to 2 seconds or less.", 4, 20, True), ("Hook first, no shot longer than 2.5 seconds.", 8, 30, True), ("No shot longer than 2.5 seconds.", 8, 20, False), ("The first shot runs about 1.5 seconds.", 4, 12, False), ("Make it 12 seconds long.", 4, 60, False)):
+            self.assertEqual("can not be done" in lesson.problem(step(task, n, total), "creative"), bad, task)
 
     def test_the_chord_table_was_read_from_the_page(self):
         self.assertEqual(lesson.SHAPES["guitar"]["C"], "x32010 032010")

@@ -1,0 +1,64 @@
+[
+ {
+  "id": "fresh-physical",
+  "kind": "physical",
+  "level": [
+   "intermediate",
+   "advanced"
+  ],
+  "topic": "Juggling",
+  "button": "",
+  "notes": "I juggle three balls for minutes. I want to learn Mills Mess."
+ },
+ {
+  "id": "fresh-music",
+  "kind": "music",
+  "level": [
+   "beginner"
+  ],
+  "topic": "Ukulele",
+  "button": "Nothing yet",
+  "notes": "I just got one. I want to play a simple song."
+ },
+ {
+  "id": "fresh-code",
+  "kind": "code",
+  "level": [
+   "intermediate"
+  ],
+  "topic": "Python",
+  "button": "",
+  "notes": "I can write loops and functions. My code crashes on bad input and I want to handle errors well."
+ },
+ {
+  "id": "fresh-strategy",
+  "kind": "strategy",
+  "level": [
+   "beginner"
+  ],
+  "topic": "Chess",
+  "button": "A little bit",
+  "notes": "I know the rules but I keep losing pieces for free."
+ },
+ {
+  "id": "fresh-creative",
+  "kind": "creative",
+  "level": [
+   "beginner",
+   "intermediate"
+  ],
+  "topic": "Photography",
+  "button": "A little bit",
+  "notes": "I have a phone and want better photos of my friends outside."
+ },
+ {
+  "id": "fresh-knowledge",
+  "kind": "knowledge",
+  "level": [
+   "beginner"
+  ],
+  "topic": "Japanese",
+  "button": "Nothing yet",
+  "notes": "I want to say hello and introduce myself."
+ }
+]

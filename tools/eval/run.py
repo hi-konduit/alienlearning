@@ -1,11 +1,12 @@
 """The Universal Hobby Eval Suite: real lessons for 6 kinds of learning at 3 levels, measured the same way every time.
 
-    .venv/bin/python tools/eval/run.py OUT_FOLDER [case id or part of it ...] [--judge claude|none] [--again]
+    .venv/bin/python tools/eval/run.py OUT_FOLDER [case id or part of it ...] [--judge claude|none] [--again] [--fresh]
 
 It never talks to the money itself: every call goes to tools/eval/meter.py, by the settings in tools/eval/meter-config. The judge is Claude Sonnet through the
 `claude` command, another AI than the one that writes. It gets the learner's words and the finished lesson, and plays that learner.
 Every tool is run by the page's own Practice.ready in a real browser. Writes lessons.json and metrics.json in OUT_FOLDER.
---again: makes nothing new and spends nothing, the judge reads the lessons that are in OUT_FOLDER already."""
+--again: makes nothing new and spends nothing, the judge reads the lessons that are in OUT_FOLDER already.
+--fresh: other wishes (fresh.json). Never change a prompt because of these: they show if the lessons got better, or only the 18."""
 import json, os, re, statistics, subprocess, sys, tempfile, threading, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -110,10 +111,10 @@ def judge(case, one):
 def main():
     args = sys.argv[1:]
     who = args.pop(args.index("--judge") + 1) if "--judge" in args else "claude"
-    again, args = "--again" in args, [a for a in args if a not in ("--judge", "--again")]
+    again, fresh, args = "--again" in args, "--fresh" in args, [a for a in args if a not in ("--judge", "--again", "--fresh")]
     out, want = Path(args[0]), args[1:]
     out.mkdir(parents=True, exist_ok=True)
-    cases = [c for c in json.loads((HERE / "cases.json").read_text()) if not want or any(w in c["id"] for w in want)]
+    cases = [c for c in json.loads((HERE / ("fresh.json" if fresh else "cases.json")).read_text()) if not want or any(w in c["id"] for w in want)]
     before = money()["total"]
     if again:
         lessons = json.loads((out / "lessons.json").read_text())

@@ -126,6 +126,14 @@ class SameAsPython(unittest.TestCase):
         said = lambda **more: {**chess(before=["e4", "e5"], line=[{"move": "Nf3"}, {"move": "d6"}, {"move": "Bb5+"}]), **more}
         ask = lambda *options: {"check": {**c, "options": list(options)}}
         cases += [["board", s] for s in (said(), said(say="Bb5+ hurts, Nxe5+ does not"), said(do="Play Ng5+!"), said(**ask("Nc3", "2.Bc4", "f7", "Ke2")), said(**ask("Nh7", "a", "b", "c")), said(**ask("O-O", "a", "b", "c")))]
+        ends = lambda why, n=4: chess(fen="1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1", line=[{"move": m, "why": why} for m in "Rd1+ Ke7 Rd4 Ra1".split()[:n]])
+        cases += [["board", ends(w)] for w in ("Black checks from behind", "another check", "waits, then checks", "checks if it can", "a check")]
+        cases += [["repeated", ends("a"), b] for b in ([], [ends("b")], [plainer, ends("b", 3), ends("c")], [chess(moves=["e4"])])] + [["repeated", plainer, [plainer]]]
+        cases += [["found", d] for d in ({"mistakes": [{"quote": "a  b", "truth": "c."}, {"truth": "d"}, {"quote": "x"}, 5, {"quote": 3, "truth": "e"}, {"truth": "sixth"}]}, {"mistakes": "x"}, {"mistakes": None}, {})]
+        found_in = lesson.clean_route({"kind": "strategy", "level": "advanced", "goal": "g", "hobby": "chess", "knows": ["a", "b"]}, "t")
+        cases += [["findPrompt", found_in, {}, [plainer, ends("b")], n] for n in (0, 1)]
+        cut = lambda task, n, total: {**plainer, "tool": {"type": "timeline", "task": task, "total": total, "shots": [{"name": "a", "secs": 5}] * n}}
+        cases += [["problem", cut(*x), "creative"] for x in (("Trim every shot to 2 seconds or less.", 4, 20), ("No shot longer than 2.5 seconds.", 8, 30), ("no shot longer than 2.5 s", 8, 20), ("Make it 12 seconds long.", 4, 60), ("Cut", 4, None))]
         cases += [["cleanLesson", {**LESSON, "kind": k}] for k in ("physical", "nope", 5)]
         cases += [["cleanLesson", d] for d in (LESSON, {**LESSON, "tongue": {"lang": "fr", "words": ["bonjour"]}}, {**LESSON, "tongue": "x"}, {**LESSON, "can": ["a"] * 5}, {**LESSON, "steps": [STEP]}, {**LESSON, "steps": [STEP] * 8}, {**LESSON, "title": ""}, "x")]
         cases += [["options", s, o] for s, o in (("camera.grid", {"rows": 3.9, "cols": 99, "box": {"x": .2, "y": 0, "w": 0, "h": 1}}), ("camera.grid", {"rows": True, "box": {"x": 0, "y": 0, "w": .5, "h": 1, "z": 9}}), ("camera.grid", "x"),
@@ -133,7 +141,7 @@ class SameAsPython(unittest.TestCase):
         cases += [["devices", d] for d in ([{"kind": "mic", "name": "Mic", "state": "ready", "streams": ["mic.onset"]}, {"kind": "gamepad", "state": "what"}, {"kind": "nope"}, 5, {"kind": "camera", "streams": []}], "x", [{"kind": "mic"}] * 50)]
         cases += [["cleanPlan", {**plan, **more}, have] for more in ({}, {"needs": []}, {"needs": [], "code": "live.look('x')"}, {"needs": [{"kind": "serial"}]}, {"needs": [{"kind": "camera", "must": False}]}, {"needs": "x"}, {"steps": "x"},
                   {"steps": [{"title": "a", "do": "d"}]}, {"steps": [{"title": "a", "do": "d"}] * 12}, {"code": " "}, {"code": "x" * 25000}, {"title": 5}, {"libs": None}, {"setup": "a\u0000b", "safety": "s" * 999})]
-        ours = {"parse": provider.parse, "cleanRoute": lesson.clean_route, "problem": lesson.problem, "board": lambda s: list(lesson.board(s)), "cleanTongue": server.clean_tongue, "cleanMoves": server.clean_moves, "cleanStep": server.clean_step, "cleanLesson": server.clean_lesson, "options": coach.options,
+        ours = {"parse": provider.parse, "cleanRoute": lesson.clean_route, "problem": lesson.problem, "board": lambda s: list(lesson.board(s)), "repeated": lesson.repeated, "found": lesson.found, "findPrompt": lesson.find_prompt, "cleanTongue": server.clean_tongue, "cleanMoves": server.clean_moves, "cleanStep": server.clean_step, "cleanLesson": server.clean_lesson, "options": coach.options,
                 "devices": coach.devices, "cleanPlan": lambda d, have: coach.clean(d, {k: set(v) for k, v in have.items()})}
 
         def plain(v):

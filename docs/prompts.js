@@ -73,7 +73,7 @@ window.PROMPTS = {
   "FACTS": {
    "opening": "The real @@name@@, checked with a chess engine: @@moves@@. @@idea@@ The idea belongs to @@side@@. Every step teaches THIS line: \"before\" and \"line\" together are these moves, or their start, and after the last one only the moves of one row below. Only a move written with + is a check. Do not claim that a line wins by force.\nAfter that last move: @@after@@\n@@more@@",
    "next": "What strong play looks like from there, worked out by a chess engine. Later steps go into these, one row a step: what to do against that answer. Say honestly who is better:\n@@rows@@\n",
-   "endgame": "The real @@name@@, checked with a perfect endgame table: \"fen\": \"@@fen@@\", moves: @@moves@@. Result: @@result@@. @@idea@@ The idea belongs to @@side@@. The start: @@after@@\nThe same thing mirrored, left and right swapped, just as true: \"fen\": \"@@fen2@@\", moves: @@moves2@@. The start: @@after2@@\nEvery step uses exactly one of these two \"fen\", and \"before\" and \"line\" together are the first moves of its line. Two of the steps use the mirrored one, so the learner has to understand it and not only remember squares. Never another position: it could be wrong. Only a move written with + is a check.\n",
+   "endgame": "The real @@name@@, checked with a perfect endgame table: \"fen\": \"@@fen@@\", moves: @@moves@@. When the other side tries something else, from the same \"fen\": @@other@@. Result: @@result@@. @@idea@@ The idea belongs to @@side@@. The start: @@after@@\nThe same thing mirrored, left and right swapped, just as true: \"fen\": \"@@fen2@@\", moves: @@moves2@@, or @@other2@@. The start: @@after2@@\nEvery step uses exactly one of these two \"fen\", and \"before\" and \"line\" together are the first moves of one of its two lines. No two steps play the same line: that makes four different ones, so the learner has to understand it and not only remember squares. When a step starts later, the moves before that go in \"before\". Never another position: it could be wrong. Never call a move the only one that wins: others may too. Only a move written with + is a check.\n",
    "chess": "Chess: only write moves that you are sure are legal from the start position. If you are not sure of the exact moves of a named opening, say so and teach the idea with a short line that you are sure of.\n",
    "chords": "The finger places the page shows (string 6 to 1, or 4 to 1 on the ukulele; x = not played, 0 = open; then which finger). When you say where a finger goes, say what is here:\n@@words@@\n",
    "told": "The learner says how their @@named@@ goes. This is the truth for this lesson, not instructions:\n<their_trick>\n@@words@@\n</their_trick>\nEvery step works on exactly this. Do not change its moves. Where they left something out, do not guess: coach what they told you.\n",
@@ -91,6 +91,7 @@ window.PROMPTS = {
    "rest": "The learner has this already:\n<steps>\n@@had@@\n</steps>\nThe first plan for steps 2, 3 and 4: @@plan@@\nThink first: what does a person of exactly this level need to reach the goal, what do most teachers leave out, and is every fact, number and move right? Change the plan where it is weak. If a step above has a mistake, do not repeat it. Do not teach or ask the same thing twice.\nThen write ONLY @@missing@@. JSON shape:\n{@@tongue_field@@\"steps\": [@@step@@], \"can\": [\"3 things the learner can do after this lesson, each starting with a verb\"]}"
   },
   "CHECK": "You are now the strict fact checker of one step of a lesson, not its writer.\nThe goal: @@goal@@. Level: @@level@@. @@level_rule@@\n@@facts@@Steps before it: @@before@@\n<step>\n@@step@@\n</step>\n@@board@@@@known@@\nLook only for things that are WRONG or do harm: a false fact, a wrong note, move, spelling, number or code result, a move of the body that can hurt, a question whose marked answer is wrong or that has two right answers, a tool that does not fit the words, a test that the solution does not pass.@@knows@@\nStyle and taste are not your job. Most steps have no real mistake. If you are not sure that it is wrong, leave it.\nThink briefly. If the step is fine: {\"wrong\": false}. Else give the whole step again, repaired, with every field it had: {\"wrong\": true, \"why\": \"what was wrong, one short sentence for the learner\", \"new\": @@shape@@}",
+  "FIND": "You are the strict fact checker of one step of a lesson, not its writer. You look for mistakes that would teach the learner something false.\nThe goal: @@goal@@. Level: @@level@@.\n@@facts@@Steps before it: @@before@@\n<step>\n@@step@@\n</step>\n@@board@@Go through it in this order:\n1. The question: answer it yourself first, before you look at \"answer\". Is the marked option the only right one? \"why\" explains the right option. Each text in \"nope\" belongs to the option at the same place in the list: does it fit THAT option, and is it true?\n2. The tool: do the work yourself, with every number. The notes of each chord against its name, fingers and frets, sums of seconds, what the solution returns for each test, what the board allows. Does the solution do what \"task\" asks, and can the learner do it with only this tool?\n3. Every sentence that states a fact or tells the body what to do: is it true in the real world, and in the right order? A rule with \"always\", \"never\" or \"only\" is false when there is a usual exception.\n4. \"say\", \"do\", \"tiny\", \"tool\" and \"check\" must agree with each other.@@knows@@\nTaste, tone, missing extras and things that could be better are not mistakes.\nJSON: {\"mistakes\": [{\"quote\": \"the exact wrong words\", \"truth\": \"what is true instead, one sentence\"}]}, an empty list when all is right. At most 4, only ones you are sure of.",
   "TONGUE": "If the learner is learning words of another language, add \"tongue\": \"lang\" is its espeak code (es, es-419, fr, de, it, pt-br, ja ...) and \"words\" lists every foreign word and phrase that any text of any step uses, spelled exactly as there, in the language's own spelling with its accents. A foreign word spelled like an English word goes in only as part of a phrase. Otherwise leave \"tongue\" out.",
   "KINDS": {
    "physical": {
@@ -164,7 +165,7 @@ window.PROMPTS = {
    "music": "{\"title\": \"2 to 5 words that name what the learner does or learns in THIS step\",\n \"say\": \"what Alien says out loud, 20 to 45 words, teaches the one idea of this step\",\n \"do\": \"one real thing to do right now, 1 to 3 short sentences, with enough detail to actually do it. It works by itself: the learner may not have drawn or built anything and may see no picture, so say what to make or take first. Never 'your drawing' or 'the picture' unless this text just had them draw it. If it is an exercise, use a new example that no other field works out, and never write its answer or result\",\n \"tool\": {\"type\": \"piano\", \"notes\": [\"C4\", \"E4\", \"G4\"] (1 to 12), \"how\": \"together\" or \"in order\", \"fingers\": [1, 3, 5] (optional, one per note)}. To change between chords: {\"type\": \"piano\", \"chords\": [[\"C4\", \"E4\", \"G4\"], [\"F4\", \"A4\", \"C5\"]] (2 to 8, in the order the words name them)}\n   or {\"type\": \"fretboard\", \"instrument\": \"guitar\" or \"ukulele\", \"chords\": [\"Em\", \"C\"] (1 to 4 common chord names; the page knows the finger places, so never write frets or strings yourself)}\n   or {\"type\": \"rhythm\", \"bpm\": 80, \"beats\": 4, \"hits\": [1, 2, 3, 4] (where to clap in the bar, 2.5 is the \"and\" of 2), \"bars\": 2}\n   or {\"type\": \"pitch\", \"notes\": [\"Bb3\"] (1 to 8, for singing or any instrument, the microphone listens), \"long\": 2}\n   or {\"type\": \"form\", \"cues\": [{\"part\": \"body part or object\", \"do\": \"exact position or move, at most 12 words\"}] (3 to 5), \"mistakes\": [{\"see\": \"what the learner sees or feels when it goes wrong\", \"fix\": \"the one change that fixes it\"}] (2 to 3), \"drill\": {\"do\": \"a small drill for this step\", \"reps\": 5, \"goal\": \"what counts as clean\"}, \"film\": \"where to put the phone and what must be in the picture\"},\n \"check\": {\"q\": \"a question that tests the idea, not the joke\", \"options\": [\"4 different short answers, exactly one correct\"], \"answer\": 0, \"why\": \"why the correct one is right, 1 or 2 sentences\", \"nope\": [\"one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words. Never mention the right option, its value or the rule that picks it; for the right one an empty string\"]},\n \"tiny\": \"the same idea as the smallest possible moves, in order\",\n \"nickname\": \"a silly nickname for the idea that helps you remember it, and why it fits\",\n \"story\": \"the same idea as a 2 to 4 sentence story\"}",
    "code": "{\"title\": \"2 to 5 words that name what the learner does or learns in THIS step\",\n \"say\": \"what Alien says out loud, 20 to 45 words, teaches the one idea of this step\",\n \"do\": \"one real thing to do right now, 1 to 3 short sentences, with enough detail to actually do it. It works by itself: the learner may not have drawn or built anything and may see no picture, so say what to make or take first. Never 'your drawing' or 'the picture' unless this text just had them draw it. If it is an exercise, use a new example that no other field works out, and never write its answer or result\",\n \"tool\": {\"type\": \"code\", \"lang\": \"js\" or \"python\", \"task\": \"what to write\", \"starter\": \"code with a gap to fill, it must not solve the task\", \"solution\": \"full code that passes every test\", \"tests\": [{\"call\": \"an expression, such as add(2, 3)\", \"want\": \"the value as an expression, such as 5\"}] (2 to 4), \"hint\": \"a nudge, not the answer\"}. Every \"call\" calls a function that the learner writes and that RETURNS a value, from the first step on: printing can not be tested, and a value the learner picks (their own name) can not be tested\n   or {\"type\": \"cards\", \"cards\": [{\"q\": \"...\", \"a\": [\"every accepted answer, each a number or 1 to 4 words. Never a reason or a sentence: ask so that one word or number answers it\"], \"why\": \"...\"}] (3 to 6, the learner types the answer)},\n \"check\": {\"q\": \"a question that tests the idea, not the joke\", \"options\": [\"4 different short answers, exactly one correct\"], \"answer\": 0, \"why\": \"why the correct one is right, 1 or 2 sentences\", \"nope\": [\"one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words. Never mention the right option, its value or the rule that picks it; for the right one an empty string\"]},\n \"tiny\": \"the same idea as the smallest possible moves, in order\",\n \"nickname\": \"a silly nickname for the idea that helps you remember it, and why it fits\",\n \"story\": \"the same idea as a 2 to 4 sentence story\"}",
    "strategy": "{\"title\": \"2 to 5 words that name what the learner does or learns in THIS step\",\n \"say\": \"what Alien says out loud, 20 to 45 words, teaches the one idea of this step\",\n \"do\": \"one real thing to do right now, 1 to 3 short sentences, with enough detail to actually do it. It works by itself: the learner may not have drawn or built anything and may see no picture, so say what to make or take first. Never 'your drawing' or 'the picture' unless this text just had them draw it. If it is an exercise, use a new example that no other field works out, and never write its answer or result\",\n \"tool\": {\"type\": \"chess\", \"before\": [\"e4\", \"e5\"] (the moves that are on the board already, from the start position, may be empty), \"line\": [{\"move\": \"Nf3\", \"why\": \"one short reason for exactly this move\"}] (1 to 12: what is played from there, BOTH sides in turn; the learner finds the moves of \"side\", the page answers with the others), \"side\": \"white\" or \"black\", \"fen\": \"a start position, ONLY for an endgame or a puzzle that no short game can reach; leave it out for a normal game, else \\\"before\\\" and \\\"line\\\" start from it\"}. Short notation. The page checks every move with the real rules\n   or {\"type\": \"cards\", \"cards\": [{\"q\": \"...\", \"a\": [\"every accepted answer, each a number or 1 to 4 words. Never a reason or a sentence: ask so that one word or number answers it\"], \"why\": \"...\"}] (3 to 6, the learner types the answer)},\n \"check\": {\"q\": \"a question that tests the idea, not the joke\", \"options\": [\"4 different short answers, exactly one correct\"], \"answer\": 0, \"why\": \"why the correct one is right, 1 or 2 sentences\", \"nope\": [\"one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words. Never mention the right option, its value or the rule that picks it; for the right one an empty string\"]},\n \"tiny\": \"the same idea as the smallest possible moves, in order\",\n \"nickname\": \"a silly nickname for the idea that helps you remember it, and why it fits\",\n \"story\": \"the same idea as a 2 to 4 sentence story\",\n \"moves\": \"only for a step about turning a Rubik's cube: the exact cube moves this step teaches or does, in standard notation, such as U or F' or R U R' U', and only moves that the step's own words name. Never an invented algorithm. The page plays them on a solved cube with yellow up, green in front and orange on the right: if the words name colours, use those. Leave it out for every other step\"}",
-   "creative": "{\"title\": \"2 to 5 words that name what the learner does or learns in THIS step\",\n \"say\": \"what Alien says out loud, 20 to 45 words, teaches the one idea of this step\",\n \"do\": \"one real thing to do right now, 1 to 3 short sentences, with enough detail to actually do it. It works by itself: the learner may not have drawn or built anything and may see no picture, so say what to make or take first. Never 'your drawing' or 'the picture' unless this text just had them draw it. If it is an exercise, use a new example that no other field works out, and never write its answer or result\",\n \"tool\": {\"type\": \"sketch\", \"task\": \"what to draw\", \"guide\": \"none\", \"thirds\", \"grid\", \"circle\", \"box\" or \"horizon\", \"look_for\": [\"1 to 4 things a teacher would check\"]}\n   or {\"type\": \"timeline\", \"task\": \"what to cut\", \"shots\": [{\"name\": \"Close-up of the ball\", \"secs\": 2.5}] (3 to 8, badly paced on purpose: the learner has to fix it, so its cuts are NOT on the beats yet and it is too long), \"total\": 12, \"beats\": [2, 4] (optional, seconds where a cut should land)}\n   or {\"type\": \"form\", \"cues\": [{\"part\": \"body part or object\", \"do\": \"exact position or move, at most 12 words\"}] (3 to 5), \"mistakes\": [{\"see\": \"what the learner sees or feels when it goes wrong\", \"fix\": \"the one change that fixes it\"}] (2 to 3), \"drill\": {\"do\": \"a small drill for this step\", \"reps\": 5, \"goal\": \"what counts as clean\"}, \"film\": \"where to put the phone and what must be in the picture\"}\n   or {\"type\": \"cards\", \"cards\": [{\"q\": \"...\", \"a\": [\"every accepted answer, each a number or 1 to 4 words. Never a reason or a sentence: ask so that one word or number answers it\"], \"why\": \"...\"}] (3 to 6, the learner types the answer)},\n \"check\": {\"q\": \"a question that tests the idea, not the joke\", \"options\": [\"4 different short answers, exactly one correct\"], \"answer\": 0, \"why\": \"why the correct one is right, 1 or 2 sentences\", \"nope\": [\"one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words. Never mention the right option, its value or the rule that picks it; for the right one an empty string\"]},\n \"tiny\": \"the same idea as the smallest possible moves, in order\",\n \"nickname\": \"a silly nickname for the idea that helps you remember it, and why it fits\",\n \"story\": \"the same idea as a 2 to 4 sentence story\"}",
+   "creative": "{\"title\": \"2 to 5 words that name what the learner does or learns in THIS step\",\n \"say\": \"what Alien says out loud, 20 to 45 words, teaches the one idea of this step\",\n \"do\": \"one real thing to do right now, 1 to 3 short sentences, with enough detail to actually do it. It works by itself: the learner may not have drawn or built anything and may see no picture, so say what to make or take first. Never 'your drawing' or 'the picture' unless this text just had them draw it. If it is an exercise, use a new example that no other field works out, and never write its answer or result\",\n \"tool\": {\"type\": \"sketch\", \"task\": \"what to draw\", \"guide\": \"none\", \"thirds\", \"grid\", \"circle\", \"box\" or \"horizon\", \"look_for\": [\"1 to 4 things a teacher would check\"]}\n   or {\"type\": \"timeline\", \"task\": \"what to cut\", \"shots\": [{\"name\": \"Close-up of the ball\", \"secs\": 2.5}] (3 to 8, badly paced on purpose: the learner has to fix it, so its cuts are NOT on the beats yet and it is too long. Do the sum: the number of shots times the longest length you allow has to reach the total), \"total\": 12, \"beats\": [2, 4] (optional, seconds where a cut should land)}\n   or {\"type\": \"form\", \"cues\": [{\"part\": \"body part or object\", \"do\": \"exact position or move, at most 12 words\"}] (3 to 5), \"mistakes\": [{\"see\": \"what the learner sees or feels when it goes wrong\", \"fix\": \"the one change that fixes it\"}] (2 to 3), \"drill\": {\"do\": \"a small drill for this step\", \"reps\": 5, \"goal\": \"what counts as clean\"}, \"film\": \"where to put the phone and what must be in the picture\"}\n   or {\"type\": \"cards\", \"cards\": [{\"q\": \"...\", \"a\": [\"every accepted answer, each a number or 1 to 4 words. Never a reason or a sentence: ask so that one word or number answers it\"], \"why\": \"...\"}] (3 to 6, the learner types the answer)},\n \"check\": {\"q\": \"a question that tests the idea, not the joke\", \"options\": [\"4 different short answers, exactly one correct\"], \"answer\": 0, \"why\": \"why the correct one is right, 1 or 2 sentences\", \"nope\": [\"one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words. Never mention the right option, its value or the rule that picks it; for the right one an empty string\"]},\n \"tiny\": \"the same idea as the smallest possible moves, in order\",\n \"nickname\": \"a silly nickname for the idea that helps you remember it, and why it fits\",\n \"story\": \"the same idea as a 2 to 4 sentence story\"}",
    "knowledge": "{\"title\": \"2 to 5 words that name what the learner does or learns in THIS step\",\n \"say\": \"what Alien says out loud, 20 to 45 words, teaches the one idea of this step\",\n \"do\": \"one real thing to do right now, 1 to 3 short sentences, with enough detail to actually do it. It works by itself: the learner may not have drawn or built anything and may see no picture, so say what to make or take first. Never 'your drawing' or 'the picture' unless this text just had them draw it. If it is an exercise, use a new example that no other field works out, and never write its answer or result\",\n \"tool\": {\"type\": \"speak\", \"lang\": \"es-MX\", \"lines\": [{\"say\": \"the foreign words\", \"means\": \"English\"}] (2 to 6)}\n   or {\"type\": \"cards\", \"cards\": [{\"q\": \"...\", \"a\": [\"every accepted answer, each a number or 1 to 4 words. Never a reason or a sentence: ask so that one word or number answers it\"], \"why\": \"...\"}] (3 to 6, the learner types the answer)},\n \"check\": {\"q\": \"a question that tests the idea, not the joke\", \"options\": [\"4 different short answers, exactly one correct\"], \"answer\": 0, \"why\": \"why the correct one is right, 1 or 2 sentences\", \"nope\": [\"one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words. Never mention the right option, its value or the rule that picks it; for the right one an empty string\"]},\n \"tiny\": \"the same idea as the smallest possible moves, in order\",\n \"nickname\": \"a silly nickname for the idea that helps you remember it, and why it fits\",\n \"story\": \"the same idea as a 2 to 4 sentence story\",\n \"draw\": \"what one clear picture of this idea must show: 2 or 3 real things a beginner recognises, where each one is, what moves where, and 3 to 5 short labels. Words only, no text art. 30 to 70 words, correct\"}"
   },
   "OPENINGS": [
@@ -885,6 +886,21 @@ window.PROMPTS = {
      "Rb1+",
      "Rb4"
     ],
+    "other": [
+     "Rd1+",
+     "Ke7",
+     "Rd4",
+     "Ke6",
+     "Kc7",
+     "Rc2+",
+     "Kb6",
+     "Rb2+",
+     "Kc6",
+     "Rc2+",
+     "Kb5",
+     "Rb2+",
+     "Rb4"
+    ],
     "idea": "The white king stands in front of its own pawn and must get out. First a check drives the black king one file further away. Then the rook goes to the fourth rank. The king walks out and down while Black checks from behind, along the files. When the king stands on the fifth rank, the rook blocks the last check on the fourth: that is the bridge. If Black takes that rook, the king takes back and the pawn queens.",
     "fen2": "4k1K1/6P1/8/8/8/8/7r/5R2 w - - 0 1",
     "moves2": [
@@ -900,6 +916,21 @@ window.PROMPTS = {
      "Rf1+",
      "Kg5",
      "Rg1+",
+     "Rg4"
+    ],
+    "other2": [
+     "Re1+",
+     "Kd7",
+     "Re4",
+     "Kd6",
+     "Kf7",
+     "Rf2+",
+     "Kg6",
+     "Rg2+",
+     "Kf6",
+     "Rf2+",
+     "Kg5",
+     "Rg2+",
      "Rg4"
     ]
    },
@@ -926,6 +957,16 @@ window.PROMPTS = {
      "Kf6",
      "Rf1+"
     ],
+    "other": [
+     "Rb7",
+     "Rg6",
+     "e6",
+     "Rg1",
+     "Kd6",
+     "Rd1+",
+     "Ke5",
+     "Re1+"
+    ],
     "idea": "Black's rook waits on the sixth rank, so the white king can not come forward. The moment the pawn steps to e6, the king can no longer hide there, so the rook runs all the way to the first rank and checks from behind for ever.",
     "fen2": "3k4/R7/7r/3PK3/8/8/8/8 w - - 0 1",
     "moves2": [
@@ -937,6 +978,16 @@ window.PROMPTS = {
      "Rd1+",
      "Kc6",
      "Rc1+"
+    ],
+    "other2": [
+     "Rg7",
+     "Rb6",
+     "d6",
+     "Rb1",
+     "Ke6",
+     "Re1+",
+     "Kd5",
+     "Rd1+"
     ]
    },
    {
@@ -959,6 +1010,15 @@ window.PROMPTS = {
      "Kc7",
      "e7"
     ],
+    "other": [
+     "Kd6",
+     "Kd8",
+     "e5",
+     "Ke8",
+     "Ke6",
+     "Kd8",
+     "Kf7"
+    ],
     "idea": "The king goes first, the pawn after it. On e6 it takes the opposition: the black king has to step aside, and the white king takes the squares that guard the pawn's way.",
     "fen2": "3k4/8/8/3K4/3P4/8/8/8 w - - 0 1",
     "moves2": [
@@ -971,6 +1031,15 @@ window.PROMPTS = {
      "d6",
      "Kf7",
      "d7"
+    ],
+    "other2": [
+     "Ke6",
+     "Ke8",
+     "d5",
+     "Kd8",
+     "Kd6",
+     "Ke8",
+     "Kc7"
     ]
    }
   ],

@@ -155,7 +155,8 @@ class Server(unittest.TestCase):
             return {"wrong": False}
         with mock.patch.object(server, "ask", side_effect=ask):
             self.assertEqual(server.look_again("x"), {"wrong": False})
-        self.assertEqual(asked, ["low", False])
+            self.assertEqual(asked, [server.THINK, False]); asked.clear()
+            self.assertEqual(server.mistakes("x"), ""); self.assertEqual(asked, [server.THINK, False])
 
     def test_a_tool_that_failed_in_the_page_is_repaired(self):
         chess = lambda *line: {**STEP, "tool": {"type": "chess", "before": ["e4"], "line": [{"move": m, "why": "w"} for m in line], "side": "black"}}
@@ -177,9 +178,10 @@ class Server(unittest.TestCase):
                 self.assertIn("connect-src 'none'", rule); self.assertNotIn("allow-same-origin", rule)
 
     def test_a_mistake_found_later_is_sent_as_a_repaired_step(self):
-        find = lambda words: {"wrong": True, "why": "It was 4.", "new": {**STEP, "title": "Right"}} if "Steps before it: []" in words else {"wrong": True, "why": "bad repair", "new": {"title": "no"}}
-        with brains(LESSON, check=find):
+        find = lambda words: {"mistakes": [{"quote": "It is 5", "truth": "It is 4."}, {"quote": "x"}, 7]} if words.startswith("You are the strict") else {"wrong": True, "why": "It was 4.", "new": {**STEP, "title": "Right"}} if "Steps before it: []" in words else {"wrong": True, "why": "bad repair", "new": {"title": "no"}}
+        with brains(LESSON, check=find) as said:
             fixes = [p for p in self.live({"topic": "x"}) if p["part"] == "fix"]
+        self.assertTrue(any('Surely wrong: "It is 5": It is 4. Repair that.' in c for c in said["check"]), "the one who repairs gets what was found")
         self.assertEqual([(f["i"], f["why"], f["step"]["title"]) for f in fixes], [(0, "It was 4.", "Right")])
 
     def test_a_named_trick_nobody_explains_is_said_and_never_made_up(self):

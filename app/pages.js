@@ -130,12 +130,14 @@ function makePages(P, win = {}) {
   }
   // What a model does not take is left out and remembered, like in provider.py.
   const quirks = new Map();
+  // How to ask for thinking: false, true, 'low' or a number, the most tokens it may think.
+  const effort = think => !think ? { enabled: false } : typeof think === 'number' ? { max_tokens: think } : { effort: think === true ? 'high' : think };
   async function chat(p, model, messages, think = true, tokens = 16000, seconds = 110) {
     const id = p.base + ' ' + model, off = new Set(quirks.get(id));
     for (let round = 0; round < 5; round++) {
       const body = { model, messages };
       if (!off.has('format')) body.response_format = { type: 'json_object' };
-      if (!off.has('reasoning')) body.reasoning = think ? { effort: think === true ? 'high' : think } : { enabled: false };
+      if (!off.has('reasoning')) body.reasoning = effort(think);
       if (!off.has('tokens')) body[off.has('old tokens') ? 'max_completion_tokens' : 'max_tokens'] = tokens;
       const r = await call(p, '/chat/completions', body, whereOf(p.base) === 'pc' ? seconds * 3 : seconds);  // a model on this computer is slow
       if (!r.status) {
@@ -162,7 +164,7 @@ function makePages(P, win = {}) {
     for (let round = 0; round < 5; round++) {
       const body = { model, messages, stream: true };
       if (!off.has('format')) body.response_format = { type: 'json_object' };
-      if (!off.has('reasoning')) body.reasoning = think ? { effort: think } : { enabled: false };
+      if (!off.has('reasoning')) body.reasoning = effort(think);
       if (!off.has('tokens')) body[off.has('old tokens') ? 'max_completion_tokens' : 'max_tokens'] = tokens;
       const stop = new AbortController(); let timer = setTimeout(() => stop.abort(), wait);
       try {
@@ -376,7 +378,30 @@ function makePages(P, win = {}) {
     const g = playMoves((Array.isArray(t.moves) ? t.moves : []).slice(0, 24), str(t.fen)), first = Number.isInteger(t.from) && t.from >= 0 && t.from < g.fens.length ? t.from : 0;
     let said = g.fens.length ? `Before the learner's first move: ${pieces(g.fens[first])}` : '';
     if (g.said.length && !g.bad) said += ` All moves: ${numbered(g.fens[0].includes(' w ') ? g.said : ['...', ...g.said])}. After the last move: ${pieces(g.fens.at(-1))}`;
-    return [g.bad || claims(step, g.fens), said];
+    return [g.bad || claims(step, g.fens) || falseCheck(t, g.said), said];
+  }
+  function falseCheck(t, said) {
+    const at = Number.isInteger(t.from) ? t.from : 0;
+    for (const [k, m] of (Array.isArray(t.line) ? t.line : []).entries()) if (isObj(m) && said[at + k] && CHECKS.test(str(m.why)) && !/[+#]$/.test(said[at + k])) return `the words beside ${said[at + k]} call it a check, but it gives none`;
+    return '';
+  }
+  const CHECKS = /^(?:(?:black|white|the rook|the queen|it|now|a|another|one more|last|the forcing|the last|side|first)\s+)*(?:gives? )?(?:a |another )?checks?\b(?! (?:if|that|whether|for|where|how|what))/i;
+  function repeated(step, before) {
+    const played = s => {
+      const t = s.tool; if (!isObj(t) || t.type !== 'chess') return '';
+      const b = Array.isArray(t.before) ? t.before : [], moves = Array.isArray(t.line) ? [...b, ...t.line.map(x => (isObj(x) ? x.move : x))] : t.moves;
+      return Array.isArray(moves) && moves.length ? jd([str(t.fen), Array.isArray(t.line) ? b.length : t.from ?? null, moves.map(String)]) : '';
+    };
+    const mine = played(step), i = mine ? before.findIndex(s => played(s) === mine) : -1;
+    return i < 0 ? '' : `it plays exactly the same moves on the same board as step ${i + 1}: use another line of the facts, or start later in the line`;
+  }
+  function tooLong(step, t) {
+    if (!Array.isArray(t.shots) || typeof t.total !== 'number') return '';
+    for (const m of `${t.task} ${step.do}`.matchAll(/(?:no(?:ne| shot)?|every|each|all|longer|more|under|most|trim|keep)\b[^.!?]{0,60}?(\d+(?:\.\d+)?) ?(?:s|secs?|seconds?)\b(?: or (?:less|shorter|under))?/gi)) {
+      const n = t.shots.length, most = Number(m[1]);
+      if (/(shot|clip)/i.test(m[0]) && /(over|longer|more than|or less|or shorter|under|at most|to )/i.test(m[0]) && most * n < t.total - .15) return `it can not be done: ${n} shots of at most ${m[1]} seconds make ${Number((most * n).toPrecision(6))} seconds, not ${t.total}. Change the shots, the total or the rule, so the sums fit`;
+    }
+    return '';
   }
   function chordsPart(route) {
     const about = plain(`${route.hobby} ${route.goal}`).join(' '), name = route.kind === 'music' && Object.keys(L.CHORDS).find(n => about.includes(n));
@@ -385,7 +410,7 @@ function makePages(P, win = {}) {
   const factsPart = (route, facts) => namedPart(route, facts) + chordsPart(route);
   function namedPart(route, facts) {
     if (facts?.opening) { const o = facts.opening, g = playMoves(o.moves), rows = (o.more || []).map(m => `- ${numbered(m.line, o.moves.length)} (${m.score})`).join('\n'); return fill(L.FACTS.opening, { ...o, moves: numbered(g.said), after: pieces(g.fens.at(-1) || ''), more: rows && fill(L.FACTS.next, { rows }) }); }
-    if (facts?.endgame) { const o = facts.endgame; return fill(L.FACTS.endgame, { ...o, moves: numbered(o.moves), after: pieces(o.fen), moves2: numbered(o.moves2), after2: pieces(o.fen2) }); }
+    if (facts?.endgame) { const o = facts.endgame; return fill(L.FACTS.endgame, { ...o, moves: numbered(o.moves), other: numbered(o.other), other2: numbered(o.other2), after: pieces(o.fen), moves2: numbered(o.moves2), after2: pieces(o.fen2) }); }
     if (facts?.words) return fill(L.FACTS.told, { named: route.named || 'trick', words: facts.words });
     if (route.kind === 'strategy' && (route.hobby + route.goal).toLowerCase().includes('chess')) return L.FACTS.chess;
     // A web page can't search for videos, so the AI is told to say what it does not know.
@@ -399,17 +424,21 @@ function makePages(P, win = {}) {
       knows: route.knows.join('; '), notes: cut(w.notes, 3000), learner: w.learner, material: cut(source, 120000), facts: factsPart(route, facts), kind_rules: L.KINDS[route.kind].rules,
       tongue: talk ? L.TONGUE : '', tongue_field: talk ? '"tongue": {"lang": "...", "words": ["..."]}, ' : '', step: L.SHAPES[route.kind], had: jd(had), missing: { 1: 'steps 2, 3 and 4', 2: 'steps 3 and 4', 3: 'step 4' }[had.length] || '', plan: steps.join(' / ') || 'none' });
   }
-  function checkPrompt(route, facts, steps, i, known) {
-    return fill(L.CHECK, { goal: route.goal, level: route.level, level_rule: L.LEVEL_RULES[route.level], facts: factsPart(route, facts), before: jd(steps.slice(0, i).map(s => ({ title: s.title, do: s.do }))),
-      step: jd(steps[i]), known: known ? `Surely wrong: ${known}. Repair that.` : '', board: board(steps[i])[1] ? `The rules of chess, by a computer, so this is true: ${board(steps[i])[1]}\n` : '', knows: route.knows.length ? ` Also wrong: teaching something they can already do: ${route.knows.join('; ')}.` : '', shape: L.SHAPES[route.kind] });
+  const checkPrompt = (route, facts, steps, i, known) => lookPrompt(L.CHECK, route, facts, steps, i, known), findPrompt = (route, facts, steps, i) => lookPrompt(L.FIND, route, facts, steps, i);
+  // The mistakes of an answer to findPrompt, in words for the one who repairs them, or ''.
+  const found = d => (Array.isArray(d.mistakes) ? d.mistakes : []).filter(isObj).slice(0, 4).map(m => [m.quote, m.truth].map(x => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim())).filter(m => m[1]).map(([q, truth]) => `"${cut(q, 200)}": ${cut(truth, 300)}`).join(' / ');
+  function lookPrompt(prompt, route, facts, steps, i, known) {
+    return fill(prompt, { goal: route.goal, level: route.level, level_rule: L.LEVEL_RULES[route.level], facts: factsPart(route, facts), before: jd(steps.slice(0, i).map(s => ({ title: s.title, do: s.do }))),
+      step: jd(steps[i]), known: known ? `Surely wrong: ${known.replace(/\.+$/, '')}. Repair that.` : '', board: board(steps[i])[1] ? `The rules of chess, by a computer, so this is true: ${board(steps[i])[1]}\n` : '', knows: route.knows.length ? ` Also wrong: teaching something they can already do: ${route.knows.join('; ')}.` : '', shape: L.SHAPES[route.kind] });
   }
   // What is surely wrong with a step, or ''. The page checks the tool itself more closely.
   function problem(step, kind) {
-    if (/(\? no, (it|that|the)\b|\bno[!,.]? wait\b|[?!.:] wait\b[:,]|\blet me (use|fix|re|correct|try)|\bactually, no\b)/i.test(jd(step))) return 'a field shows the writer thinking out loud';
+    if (/(\? no, (it|that|the)\b|\bno[!,.]? wait\b|\bwait,? no\b|[?!.:] wait\b[:,]|\blet me (use|fix|re|correct|try)|\bactually, no\b)/i.test(jd(step))) return 'a field shows the writer thinking out loud';
     const t = step.tool;
     if (!t) return kind === 'knowledge' ? '' : 'the practice tool is missing';
     if (!L.KINDS[kind].tools.includes(t.type)) return 'this practice tool does not belong to this kind of lesson';
     if (t.type === 'chess') return board(step)[0];
+    if (t.type === 'timeline') return tooLong(step, t);
     const calls = t.type === 'code' ? (Array.isArray(t.tests) ? t.tests : []).filter(isObj).map(x => String(x.call || '')) : null;
     if (calls && (!calls.length || calls.some(c => !c.includes('(') || /^\s*(print|console\.log)\b/.test(c)))) return 'a test must call a function that returns a value, printing can not be tested';
     return '';
@@ -450,9 +479,15 @@ function makePages(P, win = {}) {
     if (!(w.topic || notes || source.trim() || pics.length)) throw new Oops('Tell me what we are learning first!');
     return { w, source: source.trim(), pics };
   }
+  const THINK = 2500;  // the most tokens the check and the writer may think
+  // What is wrong with a step, in words, or ''. Only looking, without repairing, finds twice as many mistakes.
+  async function mistakes(prompt) {
+    try { return found(await ask(prompt, THINK, 60, 9000)); } catch (e) { if (!e.scrambled) throw e; }
+    return found(await ask(prompt, false, 40, 2000));
+  }
   // The strict check of a step. When thinking takes all the room, or the repaired step is missing, it is asked once more without.
   async function lookAgain(prompt) {
-    try { const d = await ask(prompt, 'low', 60, 9000); if (!d.wrong || isObj(d.new)) return d; } catch (e) { if (!e.scrambled) throw e; }
+    try { const d = await ask(prompt, THINK, 60, 9000); if (!d.wrong || isObj(d.new)) return d; } catch (e) { if (!e.scrambled) throw e; }
     return ask(prompt, false, 40, 5000);
   }
   // The page ran the practice tool of a step for real and it did not hold up: the step comes back repaired.
@@ -485,8 +520,9 @@ function makePages(P, win = {}) {
       let step = all[i], why = '';
       try {
         for (let n = 0; n < 2; n++) {
-          const known = problem(step, route.kind);
-          if (why && !known) break;
+          let known = problem(step, route.kind) || (!why && repeated(step, all.slice(0, i))) || '';
+          if (!known && !why) known = await mistakes(findPrompt(route, facts, [...all.slice(0, i), step], i));
+          if (!known) break;
           const d = await lookAgain(checkPrompt(route, facts, [...all.slice(0, i), step], i, known));
           if (!d.wrong) break;
           step = cleanStep(d.new); why ||= words(d.why, 200);
@@ -514,7 +550,7 @@ function makePages(P, win = {}) {
     for (let attempt = 0; attempt < 3 && !steps.length; attempt++) if (!await write(false, 1)) return;  // step 1, fast
     if (!steps.length) throw new Oops('That lesson came out weird. Try again, or say the topic another way.');
     const next = (Array.isArray(whole.plan) ? whole.plan : []).filter(p => typeof p === 'string' && p.trim()).map(p => cut(p.trim(), 300)).slice(0, 3);
-    for (const think of ['low', false, false]) {  // the others, with time to think. What is still missing is asked for again without it
+    for (const think of [THINK, false, false]) {  // the others, with time to think. What is still missing is asked for again without it
       try { if (!await write(think, 4, [...steps], next)) return; } catch (e) { if (!think && steps.length === 1) throw e; }
       if (steps.length >= 4) break;
     }
@@ -624,7 +660,7 @@ function makePages(P, win = {}) {
   }
   const lessonLive = async (body, on) => { try { await live(body, on); } catch (e) { if (e instanceof Oops) throw e; console.error(e); throw new Oops('Something broke on my side. Try again.'); } };
   const status = async () => ({ key: ready(active()), voice: { note: 'On this web page Alien talks with the voice of your browser. Alien’s own voice, and a voice of your own, are in the app on your computer.' } });
-  return { api, live: lessonLive, status, cleanRoute, openingOf, problem, board, partsReader, state: async () => state(), parse, pictures, hide, baseOf, variants, chat, text, number, options, devices, usable, cleanPlan, cleanMoves, cleanTongue, cleanStep, cleanLesson };
+  return { api, live: lessonLive, status, cleanRoute, openingOf, problem, repeated, findPrompt, found, board, partsReader, state: async () => state(), parse, pictures, hide, baseOf, variants, chat, text, number, options, devices, usable, cleanPlan, cleanMoves, cleanTongue, cleanStep, cleanLesson };
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = { makePages };
 else window.Pages = makePages(window.PROMPTS, window);

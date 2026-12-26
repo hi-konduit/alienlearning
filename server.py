@@ -224,10 +224,23 @@ def wish(b):
     return ask_for, source.strip(), parts
 
 
+THINK = 2500  # the most tokens the check and the writer may think: with only "low" one in four answers was never written
+
+
+def mistakes(prompt):
+    """What is wrong with a step, in words, or ''. Only looking, without repairing, finds twice as many mistakes."""
+    try:
+        return lesson.found(ask(prompt, think=THINK, tokens=9000, timeout=60))
+    except Oops as e:
+        if e.code != 502:
+            raise
+    return lesson.found(ask(prompt, think=False, tokens=2000, timeout=40))
+
+
 def look_again(prompt):
     """The strict check of a step. When thinking takes all the room, or the repaired step is missing, it is asked once more without."""
     try:
-        d = ask(prompt, think="low", tokens=9000, timeout=60)
+        d = ask(prompt, think=THINK, tokens=9000, timeout=60)
         if not d.get("wrong") or isinstance(d.get("new"), dict):
             return d
     except Oops as e:
@@ -297,8 +310,10 @@ def lesson_parts(b):
         step, why = steps[i], ""
         try:
             for _ in range(2):
-                known = lesson.problem(step, route["kind"])
-                if why and not known:
+                known = lesson.problem(step, route["kind"]) or (not why and lesson.repeated(step, steps[:i])) or ""
+                if not known and not why:
+                    known = mistakes(lesson.find_prompt(route, facts, [*steps[:i], step], i))
+                if not known:
                     break
                 d = look_again(lesson.check_prompt(route, facts, [*steps[:i], step], i, known))
                 if not d.get("wrong"):
@@ -343,7 +358,7 @@ def lesson_parts(b):
         if attempt == 2:
             raise Oops("That lesson came out weird. Try again, or say the topic another way.")
     plan = [p.strip()[:300] for p in whole.get("plan") or [] if isinstance(p, str) and p.strip()][:3] if isinstance(whole.get("plan"), list) else []
-    for think in ("low", False, False):  # the others, with time to think. What is still missing is asked for again without it
+    for think in (THINK, False, False):  # the others, with time to think. What is still missing is asked for again without it
         try:
             for got in write(think, 4, had=list(steps), plan=plan):
                 yield added()
