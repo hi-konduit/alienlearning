@@ -517,7 +517,20 @@ class Lab(unittest.TestCase):
             p.evaluate(f"press({n}); press({n}, false)")
             p.wait_for_timeout(600)
         p.click("text=Stop and see my summary")
-        p.wait_for_selector("#sum:has-text('1 wrong key,')")
+        p.wait_for_selector("#sum:has-text('all 15 notes, 1 wrong key on the way')")
+        p.wait_for_selector("#sum:has-text('The other 14:')")
+
+    def test_events_and_drawing_use_the_same_clock(self):
+        p = self.open()
+        p.wait_for_timeout(1500)  # the page's clock is now well ahead of a new worker's
+        gap = p.evaluate("""() => new Promise(done => {
+            const box = document.createElement('div'); document.body.append(box);
+            const plan = { steps: [{}, {}], needs: [{ kind: 'midi', streams: { 'midi.note': {} } }],
+                code: "let at = 0; live.on('midi.note', e => { at = e.t; }); live.draw((g, t) => { if (at) live.stat('gap', Math.round(t - at)); });" };
+            const stage = Stage.open(box, plan, { stat: (n, v) => { clearInterval(go); stage.stop(); done(+v); } });
+            const go = setInterval(() => stage.send('midi.note', { t: performance.now(), on: true, midi: 60 }), 100);
+        })""")
+        self.assertLess(abs(gap), 300)
 
     def test_the_microphone_can_stand_in_for_the_keys(self):
         p = self.open()

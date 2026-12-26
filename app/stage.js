@@ -10,6 +10,7 @@
   // Runs inside the worker, before the widget code. It keeps the only way to talk to the frame to itself.
   function boot(cfg) {
     const post = self.postMessage.bind(self), listen = self.addEventListener.bind(self), now = performance.now.bind(performance), every = self.setInterval.bind(self);
+    const later = cfg.origin ? performance.timeOrigin - cfg.origin : 0;  // this worker's clock started later than the page's
     if (cfg.libs.length) self.importScripts(...cfg.libs);
     const lib = { Cube: self.Cube, Tables: self.Tables, Roux: self.Roux, Art: self.Art, LSE: self.LSE, music: self.music, CubeScan: self.CubeScan };
     const gone = ['fetch', 'XMLHttpRequest', 'WebSocket', 'WebSocketStream', 'WebTransport', 'EventSource', 'RTCPeerConnection', 'importScripts', 'indexedDB', 'caches', 'cookieStore',
@@ -34,7 +35,10 @@
       const m = e.data;
       if (m.ping !== undefined) return post({ type: 'pong', n: m.ping });
       if (m.canvas) { canvas = m.canvas.getContext('2d', cfg.dry ? { willReadFrequently: true } : {}); return; }
-      if (m.ev !== undefined) { for (const fn of handlers.get(m.ev) || []) safe(fn, m.data); if (m.ack) post({ type: 'ack', stream: m.ev }); }
+      if (m.ev !== undefined) {
+        if (typeof m.data?.t === 'number') m.data.t -= later;  // the same clock as draw's t and performance.now() here
+        for (const fn of handlers.get(m.ev) || []) safe(fn, m.data); if (m.ack) post({ type: 'ack', stream: m.ev });
+      }
       else if (m.button !== undefined) safe(buttons.get(m.button));
       else if (m.tap) safe(tap, m.tap);
       else if (m.look !== undefined) { const p = looks.get(m.look); looks.delete(m.look); if (p) m.error ? p.no(new Error(m.error)) : p.ok(m.data); }
@@ -82,9 +86,9 @@
   let worker = null, canvas = null, from = 0, count = 0;
   const up = m => root.parent.postMessage(m, '*');  // the page has a plain origin and this frame has none, so '*'
   const stop = () => { worker?.terminate(); worker = null; canvas?.remove(); canvas = null; };
-  function start({ code, libs, streams, dry }) {
+  function start({ code, libs, streams, dry, origin }) {
     stop();
-    const cfg = { w: W, h: H, dry: dry === true, streams: (Array.isArray(streams) ? streams : []).map(String), libs: libFiles(libs).map(f => new URL(f, location.href).href) };
+    const cfg = { w: W, h: H, dry: dry === true, origin: Number.isFinite(origin) ? origin : 0, streams: (Array.isArray(streams) ? streams : []).map(String), libs: libFiles(libs).map(f => new URL(f, location.href).href) };
     canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H; document.body.append(canvas);
     const off = canvas.transferControlToOffscreen();
     const url = URL.createObjectURL(new Blob([program(String(code), cfg)], { type: 'text/javascript' }));

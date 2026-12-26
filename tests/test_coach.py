@@ -35,7 +35,8 @@ def run(code, drive):
     js = STUB + "(async () => {\n(() => {" + code + "\n})();\ndraw(0); for (const f of Object.values(subs)) f({ t: 1 });\n" + drive + "\nconsole.log(JSON.stringify({ done, steps })); })();"
     p = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, timeout=20)
     assert p.returncode == 0, p.stderr[-2000:]
-    return json.loads(p.stdout)
+    out = json.loads(p.stdout.splitlines()[-1])  # the last line is the stub's { done, steps }
+    return {**json.loads(p.stdout.splitlines()[0]), **out} if len(p.stdout.splitlines()) > 1 else out
 
 
 class Plan(unittest.TestCase):
@@ -102,11 +103,30 @@ class Plan(unittest.TestCase):
             self.assertIn(part, words)
         self.assertNotIn("toaster", words)
 
+    def test_the_prompt_rules_for_ai_plans(self):
+        words = coach.prompt("play the C major scale", [], "", None)
+        rules = words.split("\nRULES\n")[1].split("\nJSON shape:")[0].splitlines()
+        for key in ("Debounce only", "flicker", "counts at once", "unless holding is the skill", "visible change at once",
+                    "That was D4. Look for C4.", "the canvas says why", '"backdrop": "camera"', "see-through panel",
+                    "leave the middle free", "what it means", "below 39 is dry: water it", "do not ask for it twice",
+                    "about 10 seconds", "I can't see your hand yet. Move it into the picture."):
+            self.assertTrue(any(key in r for r in rules), key)
+        self.assertFalse(any("a value must hold" in r for r in rules))  # keys count at once now
+        self.assertNotIn("—", words)  # no em dashes in what people read
+
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_the_prompt_examples_work(self):
         for e in coach.EXAMPLES:
             self.assertEqual(coach.clean(e, HAVE)["code"], e["code"])
             self.assertIsNotNone(run(e["code"], DRIVE[e["title"]])["done"], e["title"])
+        beat, pot = (e["code"] for e in coach.EXAMPLES)
+        # Claps: the first clap and the next show at once, a gap that is too long says so, silence says what to do.
+        out = run(beat, "words.length = 0; draw(0); const first = words.slice(); send('mic.onset', { t: 500 }); words.length = 0; draw(600); const a = words.slice(); send('mic.onset', { t: 1100 }); words.length = 0; draw(1200); const b = words.slice(); send('mic.onset', { t: 5000 }); words.length = 0; draw(5100); const c = words.slice(); words.length = 0; draw(16000); console.log(JSON.stringify({ first, a, b, c, d: words })); draw(16000);")
+        self.assertNotEqual(out["first"], out["a"]); self.assertNotEqual(out["a"], out["b"])
+        self.assertIn("too long", " ".join(out["c"])); self.assertIn("can't hear", " ".join(out["d"])); self.assertIn("Clap", " ".join(out["d"]))
+        # The pot: when the first look says yes, the next step says what to do.
+        out = run(pot, "await buttons['Look at my pot'](); words.length = 0; draw(0); console.log(JSON.stringify({ w: words }));")
+        self.assertIn("Press the button again", " ".join(out["w"]))
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_the_canned_plans_work(self):

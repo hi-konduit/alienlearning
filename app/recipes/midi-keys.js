@@ -21,16 +21,17 @@
         wrong++; note = `That was ${M.noteName(midi)}. Look for ${M.noteName(want)}.`;
         live.stat('Wrong keys', wrong); return;
       }
-      let word = 'Good!';
+      let word = at === 0 ? 'Good! That starts the clock.' : 'Good!';
       if (at > 0) {
         const off = t - lastAt - TUNE[at - 1][1] * BEAT, room = Math.max(200, TUNE[at - 1][1] * BEAT * .35);
         if (off > room) { late++; word = 'Right key, a bit late.'; } else if (off < -room) { early++; word = 'Right key, a bit early.'; } else good++;
-        live.stat('On time', `${good} of ${at}`);
+        // The first note starts the tune, so only the notes after it can be on time.
+        live.stat('On time', `${good} of ${at} timed`);
       }
       note = word; lastAt = t; at++;
       if (at < TUNE.length) return;
       playing = false; live.step(1, 'done'); live.step(2, 'now');
-      const sum = `Ode to Joy, ${TUNE.length} notes: ${wrong} wrong key${wrong === 1 ? '' : 's'}, ${good} on time, ${early} early, ${late} late.`;
+      const sum = `Ode to Joy, all ${TUNE.length} notes, ${wrong} wrong key${wrong === 1 ? '' : 's'} on the way. The first note starts the clock. The other ${TUNE.length - 1}: ${good} on time, ${early} early, ${late} late.`;
       note = sum; live.say(wrong ? 'You got to the end! Try for fewer wrong keys.' : 'Every key right! Wonderful!');
       live.button('Stop and see my summary', () => live.finish(sum));
     }

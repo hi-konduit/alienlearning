@@ -34,7 +34,7 @@ window.Stage = (() => {
       switch (m.type) {
         case 'ready':
           if (ready) return;
-          ready = true; post({ type: 'run', code: plan.code || '', libs: plan.libs || [], streams, dry }); return;
+          ready = true; post({ type: 'run', code: plan.code || '', libs: plan.libs || [], streams, dry, origin: performance.timeOrigin }); return;
         case 'pong': if (nonce !== null && m.n === nonce) { nonce = null; waited = 0; booted = true; } return;
         case 'ack': if (inflight[m.stream] > 0) inflight[m.stream]--; return;
         case 'flood': return die('flood');
