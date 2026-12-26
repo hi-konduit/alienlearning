@@ -249,7 +249,7 @@ How to draw:
 - Places are facts. Where each thing sits, which side of a part each tube, wire, arrow or line joins it (top, bottom, left, right), what is inside what and in what order: draw it as the standard textbook picture does, not as is handy for the layout. A body seen from the front has its own left on the RIGHT side of the page. Lay out the real places first, then route arrows around them.
 - One idea, not the whole step: skip counts, practice orders and side facts. Show what causes what. Fill the canvas. Leave a free edge of 24.
 - Flat bright fills with thick dark outlines: stroke="#0a2100" stroke-width="5". Good colours: #6ce600 green, #ff6b9d pink, #2f9bff blue, #ffc21a yellow, #ff7a1a orange, #ffffff white.
-- Name a sticker, a shape (curves too) or a <g> of shapes with id='horn'. Never put a turn or a scale on it. The named parts are listed above; every sticker also has left, right, top, bottom and center.
+- Name a sticker, a shape (curves too), an arrow or a <g> of shapes with id='horn'. Never put a turn or a scale on it. The named parts are listed above; every sticker also has left, right, top, bottom and center.
 - Put lips on a mouthpiece with <sticker e='closed-lips' size='90' touch='horn.mouthpiece'/>: no x or y needed, the computer puts its edge on the part.
 - Every label that belongs to a part goes in <label to='horn.bell' x='620' y='120' size='28'>Bell</label>, never in <text>. The computer makes it bold and dark, centres it and draws the thin line to the part (no line when it is within 30); if the text would leave the canvas it moves it inside.
 - Use <label> for every label that belongs to a part. Never draw your own leader line. Keep <text> only for plain words with no part.
@@ -340,15 +340,20 @@ Make the picture that teaches this step to someone who has never seen it. "draw"
                 return {"svg": m["svg"], "alt": m["alt"], "rounds": turn + 1}
             best = m if m["source"] else best
 
-    pool = ThreadPoolExecutor(PAIR)
+    pool, refused = ThreadPoolExecutor(PAIR), None
     try:
         # One draws without thinking: a few seconds a try, good enough for plain subjects. The others think.
         for f in as_completed([pool.submit(artist, "low" if i else False) for i in range(PAIR)]):
-            if made := f.result():  # the first one that passes wins, nobody waits for the others
-                return made
+            try:
+                if made := f.result():  # the first one that passes wins, nobody waits for the others
+                    return made
+            except Oops as e:  # one artist was refused, often because the others were running: theirs may still pass
+                refused = e
     finally:
         done.set()
         pool.shutdown(wait=False, cancel_futures=True)
+    if refused:
+        raise refused
     raise Oops("I drew it, looked at it, and it was not good enough to teach you. So I won't show it.")
 
 

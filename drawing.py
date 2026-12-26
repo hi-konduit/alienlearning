@@ -36,7 +36,7 @@ OURS = {
 # and out_x, out_y is the unit direction that points OUT of the sticker there (a mouthpiece: toward the player;
 # a bell: where the sound goes). flip mirrors places and directions. Checked by a dot on each part.
 PARTS = {
-    "trombone-side": {"mouthpiece": (.06, .58, -1, 0), "bell": (.78, .42, 1, 0), "slide": (.958, .625, 1, 0)},
+    "trombone-side": {"mouthpiece": (.03, .557, -1, 0), "bell": (.755, .36, 1, 0), "slide": (.958, .625, 1, 0)},
     "🪊": {"bell": (.16, .50, -.86, .5), "mouthpiece": (.64, .35, .72, -.69)},
     "🎺": {"mouthpiece": (.10, .90, -.6, .8), "bell": (.85, .16, .7, -.7)},
     "🎷": {"bell": (.06, .62, -1, 0), "mouthpiece": (.94, .24, .7, -.7)},
@@ -375,7 +375,7 @@ def clean(svg):
         raise ValueError(f"The SVG is broken XML: {e}.")
 
     def tag_of(e):
-        return e.tag.removeprefix(NS) if isinstance(e.tag, str) else ""
+        return e.tag.removeprefix(NS) if e is not None and isinstance(e.tag, str) else ""
 
     def box_sides(b):
         cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
@@ -428,6 +428,13 @@ def clean(svg):
             s = st[id(e)]
             k = s["size"] / 36
             pts = [(s["x"] + dx + (36 - x if s["flip"] else x) * k, s["y"] + dy + y * k) for x, y in ink_points(s["name"])]
+        elif tag_of(e) == "arrow":  # the middle of the arrow, found from where it starts and ends
+            ends = []
+            for m in re.finditer(r"(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)|([^\s,]+)", e.get("points", "")):
+                if m[3] and tag_of(ids.get(m[3].partition(".")[0])) == "arrow":
+                    raise ValueError("An arrow can not start or end on another arrow.")
+                ends.append(arrow_at(m[3]) if m[3] else (float(m[1]) + dx, float(m[2]) + dy))
+            pts = [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in zip(ends, ends[1:])]
         else:
             inside = [q for c in e.iter() if id(c) in st for b in [edge_of(c)] for q in ((b[0], b[1]), (b[2], b[1]), (b[2], b[3]), (b[0], b[3]))]
             pts = inside + [(x + dx, y + dy) for x, y in shape_points(e)]

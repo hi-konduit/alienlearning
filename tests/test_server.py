@@ -299,8 +299,8 @@ class Server(unittest.TestCase):
         root = d.clean("<svg><sticker id='horn' e='trombone-side' x='300' y='200' size='240'/><arrow points='horn.bell 720,300' color='#2f9bff' width='12'/></svg>")
         path = next(p for p in root.iter("path") if p.get("stroke") == "#2f9bff")
         xs = re.findall(r"-?[\d.]+", path.get("d"))
-        self.assertAlmostEqual(float(xs[0]), 300 + .78 * 240 + 14, delta=.5)
-        self.assertAlmostEqual(float(xs[1]), 200 + .42 * 240, delta=.5)
+        self.assertAlmostEqual(float(xs[0]), 300 + .755 * 240 + 14, delta=.5)
+        self.assertAlmostEqual(float(xs[1]), 200 + .36 * 240, delta=.5)
 
     def test_label_may_come_before_its_sticker(self):
         d = server.drawing
@@ -309,7 +309,7 @@ class Server(unittest.TestCase):
         self.assertEqual(d.text(d.clean(before)), d.text(d.clean(after)))
         arrow = d.clean("<svg><arrow points='horn.bell 740,300' color='#2f9bff'/><sticker id='horn' e='trombone-side' x='300' y='200' size='240'/></svg>")
         path = next(p for p in arrow.iter("path") if p.get("stroke") == "#2f9bff")
-        self.assertAlmostEqual(float(re.findall(r"-?[\d.]+", path.get("d"))[0]), 300 + .78 * 240 + 14, delta=.5)
+        self.assertAlmostEqual(float(re.findall(r"-?[\d.]+", path.get("d"))[0]), 300 + .755 * 240 + 14, delta=.5)
 
     def test_unknown_id_or_part_says_what_exists(self):
         d = server.drawing
@@ -422,6 +422,30 @@ class Server(unittest.TestCase):
         with self.assertRaises(ValueError) as e:
             d.clean("<svg><g transform='rotate(20)'><rect id='a' x='1' y='1' width='90' height='90'/></g><label to='a' x='500' y='300'>A</label></svg>")
         self.assertIn("turned or scaled", str(e.exception))
+
+    def test_an_arrow_can_have_a_label(self):
+        root = server.drawing.clean("<svg><arrow id='air' points='100,200 300,200' color='#2f9bff'/><label to='air' x='200' y='100' size='28'>Air</label></svg>")
+        line = next(root.iter("line"))
+        self.assertEqual((float(line.get("x2")), float(line.get("y2"))), (200, 200))
+        with self.assertRaises(ValueError):
+            server.drawing.clean("<svg><arrow id='a' points='b 300,200' color='#2f9bff'/><arrow id='b' points='a 9,9' color='#2f9bff'/></svg>")
+
+    def test_one_refused_artist_does_not_stop_the_others(self):
+        """Seen for real: refused at 54 s, while another artist's drawing passed at 62 s and was thrown away."""
+        gate, first = threading.Event(), threading.Lock()
+        good = {"svg": "<svg/>", "alt": "a", "wrong": [], "clear": 9, "source": "<svg/>"}
+        def draws(*a):
+            if first.acquire(blocking=False):
+                threading.Timer(.2, gate.set).start()
+                raise server.Oops("Today's AI money is used up.", 402)
+            gate.wait(5)
+            return dict(good)
+        body = {"lesson": "L", "step": {"title": "t", "say": "words"}}
+        with mock.patch.object(server, "try_draw", side_effect=draws):
+            self.assertEqual(server.draw(body)["alt"], "a")
+        with mock.patch.object(server, "try_draw", side_effect=server.Oops("used up", 402)), self.assertRaises(server.Oops) as e:
+            server.draw(body)
+        self.assertEqual(e.exception.code, 402)
 
     def test_a_small_slip_does_not_waste_a_drawing(self):
         short = "<arrow points='100,100 100,133' color='#2f9bff' width='16'/><arrow points='100,300 300,300 300,305' color='#2f9bff'/>"
