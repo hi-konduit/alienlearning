@@ -264,8 +264,9 @@ function home() {
   show(`${course('learn', `${talk(Object.values(store.progress).some(p => p.done) ? HELLO[2] : HELLO[0], '', true)}
       <form class="askbox" id="go"><input name="t" aria-label="Topic" placeholder="Type any topic" autocomplete="off" maxlength="100"><button class="btn go">Teach me</button></form>
       <p class="err mid-text" id="goerr" role="alert"></p>
-      <div class="row mid">${['Fractions', 'Guitar chords', 'World War 1', 'Spanish greetings'].map(t => `<button class="chip" data-t="${t}">${t}</button>`).join('')}</div>
-      ${window.Pages && !hasKey ? `<h3 class="mid-text">Ready now, no key needed</h3><div class="row mid">${Recipes.map(r => `<button class="chip" data-ready="${esc(r.id)}">${esc(r.title)}</button>`).join('')}<button class="chip" data-ready="">Rubik’s cube</button></div>` : ''}
+      ${window.Pages && !hasKey  // the web copy starts without a key: only offer what works
+        ? `<h3 class="mid-text">Ready now, no key needed</h3><div class="row mid">${Recipes.slice(0, 3).map(r => `<button class="chip" data-ready="${esc(r.id)}">${esc(r.title)}</button>`).join('')}<button class="chip" data-ready="">Rubik’s cube</button></div>`
+        : `<div class="row mid">${['Fractions', 'Guitar chords', 'World War 1', 'Spanish greetings'].map(t => `<button class="chip" data-t="${t}">${t}</button>`).join('')}</div>`}
       ${missed ? `<section class="panel why"><p><b>Rematch!</b> ${missed === 1 ? 'One question got you' : `${missed} questions got you`} last time. Get them back.</p><button class="btn" id="re">Rematch</button></section>` : ''}`)}
     ${course('lab', '')}
     ${course('roux', `<div class="course">${Cube.svg(Cube.solved(), { keep: 'blocks' })}<div><h2>Roux: solve the cube in blocks</h2><div class="lessons">${Roux.lessons.map(card).join('')}</div></div></div>`)}
