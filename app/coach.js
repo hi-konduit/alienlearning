@@ -365,19 +365,20 @@ window.Coach = (() => {
       </div><div class="lab-side"><ol class="checklist">${steps.map((s, i) => `<li data-i="${i}"><b>${esc(s.title)}</b><span>${esc(s.do)}</span><button class="chip">Done</button></li>`).join('')}</ol>
         ${p.safety ? `<p class="note"><b>Stay safe:</b> ${esc(p.safety)}</p>` : ''}</div></div></div>`, false, '');
     const $q = s => app.querySelector(s), box = $q('.lab-stage');
-    const r = run = { p, offs: [], stats: new Map(), done: new Set(), now: 0, since: Date.now(), looks: 0, lookAt: 0, summary: '' };
+    const r = run = { p, offs: [], stats: new Map(), done: new Set(), by: new Map(), heard: new Set(), now: 0, since: Date.now(), looks: 0, lookAt: 0, summary: '' };
     const says = words => { $q('.says').textContent = words; speak(words); };
     const here = () => run === r && box.isConnected;
     const mark = () => app.querySelectorAll('.checklist li').forEach((li, i) => { li.className = r.done.has(i) ? 'done' : i === r.now ? 'now' : ''; li.querySelector('button').textContent = r.done.has(i) ? 'Undo' : 'Done'; });
-    const step = (i, state) => {
-      if (state === 'done') { r.done.add(i); if (r.now === i) r.now = Math.min(steps.length - 1, i + 1); } else { r.now = i; r.done.delete(i); }
+    const step = (i, state, who = 'widget') => {
+      if (state === 'done') { r.done.add(i); r.by.set(i, who); if (r.now === i) r.now = Math.min(steps.length - 1, i + 1); }
+      else { r.now = i; r.done.delete(i); r.by.delete(i); }
       mark();
     };
     mark();
     $q('.checklist').onclick = e => {
       const li = e.target.closest('li'); if (!li || !e.target.closest('button')) return;
       const i = +li.dataset.i;
-      if (r.done.has(i)) { r.done.delete(i); r.now = i; mark(); } else step(i, 'done');
+      if (r.done.has(i)) { r.done.delete(i); r.by.delete(i); r.now = i; mark(); } else step(i, 'done', 'you');
     };
     $q('#stop').onclick = () => finish(r);
     if (cam?.video) { box.append(cam.video); cam.video.play?.().catch(() => {}); }
@@ -388,7 +389,7 @@ window.Coach = (() => {
       for (const [stream, opt] of events()) {
         const video = stream.startsWith('camera.') ? cam?.video : null;
         const options = stream === 'camera.grid' && opt?.box && video ? { ...opt, box: place(video).unbox(opt.box) } : opt || {};
-        try { r.offs.push(devices().listen(stream, options, e => { if (here()) give(stream, moved(stream, e, video)); })); }
+        try { r.offs.push(devices().listen(stream, options, e => { if (here()) { r.heard.add(stream); give(stream, moved(stream, e, video)); } })); }
         catch (e) { $q('.trouble').textContent = e.message; }
       }
     };
@@ -492,14 +493,16 @@ window.Coach = (() => {
     const p = r.p, steps = p.steps || [], seconds = Math.round((Date.now() - r.since) / 1000);
     const time = seconds < 90 ? `${seconds} seconds` : `${Math.round(seconds / 60)} minutes`;
     const used = [...conns.keys()].map(kindName), stats = [...r.stats];
+    // What the device itself sent during this run: a look verdict, or any stream the widget asked for.
+    const seenByDevice = r.looks > 0 || r.heard.size > 0;
     closeAll(); hush(); document.body.classList.remove('lab-on');
     const got = r.done.size, total = steps.length, finished = r.widgetFinished || (total > 0 && got === total);
     const line = finished ? 'Nice work, Earthling!' : got ? `You got ${got} of ${total} steps. You can go on any time.` : 'Stopped early. No problem, come back any time.';
     screen(`${talk(line, `${p.title}: ${time}.`)}
       ${r.summary ? '<section class="panel"><p id="sum"></p></section>' : ''}
-      <section><h3>Steps ticked: ${r.done.size} of ${steps.length}</h3><ul class="can">${steps.map((s, i) => `<li class="${r.done.has(i) ? '' : 'not'}">${esc(s.title)}${r.done.has(i) ? '' : ' (not yet)'}</li>`).join('')}</ul></section>
+      <section><h3>Steps ticked: ${r.done.size} of ${steps.length}</h3><ul class="can">${steps.map((s, i) => `<li class="${r.done.has(i) ? '' : 'not'}">${esc(s.title)}${r.done.has(i) ? ` <span class="note">(${r.by.get(i) === 'you' ? 'you ticked this' : seenByDevice ? 'a device saw this' : 'the widget ticked this'})</span>` : ' (not yet)'}</li>`).join('')}</ul></section>
       ${stats.length ? `<div class="stats">${stats.map(([k, v]) => `<div><b>${esc(v.value)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : ''}
-      <p class="note">${used.length ? `I only know what your ${esc(list(used))} picked up, and I can miss or misread things.` : 'No device was on, so I could not check anything. The ticks are yours.'} Everything is off now.</p>
+      <p class="note end-note">${used.length ? (seenByDevice ? `I only know what your ${esc(list(used))} picked up, and I can miss or misread things.` : 'No step was checked by a device. The ticks are yours.') : 'No device was on, so I could not check anything. The ticks are yours.'} Everything is off now.</p>
       <section class="tongue"><button class="btn go big" id="again">Do it again</button><button class="btn big" id="lab">Back to Live Lab</button></section>`);
     if (r.summary) app.querySelector('#sum').textContent = r.summary;
     if (finished) face('party');

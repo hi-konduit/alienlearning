@@ -299,6 +299,46 @@ class Lab(unittest.TestCase):
         p.wait_for_selector(".talk .line:has-text('Nice work')")
         self.assertTrue(p.evaluate("document.body.classList.contains('party')"))
 
+    def test_end_screen_says_who_ticked_each_step(self):
+        p = self.open()
+        def start(needs, code):
+            p.evaluate("() => Coach.leave()")
+            p.evaluate("""([needs, code]) => Coach.live({ title: 'T', needs, backdrop: null, steps: [{ title: 'a', do: 'b' }, { title: 'c', do: 'd' }, { title: 'e', do: 'f' }], code })""", [needs, code])
+        # A device is on, but the widget never ticked anything: hand ticks are not called device checks.
+        # A camera stream that never arrives here: the widget never ticks anything, so hand ticks are not called device checks.
+        plan = {"title": "T", "needs": [{"kind": "camera", "streams": {"camera.pose": {}}, "must": True}], "steps": [{}, {}, {}], "code": "live.say('hi')"}
+        p.evaluate("plan => { tab = 'lab'; Coach.setup(plan); }", plan)
+        self.connect(p, "camera"); p.click("#start"); p.wait_for_selector(".lab iframe")
+        for i in range(3):
+            p.locator(".checklist li button").nth(i).click()
+        p.click("#stop"); p.wait_for_selector("#again")
+        items = p.locator(".can li")
+        self.assertEqual(items.count(), 3)
+        for i in range(3):
+            self.assertIn("you ticked this", items.nth(i).inner_text())
+        self.assertIn("No step was checked by a device", p.inner_text(".end-note"))
+        self.assertNotIn("picked up", p.inner_text(".end-note"))
+        self.assertEqual(p.inner_text(".talk .line"), "Nice work, Earthling!")
+        # Undo takes the tick and who made it away; the widget tick is named as the widget's.
+        start([], "live.step(0, 'done'); live.step(1, 'done');")
+        p.wait_for_selector(".checklist li.done")
+        p.locator(".checklist li button").nth(1).click()  # undo step 1
+        p.locator(".checklist li button").nth(2).click()  # tick step 2 by hand
+        p.click("#stop"); p.wait_for_selector("#again")
+        self.assertIn("you ticked this", items.nth(2).inner_text())
+        self.assertIn("(not yet)", items.nth(1).inner_text())
+        self.assertNotIn("ticked this", items.nth(1).inner_text())
+        self.assertIn("the widget ticked this", items.nth(0).inner_text())
+        self.assertIn("No device was on", p.inner_text(".end-note"))
+        # The same holds when the plan only asks for live.look and has no streams.
+        start([{"kind": "camera", "streams": {}, "must": True}], "live.step(1, 'done');")
+        p.wait_for_selector(".checklist li.done")
+        p.locator(".checklist li button").nth(0).click()
+        p.click("#stop"); p.wait_for_selector("#again")
+        self.assertIn("you ticked this", items.nth(0).inner_text())
+        self.assertIn("the widget ticked this", items.nth(1).inner_text())
+        self.assertIn("No device was on", p.inner_text(".end-note"))
+
     # ---------- the normal app under the new page policy ----------
     def test_the_app_still_works_under_its_policy(self):
         p = self.open(script="""window.blocked = []; addEventListener('securitypolicyviolation', e => blocked.push(e.violatedDirective + ' ' + e.blockedURI));""")
