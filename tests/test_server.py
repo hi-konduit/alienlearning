@@ -423,6 +423,13 @@ class Server(unittest.TestCase):
             d.clean("<svg><g transform='rotate(20)'><rect id='a' x='1' y='1' width='90' height='90'/></g><label to='a' x='500' y='300'>A</label></svg>")
         self.assertIn("turned or scaled", str(e.exception))
 
+    def test_a_label_moves_off_the_picture(self):
+        """Seen for real: the word Bell sat on top of the trombone's slide."""
+        root = server.drawing.clean("<svg><sticker id='h' e='trombone-side' x='380' y='180' size='390'/><label to='h.bell' x='694' y='413' size='28'>Bell</label></svg>")
+        words = next(t for t in root.iter("text") if t.text == "Bell")
+        x, y = float(words.get("x")), float(words.get("y"))
+        self.assertFalse(380 < x < 768 and 350 < y < 475, (x, y))
+
     def test_an_arrow_can_have_a_label(self):
         root = server.drawing.clean("<svg><arrow id='air' points='100,200 300,200' color='#2f9bff'/><label to='air' x='200' y='100' size='28'>Air</label></svg>")
         line = next(root.iter("line"))

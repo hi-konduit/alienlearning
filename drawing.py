@@ -123,6 +123,7 @@ def _flatten(d, steps=8):
         if tok[i].isalpha():
             cmd = tok[i]; i += 1
             if cmd in "Zz":
+                pts += [(x + (sx - x) * k / steps, y + (sy - y) * k / steps) for k in range(1, steps)]
                 x, y = sx, sy
                 pts.append((x, y))
             continue
@@ -133,6 +134,7 @@ def _flatten(d, steps=8):
         i += n
         rel, u = cmd.islower(), cmd.upper()
         ox, oy = (x, y) if rel else (0, 0)
+        ax, ay = x, y
         if u == "H":
             x = float(v[0]) + ox
         elif u == "V":
@@ -176,6 +178,8 @@ def _flatten(d, steps=8):
         if u == "M":
             sx, sy = x, y
             cmd = "l" if rel else "L"
+        elif u != "A":  # points along a straight line too
+            pts += [(ax + (x - ax) * k / steps, ay + (y - ay) * k / steps) for k in range(1, steps)]
         pts.append((x, y))
     return pts
 
@@ -264,7 +268,7 @@ def shape_points(e):
         pts = list(zip(v[::2], v[1::2]))
         pts += pts[:1] if tag == "polygon" else []
     elif tag == "path":
-        pts = _flatten(e.get("d", ""))
+        return [(x + by[0], y + by[1]) for x, y in _flatten(e.get("d", ""), 60)]  # not joined below: a path may have gaps
     out = pts[:1]
     for a, b in zip(pts, pts[1:]):
         n = min(200, int(math.dist(a, b) // 3) + 1)
@@ -421,8 +425,8 @@ def clean(svg):
         return (x + l * size / 36, y + t * size / 36, x + r * size / 36, y + b * size / 36)
 
     def edge_points(name):
-        """Points on the drawn edge of a named thing, on the page."""
-        e = ids[name]
+        """Points on the drawn edge of a thing (its id, or the thing itself), on the page."""
+        e = ids[name] if isinstance(name, str) else name
         dx, dy = shift(e)
         if id(e) in st:
             s = st[id(e)]
@@ -587,6 +591,17 @@ def clean(svg):
                 return False
         return True
 
+    ink = []  # points on the edge of everything drawn: words on top of these are hard to read
+    for e in all_:
+        if tag_of(e) in SHAPES or id(e) in st:
+            try:
+                ink += edge_points(e)
+            except ValueError:
+                pass  # turned, or has no edge: nothing to keep free
+
+    def on_ink(box):
+        return any(box[0] - 12 < x < box[2] + 12 and box[1] - 12 < y < box[3] + 12 for x, y in ink)  # 12: lines are thick
+
     def around(px, py, w, h, size):
         """The four sides around the part, then the same pushed a little farther out."""
         gap = 14
@@ -622,13 +637,14 @@ def clean(svg):
         cx, cy = min(max(cx, 4.2 + w / 2), W - 4.2 - w / 2), min(max(cy, 4.2 + h / 2), H - 4.2 - h / 2)  # text that leaves the canvas is moved inside
         cx, cy = round(cx, 1), round(cy, 1)
         box = lb(cx, cy, w, size)
-        if not ok_spot(box, px, py, taken, True):
-            for sx, sy in around(px, py, w, h, size):  # the four sides around the part for a free spot
-                b2 = lb(sx, sy, w, size)
-                if ok_spot(b2, px, py, taken, True):
-                    cx, cy, box = sx, sy, b2
-                    break
-            else:
+        if not ok_spot(box, px, py, taken, True) or on_ink(box) and (px, py) != (cx, cy):
+            free = [(sx, sy, b2) for sx, sy in around(px, py, w, h, size) for b2 in [lb(sx, sy, w, size)] if ok_spot(b2, px, py, taken, True)]
+            clear = [q for q in free if not on_ink(q[2])]
+            if clear:  # the nearest spot to where the artist wanted it, off the picture
+                cx, cy, box = min(clear, key=lambda q: math.dist(q[:2], (cx, cy)))
+            elif free and not ok_spot(box, px, py, taken, True):
+                cx, cy, box = free[0]
+            elif not free:
                 NOTES.setdefault(root, []).append(f'Label "{words}" has no free spot around "{to}" for its line. Move it to free paper with x and y.')
         taken.append(box)
         placed.append({"words": words, "size": size, "to": to, "px": px, "py": py, "cx": cx, "cy": cy, "w": w, "h": h, "box": box})
