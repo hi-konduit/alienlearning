@@ -397,6 +397,7 @@ window.Coach = (() => {
       <p class="says" aria-live="polite"></p>
       <div class="lab-grid"><div class="lab-main">
         <div class="lab-stage${cam && p.backdrop === 'camera' ? ' seeing' : ''}"></div>
+        <p class="turn">Small picture? Turn your phone sideways.</p>
         <div class="ask-look" hidden></div>
         <form class="askbox typebox" hidden><input maxlength="200" autocomplete="off"><button class="btn">Send</button></form><div class="row mid widget-buttons"></div><div class="stats"></div><p class="trouble err" role="status"></p>
       </div><div class="lab-side"><ol class="checklist">${steps.map((s, i) => `<li data-i="${i}"><b>${esc(s.title)}</b><span>${esc(s.do)}</span><button class="chip">Done</button></li>`).join('')}</ol>

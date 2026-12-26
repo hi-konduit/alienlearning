@@ -67,3 +67,8 @@ main.slim:has(.end-note) > .tongue { position: static; }
   .lab-stage { width: 100%; }
   .lab .says { font-size: 1.15rem; }
 }
+
+/* An upright phone makes the squares and keys small: say what helps. On its side the picture gets the whole width. */
+.turn { display: none; margin: .4rem 0 0; text-align: center; font-size: .9rem; color: #cfc4cd; }
+@media (max-width: 600px) and (orientation: portrait) { .turn { display: block; } }
+@media (max-height: 500px) and (orientation: landscape) { .lab-stage { width: min(100%, (100dvh - 12px) * 1.7778); margin-inline: auto; } }

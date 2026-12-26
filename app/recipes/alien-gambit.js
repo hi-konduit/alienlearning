@@ -55,6 +55,7 @@
     }
     // Where to tap next, always true to the board: named by the next move of the line. Not in the memory pass.
     function lookFor() {
+      if (!done && busy && i >= LINE.length) return 'The board sets itself up again in a moment.';
       if (done || finished || i >= LINE.length) return 'Well played. Press Start again to go once more.';
       if (busy) return 'Black is thinking…';
       if (memory) return 'From memory: play the moves in order. Press Show me only if you are stuck.';

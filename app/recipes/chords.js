@@ -59,7 +59,7 @@
       live.stat('Chord', M.chordName(now) || (left.length > 1 ? text(now) : M.chordName(want) || text(now)));
       if (left.length > 1) { note = `${held.size > 1 ? `Nice, ${text(now)}. ` : ''}${nextKey(left)}`; if (held.size > 1) live.say(note); return; }
       // The whole chord is down: it sounds together for a moment, then moves on.
-      clearAt = lastNow + 250; markLit = want;
+      clearAt = lastNow + 900; markLit = want;
       live.play(want, { kind: 'soft', long: .85, loud: .65 });
       held = new Set();  // the chord is done and the next step starts at once
       complete();
@@ -106,10 +106,10 @@
       if (left.length > 1) { note = `${held.size > 1 ? `Nice, ${text([...held])}. ` : ''}${nextKey(left)}`; if (held.size > 1) live.say(note); return; }
       rightBars |= 1 << b;
       live.stat('Chords right', `${bit0(rightBars)} of 4`);
-      note = `${name} right!`;
+      live.stat('Chord', M.chordName(list)); note = `${name} right!`;
       live.say(`${name}! That is ${bit0(rightBars)} of 4!`);
       held = new Set();
-      clearAt = lastNow + 250; markLit = list;
+      clearAt = lastNow + 900; markLit = list;
     }
     // Called from draw. Each bar starts with its chord sounding by itself; in the last beat of a bar that is still not right,
     // the beat clicks louder and the chord's keys are marked. The song goes on without you.
@@ -183,7 +183,7 @@
       const beatInBar = from && b >= 0 && b < 4 ? ((Math.floor((songMs - from) / BEAT) - (b + 1) * BEATS) + BEATS) % BEATS : -1;
       // Big words: the chord you are building, or the chord of this bar.
       const list = [...held].sort((a, c) => a - c);
-      const big = step === SONG ? (b >= 0 && b < 4 ? SONG_CHORDS[b][0] : '\u266b') : list.length ? M.chordName(list) || text(list) : M.noteName((clearAt && markLit.length ? markLit : want)[0]);
+      const big = step === SONG ? (b >= 0 && b < 4 ? SONG_CHORDS[b][0] : '\u266b') : list.length ? M.chordName(list) || text(list) : markLit.length > 1 ? M.chordName(markLit) : want.length > 1 ? M.chordName(want) : M.noteName(want[0]);
       g.fillStyle = '#fff'; g.font = 'bold 74px sans-serif'; g.fillText(big, W / 2, 96);
       // The four chords of the song as a row, with 4 beat dots in each.
       if (step === SONG) {
@@ -199,7 +199,7 @@
         });
         g.fillStyle = '#b8f58a'; g.font = '22px sans-serif';
         g.fillText(done ? 'Song over. Press Start for one more go.' : b === -1 ? 'Count in' : b >= 0 && b < 4 ? `Beat ${beatInBar + 1} of ${BEATS}` : '', W / 2, 240);
-      } else if (clearAt && markLit.length) {
+      } else if (markLit.length > 1 && !list.length) {
         g.fillStyle = '#6ce600'; g.font = 'bold 30px sans-serif'; g.fillText(`${M.chordName(markLit) || text(markLit)}! Hear it?`, W / 2, 168);
       } else {
         const sub = list.length > 1 ? `${text(list)}  makes  ${M.chordName(list) || '?'}` : want.length > 1 ? `Tap ${text(want)}` : 'Middle C has a green dot';
