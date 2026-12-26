@@ -207,7 +207,7 @@ def full(e):
     p = PRESETS[preset]
     model = str(e.get("model") or p.get("model") or "")
     out = {"id": e["id"], "preset": preset, "name": str(e.get("name") or p["name"]), "base": p["base"] or str(e.get("base") or ""),
-           "model": model, "vision": str(e.get("vision") or model), "key": str(e.get("key") or ""), "where": p.get("where") or e.get("where") or "internet"}
+           "model": model, "vision": str(e.get("vision") or model), "checker": str(e.get("checker") or model), "key": str(e.get("key") or ""), "where": p.get("where") or e.get("where") or "internet"}
     out["artist"], out["eyes"] = out["model"], out["vision"]
     if preset == "hackclub":
         out["key"] = read_key()
@@ -242,7 +242,7 @@ def ready(p):
 
 
 def public(p):
-    return {**{k: p[k] for k in ("id", "preset", "name", "base", "model", "vision", "where")}, "hasKey": bool(p["key"])}
+    return {**{k: p[k] for k in ("id", "preset", "name", "base", "model", "vision", "checker", "where")}, "hasKey": bool(p["key"])}
 
 
 def state():
@@ -304,7 +304,7 @@ def wanted(b):
         raise Oops(f"{p.get('short', p['name']) if preset != 'other' else 'This AI'} needs a key. Paste it in the key box.", 400, field="key")
     name = (line(b.get("name"), 40) or (old or {}).get("name") or urlsplit(base).netloc[:40]) if preset == "other" else p["name"]
     return {"id": pid, "preset": preset, "name": name, "base": base, "where": where, "key": key,
-            "model": line(b.get("model")), "vision": line(b.get("vision"))}
+            "model": line(b.get("model")), "vision": line(b.get("vision")), "checker": line(b.get("checker"))}
 
 
 def save(b, test):
@@ -314,7 +314,7 @@ def save(b, test):
         raise Oops("Type the name of a model, or pick one from the list.", 400, field="model")
     first = None
     for base in variants(p["base"]) if p["preset"] == "other" else [p["base"]]:
-        t = {**p, "base": base, "vision": p["vision"] or p["model"]}
+        t = {**p, "base": base, "vision": p["vision"] or p["model"], "checker": p["checker"] or p["model"]}
         try:
             test(t)
         except Oops as e:
@@ -328,7 +328,7 @@ def save(b, test):
     with lock:
         d = load()
         e = {k: t[k] for k in ("id", "name", "base", "model", "where", "key")}
-        e["vision"] = p["vision"]  # empty: the same as the model, also after the model changes
+        e["vision"], e["checker"] = p["vision"], p["checker"]  # empty: the same as the model, also after the model changes
         if e["id"] == "hackclub":
             save_key(e.pop("key"))
         d["list"] = [x for x in d["list"] if x["id"] != e["id"]] + [e]

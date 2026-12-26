@@ -730,6 +730,7 @@ async function brainPart(then, state, said = '') {
       <label>Model<input class="field" name="model" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Name of the model"></label>
       <div class="row"><button type="button" class="chip" id="list">Show models</button><select class="field pickmodel" aria-label="Models this AI offers" hidden></select></div>
       <label>Model that looks at pictures<input class="field" name="vision" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Empty: same model"></label>
+      <label>Model that checks the facts<input class="field" name="checker" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Empty: same model"></label>
       ${window.Pages ? '<label class="tick"><input type="checkbox" name="remember"> Remember the key in this browser</label><p class="note">Without it, the key is gone when you close this tab. Do not tick it on a shared computer: other people, and other pages at this web address, could read it.</p>' : ''}
       <p class="note" id="goes"></p>
       <p class="note" id="ainote" role="status">${esc(said)}</p>
@@ -744,14 +745,14 @@ async function brainPart(then, state, said = '') {
     f.preset.value = p.id; $('#nope').hidden = !p.note; $('#nope').textContent = p.note || ''; $('#fields').hidden = !!p.note;  // one that can't work here
     if (f.remember) f.remember.checked = !!saved?.remember;
     f.base.value = saved?.base || ''; f.key.value = '';
-    f.model.value = saved?.model || p.model || ''; f.vision.value = saved && saved.vision !== saved.model ? saved.vision : '';
+    f.model.value = saved?.model || p.model || ''; f.vision.value = saved && saved.vision !== saved.model ? saved.vision : ''; f.checker.value = saved && saved.checker !== saved.model ? saved.checker || '' : '';
     $('[data-f=base]', f).hidden = p.id !== 'other';
     $('[data-f=key]', f).hidden = p.where === 'pc';
     f.key.placeholder = saved?.hasKey ? 'Saved. Empty keeps it.' : p.id === 'other' ? 'Home AI: leave empty' : 'Paste it here';
     $('#getkey').innerHTML = p.keys ? `Get a key at <a href="${esc(p.keys)}" target="_blank" rel="noopener">${esc(new URL(p.keys).host)}</a>.` : '';
     pickmodel.hidden = true; where();
   };
-  const sent = () => ({ id: editing?.id, preset: f.preset.value, base: f.base.value, key: f.key.value, model: f.model.value, vision: f.vision.value, remember: f.remember?.checked });
+  const sent = () => ({ id: editing?.id, preset: f.preset.value, base: f.base.value, key: f.key.value, model: f.model.value, vision: f.vision.value, checker: f.checker.value, remember: f.remember?.checked });
   const done = (next, words) => { hasKey = next.ready; if (box.isConnected) { brainPart(then, next, words); voicePart(); } };
   fill(active?.preset || state.presets[0].id, active);
   f.preset.onchange = () => { tell(''); fill(f.preset.value); };

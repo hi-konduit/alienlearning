@@ -233,6 +233,16 @@ class Calls(Clean):
         server.ask([{"type": "text", "text": "t"}, *server.pictures([PIC], 1)]); server.ask([{"type": "text", "text": "t"}])
         self.assertEqual([r["body"]["model"] for r in ai.requests[-2:]], ["fake-vision", "fake-small"])
 
+    def test_the_checking_model_gets_only_the_checks(self):
+        ai = self.fake()
+        self.save(ai, checker="fake-large")
+        self.assertEqual([r["body"]["model"] for r in ai.requests], ["fake-small", "fake-large"])
+        ai.replies.extend([{"mistakes": []}, {"a": 1}])
+        server.mistakes("x"); server.ask("x")
+        self.assertEqual([r["body"]["model"] for r in ai.requests[-2:]], ["fake-large", "fake-small"])
+        self.save(ai)  # empty: the same model again
+        self.assertEqual(provider.active()["checker"], "fake-small")
+
     def test_a_vision_model_that_fails_is_said(self):
         ai = self.fake()
         ai.replies += [{"ok": True}, [404, {"error": "no such model"}]]

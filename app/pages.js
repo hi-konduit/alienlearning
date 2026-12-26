@@ -247,7 +247,7 @@ function makePages(P, win = {}) {
       key = had.key;
     }
     if (!key && whereOf(base) === 'internet') throw new Oops(`${other ? 'This AI' : p.name} needs a key. Paste it in the key box.`, 'key');
-    return { id, preset, name: other ? new URL(base).host.slice(0, 40) : p.name, base, key, model: line(b.model), vision: line(b.vision), remember: !!b.remember };
+    return { id, preset, name: other ? new URL(base).host.slice(0, 40) : p.name, base, key, model: line(b.model), vision: line(b.vision), checker: line(b.checker), remember: !!b.remember };
   }
   const system = content => [{ role: 'system', content: P.COACH }, { role: 'user', content }];
   // Tries the address as typed, then the usual slip. what(p) throws a 404 when it is the wrong one.
@@ -267,6 +267,10 @@ function makePages(P, win = {}) {
       if (t.vision && t.vision !== t.model) {
         try { parse(await chat(t, t.vision, system([{ type: 'text', text: hello }, { type: 'image_url', image_url: { url: P.DOT } }]), false, 1000, 40)); }
         catch (e) { throw new Oops(`The vision model did not work. ${e instanceof Oops ? e.message : 'Its answer made no sense.'}`, 'vision'); }
+      }
+      if (t.checker && t.checker !== t.model) {
+        try { parse(await chat(t, t.checker, system(hello), false, 1000, 40)); }
+        catch (e) { throw new Oops(`The model that checks did not work. ${e instanceof Oops ? e.message : 'Its answer made no sense.'}`, 'checker'); }
       }
       return t;
     }).catch(e => { throw e instanceof Oops ? e : new Oops('My brain scrambled that answer. Try again, or pick another model.'); });
@@ -298,10 +302,10 @@ function makePages(P, win = {}) {
   // ---------- the questions, with the words of the Python side ----------
   // All markers at once, so a learner who types @@level@@ gets just that.
   const fill = (words, values) => words.replace(/@@(\w+)@@/g, (_, k) => values[k]);
-  async function ask(content, think = true, seconds = 110, tokens = 16000) {
+  async function ask(content, think = true, seconds = 110, tokens = 16000, job = '') {
     const e = active();
     if (!ready(e)) throw new Oops('I need an AI key first. Open Settings and paste it in.');
-    const answer = await chat(e, (Array.isArray(content) && e.vision) || e.model, system(content), think, tokens, seconds);
+    const answer = await chat(e, e[job] || (Array.isArray(content) && e.vision) || e.model, system(content), think, tokens, seconds);
     try { return parse(answer); } catch { throw Object.assign(new Oops('My brain scrambled that answer. Try again.'), { scrambled: true }); }
   }
   // clean throws when the answer has the wrong shape. A second try is one more question to the AI.
@@ -482,13 +486,13 @@ function makePages(P, win = {}) {
   const THINK = 2500;  // the most tokens the check and the writer may think
   // What is wrong with a step, in words, or ''. Only looking, without repairing, finds twice as many mistakes.
   async function mistakes(prompt) {
-    try { return found(await ask(prompt, THINK, 60, 9000)); } catch (e) { if (!e.scrambled) throw e; }
-    return found(await ask(prompt, false, 40, 2000));
+    try { return found(await ask(prompt, THINK, 60, 9000, 'checker')); } catch (e) { if (!e.scrambled) throw e; }
+    return found(await ask(prompt, false, 40, 2000, 'checker'));
   }
   // The strict check of a step. When thinking takes all the room, or the repaired step is missing, it is asked once more without.
   async function lookAgain(prompt) {
-    try { const d = await ask(prompt, THINK, 60, 9000); if (!d.wrong || isObj(d.new)) return d; } catch (e) { if (!e.scrambled) throw e; }
-    return ask(prompt, false, 40, 5000);
+    try { const d = await ask(prompt, THINK, 60, 9000, 'checker'); if (!d.wrong || isObj(d.new)) return d; } catch (e) { if (!e.scrambled) throw e; }
+    return ask(prompt, false, 40, 5000, 'checker');
   }
   // The page ran the practice tool of a step for real and it did not hold up: the step comes back repaired.
   async function mend(b) {
@@ -505,9 +509,11 @@ function makePages(P, win = {}) {
     const tell = (name, d) => { if (open && on(name, d) === false) open = false; return open; };
     tell('stage', { now: 'read' });
     const { w, source: own, pics } = wish(b); let source = own, r = {}, facts = null;
-    try {
-      r = await ask(fill(L.ROUTE, { topic: w.topic || 'not said', level: w.level || 'not pressed', notes: cut(w.notes, 3000) || 'none', learner: cut(w.learner, 1200) || 'nothing', added: source || pics.length ? 'They also added files, pictures or a video.' : '' }), false, 25, 700);
-    } catch (e) { if (!e.scrambled) throw e; }  // it could not be read: the lesson can still be made from the words themselves
+    for (let n = 0; n < 2 && !Object.hasOwn(L.KINDS, r.kind ?? ''); n++) {  // now and then the answer is garbled, and a wrong kind gives the wrong tools
+      try {
+        r = await ask(fill(L.ROUTE, { topic: w.topic || 'not said', level: w.level || 'not pressed', notes: cut(w.notes, 3000) || 'none', learner: cut(w.learner, 1200) || 'nothing', added: source || pics.length ? 'They also added files, pictures or a video.' : '' }), false, 25, 700);
+      } catch (e) { if (!e.scrambled) throw e; }  // the lesson can still be made from the words themselves
+    }
     const route = cleanRoute(r, w.topic);
     if (w.practice) route.named = '';
     if (w.notes && ['material', 'both'].includes(route.notes_are) && w.notes.length > (route.notes_are === 'material' ? 0 : 600)) source = `${w.notes}\n\n${source}`.trim();

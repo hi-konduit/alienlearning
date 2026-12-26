@@ -138,6 +138,15 @@ class Server(unittest.TestCase):
         self.assertEqual([p["tongue"]["words"] for p in parts if p.get("tongue")], [["hola"], ["hola", "adios"]])  # known before step 1 is on the screen
         self.assertIn("ONLY step 1", said["lesson"][0]); self.assertIn("say hola / ask back", said["lesson"][1]); self.assertIn('"title": "One"', said["lesson"][1])
 
+    def test_a_garbled_plan_is_asked_for_once_more(self):
+        """Seen on December 26: a chess wish came back without a kind, and got word cards in place of a board."""
+        answers = [{"kind": "strat", "goal": "Win/deal"}, {**ROUTE, "kind": "strategy", "goal": "Win a game."}]
+        with brains(LESSON) as said:
+            real = server.ask
+            with mock.patch.object(server, "ask", side_effect=lambda c, **k: answers.pop(0) if c.startswith("Sort this") else real(c, **k)):
+                parts = self.live({"topic": "chess"})
+        self.assertEqual(([p["kind"] for p in parts if p["part"] == "plan"], answers), (["strategy"], []))
+
     def test_steps_that_are_missing_are_asked_for_once_more(self):
         one, two, rest = ({"title": "L", "steps": [{**STEP, "title": t} for t in names]} for names in (["One"], ["Two"], ["Three", "Four"]))
         with brains(one, two, rest) as said:
@@ -633,6 +642,8 @@ class Server(unittest.TestCase):
         self.assertEqual((own["artist"], own["eyes"]), ("m", "v"))  # another AI only gets models it has
         art = GOOD.replace("</svg>", "<sticker e='🪊' x='500' y='40' size='150'/></svg>")
         def chat(prov, model, messages, *a):
+            if "strict fact checker of one step" in str(messages[1]["content"]):
+                return '{"mistakes": []}', "stop"  # a check that an earlier test left running
             used.append((model, messages[1]["content"]))
             return json.dumps({"alt": "a", "svg": art} if isinstance(messages[1]["content"], str) else {"ok": True, "clear": 9}), "stop"
         with mock.patch.object(server.provider, "active", return_value=p), mock.patch.object(server.provider, "chat", side_effect=chat):

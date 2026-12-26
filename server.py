@@ -58,7 +58,7 @@ def next_midnight():
 
 
 def ask(content, *, think=True, key=None, tokens=16000, timeout=110, prov=None, job=None):
-    """One call to the AI in use (provider.py). Returns the parsed JSON object. key: a Hack Club key to try. job: "artist" or "eyes", for drawings."""
+    """One call to the AI in use (provider.py). Returns the parsed JSON object. key: a Hack Club key to try. job: "artist" or "eyes" for drawings, "checker" for the facts of a lesson: another model finds what the writer believes."""
     p = prov or (provider.hackclub(key) if key else provider.active())
     if not provider.ready(p):
         raise Oops("I need your Hack Club key first. Open Settings and paste it in.", 401)
@@ -230,23 +230,23 @@ THINK = 2500  # the most tokens the check and the writer may think: with only "l
 def mistakes(prompt):
     """What is wrong with a step, in words, or ''. Only looking, without repairing, finds twice as many mistakes."""
     try:
-        return lesson.found(ask(prompt, think=THINK, tokens=9000, timeout=60))
+        return lesson.found(ask(prompt, think=THINK, tokens=9000, timeout=60, job="checker"))
     except Oops as e:
         if e.code != 502:
             raise
-    return lesson.found(ask(prompt, think=False, tokens=2000, timeout=40))
+    return lesson.found(ask(prompt, think=False, tokens=2000, timeout=40, job="checker"))
 
 
 def look_again(prompt):
     """The strict check of a step. When thinking takes all the room, or the repaired step is missing, it is asked once more without."""
     try:
-        d = ask(prompt, think=THINK, tokens=9000, timeout=60)
+        d = ask(prompt, think=THINK, tokens=9000, timeout=60, job="checker")
         if not d.get("wrong") or isinstance(d.get("new"), dict):
             return d
     except Oops as e:
         if e.code != 502:
             raise
-    return ask(prompt, think=False, tokens=5000, timeout=40)
+    return ask(prompt, think=False, tokens=5000, timeout=40, job="checker")
 
 
 def mend(b):
@@ -273,12 +273,15 @@ def lesson_parts(b):
     begin = time.monotonic()
     yield "stage", {"now": "read"}
     w, source, parts = wish(b)
-    try:
-        r = ask(lesson.route_prompt(w["topic"], w["level"], w["notes"], w["learner"], bool(source or parts)), think=False, tokens=700, timeout=25)
-    except Oops as e:
-        if e.code != 502 or e.status:
-            raise
-        r = {}  # it could not be read: the lesson can still be made from the words themselves
+    r = {}
+    for _ in range(2):  # now and then the answer is garbled, and a wrong kind gives the wrong tools
+        try:
+            r = ask(lesson.route_prompt(w["topic"], w["level"], w["notes"], w["learner"], bool(source or parts)), think=False, tokens=700, timeout=25)
+        except Oops as e:
+            if e.code != 502 or e.status:
+                raise
+        if r.get("kind") in lesson.KINDS:
+            break  # else: the lesson can still be made from the words themselves
     route = lesson.clean_route(r, w["topic"])
     if w["practice"]:
         route["named"] = ""
@@ -735,6 +738,11 @@ def test_provider(p):
             ask([{"type": "text", "text": 'Reply with {"ok": true}'}, {"type": "image_url", "image_url": {"url": DOT}}], think=False, tokens=1000, timeout=40, prov=p)
         except Oops as e:
             raise Oops(f"The vision model did not work. {e}", e.code, field="vision")
+    if p["checker"] != p["model"]:
+        try:
+            ask('Reply with {"ok": true}', think=False, tokens=1000, timeout=40, prov=p, job="checker")
+        except Oops as e:
+            raise Oops(f"The model that checks did not work. {e}", e.code, field="checker")
 
 
 def set_provider(b):

@@ -1,11 +1,13 @@
 """The Universal Hobby Eval Suite: real lessons for 6 kinds of learning at 3 levels, measured the same way every time.
 
-    .venv/bin/python tools/eval/run.py OUT_FOLDER [case id or part of it ...] [--judge claude|none] [--again] [--fresh]
+    .venv/bin/python tools/eval/run.py OUT_FOLDER [case id or part of it ...] [--judge claude|none] [--again] [--fresh] [--model NAME] [--checker NAME] [--before]
 
 It never talks to the money itself: every call goes to tools/eval/meter.py, by the settings in tools/eval/meter-config. The judge is Claude Sonnet through the
 `claude` command, another AI than the one that writes. It gets the learner's words and the finished lesson, and plays that learner.
 Every tool is run by the page's own Practice.ready in a real browser. Writes lessons.json and metrics.json in OUT_FOLDER.
 --again: makes nothing new and spends nothing, the judge reads the lessons that are in OUT_FOLDER already.
+--model: another AI writes, by the same meter. --checker: another AI checks and repairs.
+--before: like --again, but the judge gets the steps as they were before the check. So the check itself is measured, on the very same lessons.
 --fresh: other wishes (fresh.json). Never change a prompt because of these: they show if the lessons got better, or only the 18."""
 import json, os, re, statistics, subprocess, sys, tempfile, threading, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -15,6 +17,15 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent.parent))
 os.environ.setdefault("ALIEN_PORT", "8467")
 os.environ["ALIEN_CONFIG"] = str(HERE / "meter-config")  # never the learner's own settings and keys
+settings = json.loads((HERE / "meter-config" / "provider.json").read_text())
+for role in ("model", "checker"):
+    if "--" + role in sys.argv:
+        at = sys.argv.index("--" + role)
+        settings["list"][0][role] = sys.argv[at + 1]
+        del sys.argv[at:at + 2]
+if settings != json.loads((HERE / "meter-config" / "provider.json").read_text()):
+    os.environ["ALIEN_CONFIG"] = tempfile.mkdtemp()
+    (Path(os.environ["ALIEN_CONFIG"]) / "provider.json").write_text(json.dumps(settings))
 os.environ["ALIEN_FACTS"] = tempfile.mkdtemp()  # every tutorial is looked for again, so the times are those of a first visit
 import provider, server  # noqa: E402
 
@@ -51,7 +62,7 @@ def make(case):
             if name == "step":
                 out["at"].setdefault("first", now); out["steps"].append(d["step"])
             elif name == "fix":
-                out["fixes"].append({"i": d["i"], "why": d["why"], "at": now}); out["steps"][d["i"]] = d["step"]
+                out["fixes"].append({"i": d["i"], "why": d["why"], "at": now, "was": out["steps"][d["i"]]}); out["steps"][d["i"]] = d["step"]
             elif name in ("plan", "facts", "title"):
                 out[name] = d
                 out["at"].setdefault(name, now)
@@ -111,7 +122,8 @@ def judge(case, one):
 def main():
     args = sys.argv[1:]
     who = args.pop(args.index("--judge") + 1) if "--judge" in args else "claude"
-    again, fresh, args = "--again" in args, "--fresh" in args, [a for a in args if a not in ("--judge", "--again", "--fresh")]
+    early = "--before" in args
+    again, fresh, args = early or "--again" in args, "--fresh" in args, [a for a in args if a not in ("--judge", "--again", "--fresh", "--before")]
     out, want = Path(args[0]), args[1:]
     out.mkdir(parents=True, exist_ok=True)
     cases = [c for c in json.loads((HERE / ("fresh.json" if fresh else "cases.json")).read_text()) if not want or any(w in c["id"] for w in want)]
@@ -119,6 +131,9 @@ def main():
     if again:
         lessons = json.loads((out / "lessons.json").read_text())
         cases = [next(c for c in cases if c["id"] == one["id"]) for one in lessons]
+        for one in lessons if early else []:
+            for f in one["fixes"]:
+                one["steps"][f["i"]] = f["was"]
         before -= json.loads((out / "metrics.json").read_text())["total"]["cost"]
     else:
         with ThreadPoolExecutor(5) as pool:

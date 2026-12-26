@@ -83,7 +83,7 @@ KINDS = {
 }
 
 LEVEL_RULES = {
-    "beginner": "They are new to this. Explain each special word once. Give an early win in the first step.",
+    "beginner": "They are new to this. Explain each special word, sign and way of writing before the first time they need it. One new idea in each step, and the last step uses only what the steps before it taught. Give an early win in the first step.",
     "intermediate": "They can already do the basics. Do NOT teach the basics: no definition of the hobby, no names of the parts, no first grip or first exercise, no history, no \"what is\". No lesson on how to hold it or how to stand, only as one detail of the exact move. The first step already works on the goal. Teach what separates okay from clean: exact form, timing, common mistakes, drills with a target.",
     "advanced": "They are advanced. Talk like one good player to another. No basics and no praise for basics. The first step already works on the hard part of the goal: fine details, consistency under pressure, how to find their own mistake, harder variations.",
 }
@@ -687,7 +687,7 @@ The goal: @@goal@@. Level: @@level@@.
 2. The tool: do the work yourself, with every number. The notes of each chord against its name, fingers and frets, sums of seconds, what the solution returns for each test, what the board allows. Does the solution do what "task" asks, and can the learner do it with only this tool?
 3. Every sentence that states a fact or tells the body what to do: is it true in the real world, and in the right order? A rule with "always", "never" or "only" is false when there is a usual exception.
 4. "say", "do", "tiny", "tool" and "check" must agree with each other.@@knows@@
-Taste, tone, missing extras and things that could be better are not mistakes.
+Taste, tone, missing extras and things that could be better are not mistakes. A simple sentence that is right for everything a learner of this level meets is not a mistake either: leave out rare exceptions, and never ask for a claim about the learner to be proven.
 JSON: {"mistakes": [{"quote": "the exact wrong words", "truth": "what is true instead, one sentence"}]}, an empty list when all is right. At most 4, only ones you are sure of."""
 
 
@@ -710,6 +710,7 @@ The goal: @@goal@@. Level: @@level@@. @@level_rule@@
 @@board@@@@known@@
 Look only for things that are WRONG or do harm: a false fact, a wrong note, move, spelling, number or code result, a move of the body that can hurt, a question whose marked answer is wrong or that has two right answers, a tool that does not fit the words, a test that the solution does not pass.@@knows@@
 Style and taste are not your job. Most steps have no real mistake. If you are not sure that it is wrong, leave it.
+Repair only the wrong words, with as few changes as you can. The step stays as easy or hard as it was, about the same thing, with the same action. Put no rare exceptions into it, and nothing that is new for this level. The learner never saw the old words: just say the right thing, never write that something is "not a rule" or "does not prove" something.
 Think briefly. If the step is fine: {"wrong": false}. Else give the whole step again, repaired, with every field it had: {"wrong": true, "why": "what was wrong, one short sentence for the learner", "new": @@shape@@}"""
 
 
