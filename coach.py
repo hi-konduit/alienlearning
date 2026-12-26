@@ -76,7 +76,7 @@ chess (live.lib.chess), real chess rules:
   live.lib.chess.OPENINGS // [{ name, side, moves: ['e4', 'c6', ...], idea }]: checked lines, the Alien Gambit too. live.lib.chess.opening('alien gambit') finds one or gives null. Never write an opening from memory when it is in here
 music (live.lib.music):
   noteName(60) 'C4' | midi('F#3') 54, null when it is no note | freq(69) 440 | toNote(hz) {midi, note, cents} | chordName([60, 64, 67]) 'C major'
-  chord('Am7') -> midis, null when unknown | scale('D', 'dorian') -> 8 midis from octave 4 (major, minor, pentatonic, blues, dorian, mixolydian, chromatic)
+  chord('Am7') -> midis, null when unknown | scale('D', 'dorian') -> 8 midis from octave 4, C4 = 60 (major, minor, pentatonic, blues, dorian, mixolydian, chromatic)
   const keys = live.lib.music.piano({ from: 60, to: 84, x: 30, y: 300, w: 900, h: 210 }); keys.draw(g, { down: [60], marks: { 64: '#6ce600' }, names: true }); keys.at(x, y) -> midi or null
 space (live.lib.space):
   const s = live.lib.space.scene({ x: 480, y: 270, zoom: 60, turn: 0.6, tilt: 0.4 })   // y is up. Change s.turn, s.tilt, s.zoom at any time

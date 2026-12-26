@@ -293,7 +293,7 @@ test('the recipe plays from start to finish with taps', () => {
         if (k < WHITE.length - 1) assert.equal(r.game.history().at(-1), ALIEN[2 * k + 1], `Black plays ${ALIEN[2 * k + 1]}`);
       }
     }
-    if (pass === 0) { assert.equal(r.got.finish, null, 'the memory pass is still to come'); continue; }  // the board was set up again
+    if (pass === 0) { assert.equal(r.got.finish, null, 'the memory pass is still to come'); r.draw(r.clock.t += 2700); r.runTimers(); r.gameFen = r.game.fen(); continue; }  // the board was set up again
     assert.equal(r.game.history().join(' '), ALIEN.join(' '));
     assert.equal(r.game.get('f7').type, 'k'); assert.equal(r.game.get('f7').color, 'b');
   }

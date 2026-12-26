@@ -94,10 +94,11 @@
       p.lineTo(.66, .24); p.lineTo(.68, .56); p.lineTo(.86, .38); p.lineTo(.82, .86); p.closePath();
       for (const [x, y] of [[.14, .38], [.34, .24], [.5, .2], [.66, .24], [.86, .38]]) dot(p, x, y, .045);
     },
-    k: p => {  // a cross on top, then a crown
-      p.moveTo(.46, .14); p.lineTo(.54, .14); p.lineTo(.54, .24); p.lineTo(.64, .24); p.lineTo(.64, .32); p.lineTo(.54, .32); p.lineTo(.54, .42);
-      p.lineTo(.46, .42); p.lineTo(.46, .32); p.lineTo(.36, .32); p.lineTo(.36, .24); p.lineTo(.46, .24); p.closePath();
-      p.moveTo(.2, .86); p.lineTo(.2, .44); p.curveTo(.28, .4, .36, .5, .5, .5); p.curveTo(.64, .5, .72, .4, .8, .44); p.lineTo(.8, .86); p.closePath();
+    k: p => {  // one outline: a cross that grows out of the crown
+      p.moveTo(.45, .06); p.lineTo(.55, .06); p.lineTo(.55, .15); p.lineTo(.66, .15); p.lineTo(.66, .25); p.lineTo(.55, .25); p.lineTo(.55, .42);
+      p.curveTo(.66, .3, .9, .32, .88, .52); p.curveTo(.87, .62, .8, .68, .78, .74); p.lineTo(.8, .88); p.lineTo(.2, .88); p.lineTo(.22, .74);
+      p.curveTo(.2, .68, .13, .62, .12, .52); p.curveTo(.1, .32, .34, .3, .45, .42);
+      p.lineTo(.45, .25); p.lineTo(.34, .25); p.lineTo(.34, .15); p.lineTo(.45, .15); p.closePath();
     },
   };
   const cut = {  // the holes in the piece: they show the other colour
@@ -134,43 +135,7 @@
   }
 
   // ---------- the board ----------
-  // chess.js 1.4.0 has a quirk in its attack test: it can say a piece is attacked along a line when
-  // something stands in between (a knight beside a rook, a king beside a pawn), and it misses a rook
-  // right next to the piece it attacks. That hides legal moves and calls a safe king "in check". So
-  // the board uses chess.js for the rules (how each piece moves, castling, en passant, FEN, history)
-  // and asks its own small function "is this square attacked by this colour?".
-  const FILES_ = 'abcdefgh', RANKS_ = '87654321';  // chess.js numbers squares from a8 = 0
-  const opp = c => c === 'w' ? 'b' : 'w';
-  const alg = i => FILES_[i & 15] + RANKS_[i >> 4];
-  const ox = s => (8 - +s[1]) * 16 + FILES_.indexOf(s[0]);  // 'e2' -> 100
-  function attacked(game, sq, by) {
-    const f0 = sq & 15, r0 = sq >> 4;
-    const pieceAt = (f, r) => (f < 0 || f > 7 || r < 0 || r > 7) ? null : game._board[r * 16 + f] || null;
-    const own = (f, r, type) => { const p = pieceAt(f, r); return !!p && p.color === by && p.type === type; };
-    for (const [df, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      for (let f = f0 + df, r = r0 + dr; f >= 0 && f < 8 && r >= 0 && r < 8; f += df, r += dr) {
-        const p = pieceAt(f, r); if (!p) continue;
-        if (p.color === by && (p.type === 'r' || p.type === 'q')) return true;
-        break;
-      }
-    }
-    for (const [df, dr] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-      for (let f = f0 + df, r = r0 + dr; f >= 0 && f < 8 && r >= 0 && r < 8; f += df, r += dr) {
-        const p = pieceAt(f, r); if (!p) continue;
-        if (p.color === by && (p.type === 'b' || p.type === 'q')) return true;
-        break;
-      }
-    }
-    for (const [df, dr] of [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]]) if (own(f0 + df, r0 + dr, 'n')) return true;
-    for (const [df, dr] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) if (own(f0 + df, r0 + dr, 'k')) return true;
-    // Row 0 is rank 8 at the top; a white pawn attacks towards row 0 (up the board), a black one down.
-    const dr = by === 'w' ? 1 : -1;
-    if (own(f0 - 1, r0 + dr, 'p') || own(f0 + 1, r0 + dr, 'p')) return true;
-    return false;
-  }
-  const kingOf = (game, color) => game.board().flat().find(s => s && s.type === 'k' && s.color === color);
-  const kingSquare = (game, color) => { const k = kingOf(game, color); return k ? ox(k.square) : -1; };
-  function inCheck(game, color) { const k = kingOf(game, color); return k ? attacked(game, ox(k.square), opp(color)) : false; }
+  // The rules are all chess.js: the board only draws, listens and explains.
   function board(opts = {}) {
     const o = opts && typeof opts === 'object' ? opts : {};
     const game = new Chess();
@@ -180,45 +145,21 @@
     let picked = null, last = null, marks = new Map(), arrows = [];
 
     // ---------- rules ----------
-    // A move in the shape chess.js uses: { san, from, to, piece, captured, promotion, flags, before, after }.
-    function view(m, moves) {
-      const t = new Chess(game.fen()); t._makeMove(m);
-      return { color: m.color, from: alg(m.from), to: alg(m.to), piece: m.piece, captured: m.captured, promotion: m.promotion,
-        flags: m.flags, san: game._moveToSan(m, moves), lan: alg(m.from) + alg(m.to) + (m.promotion || ''), before: game.fen(), after: t.fen() };
-    }
-    // Every allowed move of this side (or of one square, or of this kind of piece).
-    function allowed(square, piece) {
-      const us = game.turn(), all = game._moves({ legal: false, square, piece });
-      return all.filter(m => {
-        const t = new Chess(game.fen()); t._makeMove(m);
-        return !attacked(t, kingSquare(t, us), opp(us));  // through _makeMove the turn has moved on, so name the side
-      }).map(m => view(m, all));
-    }
-    const from = square => {
-      const p = game.get(square);
-      return p && p.color === game.turn() ? allowed(square) : [];
-    };
-    // Makes a move this board has already allowed. chess.js's own .move() filters with the quirk, so a
-    // move it would refuse is made with its _makeMove instead; the history is still chess.js's own.
-    function makeAllowed(m) {
-      const verbose = game.moves({ verbose: true }).find(d => d.san === m.san && d.from === m.from && d.to === m.to && (d.promotion || '') === (m.promotion || ''));
-      if (verbose) return game.move({ from: m.from, to: m.to, promotion: m.promotion });
-      const internal = game._moves({ legal: false }).find(d => alg(d.from) === m.from && alg(d.to) === m.to && (d.promotion || '') === (m.promotion || ''));
-      game._makeMove(internal); game._incPositionCount();
-      return m;
-    }
+    const from = square => game.moves({ square, verbose: true });
     // A short reason, in plain words, why this piece cannot go there.
     function why(piece, sq, to) {
       const us = game.turn();
       if (piece.color !== us) return `It is ${us === 'w' ? 'White' : 'Black'}'s turn.`;
-      const mine = piece.type === 'k';
-      if (!allowed().length) return inCheck(game, us) ? 'Checkmate! There are no moves left.' : 'It is a draw: there are no moves left.';
-      if (inCheck(game, us)) return 'Your king is in check. Deal with that first.';
-      const all = game._moves({ legal: false, square: sq });
-      const m = all.find(x => alg(x.to) === to && (x.promotion === 'q' || !x.promotion));
-      if (m) {
-        const t = new Chess(game.fen()); t._makeMove(m);
-        if (inCheck(t, us)) return mine ? "Your king can't move into check." : 'That move would leave your king in check.';
+      if (game.isCheckmate()) return 'Checkmate! There are no moves left.';
+      if (!game.moves().length) return 'It is a draw: there are no moves left.';
+      if (game.isCheck()) return 'Your king is in check. Deal with that first.';
+      // chess.js leaves out the moves that would lose the king. Without that king, they show up again.
+      const bare = new Chess(); bare.load(game.fen(), { skipValidation: true });
+      if (piece.type === 'k') {
+        if (game.isAttacked(to, us === 'w' ? 'b' : 'w')) return "Your king can't move into check.";
+      } else {
+        bare.remove(bare.findPiece({ type: 'k', color: us })[0]);
+        if (bare.moves({ square: sq, verbose: true }).some(m => m.to === to)) return 'That move would leave your king in check.';
       }
       return `The ${NAMES[piece.type]} on ${sq} can't go to ${to}.`;
     }
@@ -226,7 +167,7 @@
       const piece = game.get(sq);
       if (!piece) return { type: 'illegal', square: to, move: null, why: `There is no piece on ${sq}.` };
       const found = from(sq).find(m => m.to === to && (m.promotion ? m.promotion === promotion : true));
-      if (found) return makeAllowed(found);
+      if (found) return game.move({ from: sq, to, promotion: found.promotion });
       const m = game.get(to);
       if (m && m.color === game.turn()) return null;  // another of your pieces: tap picks it
       return { type: 'illegal', square: to, move: null, why: why(piece, sq, to) };
@@ -249,16 +190,7 @@
     // Makes a move by its letters (SAN, e.g. 'Nxf7') or as { from, to, promotion }. Gives the move, or null. Never throws.
     function play(move) {
       try {
-        let obj = null;
-        if (typeof move === 'string') {
-          const s = move.trim(), bare = s.replace(/[+#]$/, '');
-          obj = allowed().find(m => m.san === s || m.san.replace(/[+#]$/, '') === bare) || allowed().find(m => (m.from + m.to) === s.toLowerCase());
-        } else if (move && typeof move === 'object') {
-          const f = squareName(move.from), t = squareName(move.to);
-          if (f && t) obj = allowed(f).find(m => m.to === t && (!m.promotion || m.promotion === String(move.promotion || 'q').toLowerCase()));
-        }
-        if (!obj) return null;
-        const m = makeAllowed(obj);
+        const m = game.move(typeof move === 'string' ? move.trim() : { from: squareName(move.from), to: squareName(move.to), promotion: move.promotion || 'q' });
         picked = null; last = m; marks.clear(); arrows = [];
         return m;
       } catch { return null; }
@@ -283,13 +215,13 @@
       if (picked) tint(picked, 'rgba(255,107,157,.55)');
       // Coordinates: small, on the edge squares, in the colour that reads on them.
       g.font = `bold ${Math.max(10, Math.round(sq * .2))}px sans-serif`; g.textBaseline = 'middle';
-      const ink = (f, r) => (f + r) % 2 === 0 ? DARK : LIGHT;  // a1 is dark: an even file and rank is a dark square
+      const ink = (f, r) => (f + r) % 2 === 0 ? LIGHT : DARK;  // a1 is a dark square, so its letter is light
+      const black = side === 'black';
+      g.textAlign = 'left';
       for (let c = 0; c < 8; c++) {
-        const f = side === 'black' ? 7 - c : c, r = side === 'black' ? c : 7 - c;
-        g.textAlign = 'left'; g.fillStyle = ink(f, r);
-        g.fillText(FILES[f], x + c * sq + sq * .07, y + (side === 'black' ? 0 : 7) * sq + sq * .86);
-        g.textAlign = 'right'; g.fillStyle = ink(f, r);
-        g.fillText(String(r + 1), x + (side === 'black' ? 7 : 0) * sq + sq * .93, y + c * sq + sq * .15);
+        const f = black ? 7 - c : c, r = black ? c : 7 - c;
+        g.fillStyle = ink(f, black ? 7 : 0); g.fillText(FILES[f], x + c * sq + sq * .06, y + 7 * sq + sq * .87);
+        g.fillStyle = ink(black ? 7 : 0, r); g.fillText(String(r + 1), x + sq * .06, y + c * sq + sq * .15);
       }
       // Where the picked piece may go: a dot, or a ring around a piece it can take.
       if (picked) for (const m of from(picked)) {

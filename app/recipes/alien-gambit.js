@@ -18,13 +18,13 @@
     ];
     // What a wrong but legal move misses, and what to look for instead. One short line each.
     const MISS = {
-      e4: 'That move misses the centre. Start with e4: a pawn takes the middle and opens the way for the pieces.',
-      d4: 'd4 is a small step. White wants a pawn on e4 first, with another pawn on d4 behind it.',
-      Nc3: 'The knight to c3 is right, but e4 comes first. Start with a pawn in the middle.',
-      Nxe4: 'The knight takes back on e4, and only after Black pushes d5.',
-      Ng5: 'g5 is the jump that looks at f7. Wait for the black knight on f6, then go there.',
-      Nxf7: 'f7 is the pawn to take. Only when the knight is on g5 and the pawn is there.',
-      Nf3: 'The knight to f3 is the last step. First the pawn goes to e4, then the knight to c3.',
+      e4: 'It leaves the middle to Black. Look for the pawn in front of your king.',
+      d4: 'It lets Black take the middle. Look for a second pawn that stands next to the first.',
+      Nc3: 'The pawn on e4 is attacked. Look for a knight that guards it.',
+      Nxe4: 'Black just took your pawn. Look for the knight that can take back.',
+      Ng5: 'The plan is an attack on f7. Look for the square where your knight sees it.',
+      Nxf7: 'Your knight is attacked by the pawn on h6. Be bold: look at the pawn next to the king.',
+      Nf3: 'The king is out, but one piece alone can not catch it. Look for your other knight.',
     };
     // Sounds: a click for each move, and a small chord for getting a move right.
     function sound(notes, opts) { try { live.play && live.play(notes, opts); } catch { /* no sound here */ } }
@@ -56,6 +56,7 @@
     // Where to tap next, always true to the board: named by the next move of the line. Not in the memory pass.
     function lookFor() {
       if (done || finished || i >= LINE.length) return 'Well played. Press Start again to go once more.';
+      if (busy) return 'Black is thinking…';
       if (memory) return 'From memory: play the moves in order. Press Show me only if you are stuck.';
       const m = b.game.moves({ verbose: true }).find(x => x.san === LINE[i]);
       if (!m) return STEPS[step].look;
@@ -64,6 +65,7 @@
     function setStep(n) {
       step = n; hint = 0; drawArrow();
       const s = STEPS[n];
+      if (n) { try { live.step(n - 1, 'done'); } catch { /* no steps */ } }
       msg = s.big; mood = 'ok';
       try { live.step(n, 'now'); live.stat('Step', `${n + 1} of ${STEPS.length}`); } catch { /* no steps */ }
       say(s.big);
@@ -83,14 +85,13 @@
     // Black's answer, a moment later, so the learner sees what just happened.
     function answer() {
       if (i >= LINE.length) return;
-      busy = true; hint = 0; drawArrow();
-      const m = b.play(LINE[i]);
+      hint = 0; const m = b.play(LINE[i]);
       if (m) { click(); i++; }
+      busy = false; drawArrow();
       const next = STEP_OF[i >> 1];  // i is even again: the step of the White move now to come
       if (!memory && step < STEPS.length - 2 && next > step) setStep(next);
       else { msg = lookFor(); mood = 'ok'; }
       say(`Black plays ${m ? m.san : 'a move'}. Your turn.`, false);
-      busy = false;
     }
     // A move that is legal but not the one of the line: it goes back, and the panel says what it misses.
     function takeBack(m) {
@@ -111,8 +112,14 @@
       if (r.type === 'moved') {
         if (r.move && r.move.san === LINE[i]) {
           i++; click(); good(); hint = 0;
-          if (i >= LINE.length) return memory ? over() : startMemory();
-          msg = STEP_OF[(i + 1) >> 1] > step ? STEPS[step].look : lookFor(); mood = 'ok';
+          if (i >= LINE.length) {
+            if (memory) return over();
+            busy = true; msg = 'There it is! The king is out and your pieces are coming. Now once more, from memory.'; mood = 'good'; say(msg);
+            flip = setTimeout(startMemory, 2600);
+            return;
+          }
+          busy = true;  // the board is Black's until the answer
+          msg = 'Yes! Now Black answers.'; mood = 'good';
           flip = setTimeout(answer, 600);  // Black answers by itself
         } else if (b.game.history().length > before) { takeBack(r.move); }
         return;
@@ -122,7 +129,7 @@
     }
     function over() {
       done = true; hint = 0; drawArrow(); busy = false;
-      try { live.step(3, 'done'); live.step(4, 'done'); } catch { /* no steps */ }
+      try { live.step(4, 'done'); } catch { /* no steps */ }
       msg = 'The whole line, from memory! The knight is on f3 and the attack is ready.'; mood = 'good'; hintAt = performance.now();
       say('You did it! The Alien Gambit, move by move.');
       const sum = misses ? `You played the whole Alien Gambit. ${misses} move${misses === 1 ? '' : 's'} went back on the way. It is a risky gambit: engines do not fully trust it, but a person can find it hard to defend.` : 'You played the whole Alien Gambit with no wrong moves. It is a risky gambit: engines do not fully trust it, but a person can find it hard to defend.';
