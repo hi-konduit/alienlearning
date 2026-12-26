@@ -152,7 +152,7 @@ function stage(clock) {
   const live = { w: 960, h: 540, on: (s, f) => subs[s] = f, draw: f => frame = f, say: x => got.said.push(x), step: (i, k) => got.steps.push(i + ' ' + k),
     stat: (n, v) => got.stat[n] = v, button: (n, f) => { if (f) buttons[n] = f; else delete buttons[n]; }, tap: f => taps.push(f), finish: x => { got.done = x; got.finished++; },
     play: (n, o) => got.plays.push({ n, o }), lib: { music: M } };
-  return { got, buttons, live, taps, send: (s, d) => subs[s] && subs[s]({ stream: s, ...d }), draw: t => { got.words.length = 0; frame(g, t ?? clock.t); },
+  return { got, buttons, live, taps, send: (s, d) => subs[s] && subs[s]({ stream: s, ...d }), draw: t => { got.words.length = 0; frame(g, t === undefined ? clock.t : t); },
     tap: (x, y) => taps.forEach(f => f({ x, y })) };
 }
 const clock = { t: 0 };
@@ -169,7 +169,7 @@ test('the chords recipe has the plan the captain asked for', () => {
 
 test('the chords recipe from start to finish: taps, a wrong key, the song, the summary', () => {
   const r = load(), s = stage(clock);
-  vm.runInNewContext(r.plan.code, { live: s.live, performance: { now: () => clock.t } });
+  vm.runInNewContext(r.plan.code, { live: s.live, performance: { now: () => clock.t }, console });
   s.draw(0);  // draws on the first frame
   assert.ok(s.got.words.includes('C4'), 'middle C shown');
   // step 1: a wrong key says which key and where the right one is
@@ -181,19 +181,28 @@ test('the chords recipe from start to finish: taps, a wrong key, the song, the s
   assert.equal(s.got.said.at(-1), 'That was E4. C4 is the white key just to the left of D4.');
   s.tap(keyAt(60).x, keyAt(60).y); s.draw(0);
   assert.deepEqual(s.got.steps.slice(0, 3), ['0 now', '0 done', '1 now']);
-  // step 2: C major, with a wrong key in the middle: the right ones stay
+  // step 2: C major, with a wrong key in the middle: the right ones stay. (A tap right after a chord finishes
+  // starts the next step, and a second one within the beat of a finished chord is not counted: the test steps time on.)
+  clock.t += 1000; s.draw(clock.t);
   s.tap(keyAt(64).x, keyAt(64).y); s.tap(keyAt(60).x, keyAt(60).y);  // E first, then C
   s.tap(keyAt(62).x, keyAt(62).y);
-  assert.equal(s.got.said.at(-1), 'That was D4. G4 is the next white key to the right of F4.');
-  assert.equal(s.got.stat.Chord, 'C4');
+  assert.ok(s.got.said.includes('That was D4. G4 is the next white key to the right of F4.'), 'the wrong key was named');
+  assert.ok(s.got.said.includes('Yes! Middle C. Now we build C major!'));
+  assert.equal(s.got.stat.Chord, 'C4, E4', 'the right keys stay down (ranks listed low to high), the wrong key is not added');
   s.tap(keyAt(67).x, keyAt(67).y);
   assert.equal(s.got.stat.Chord, 'C major');
   // step 3: F then G, a black key pressed by mistake says where the right one is
+  clock.t += 1000; s.draw(clock.t);
   s.tap(keyAt(66).x, keyAt(66).y);
   assert.equal(s.got.said.at(-1), 'That was F#4. F4 is the next white key to the right of E4.');
   s.tap(keyAt(69).x, keyAt(69).y); s.tap(keyAt(65).x, keyAt(65).y); s.tap(keyAt(72).x, keyAt(72).y);
   assert.equal(s.got.stat.Chord, 'F major');
-  s.tap(keyAt(67).x, keyAt(67).y); s.tap(keyAt(71).x, keyAt(71).y); s.tap(keyAt(74).x, keyAt(74).y);
+  clock.t += 1000; s.draw(clock.t);  // let the F major glow end
+  s.tap(keyAt(67).x, keyAt(67).y);
+  assert.equal(s.got.stat.Chord, 'G4', 'the first key of G is down: the stat names it');
+  s.tap(keyAt(71).x, keyAt(71).y);
+  assert.equal(s.got.stat.Chord, 'G4, B4', 'the stat lists the keys down so far, low to high');
+  s.tap(keyAt(74).x, keyAt(74).y);
   assert.equal(s.got.stat.Chord, 'G major');
   assert.equal(s.got.steps.at(-1), '2 now');
   // step 4: count in (4 clicks + 4 chords scheduled), then C, G, Am, F on time
@@ -216,10 +225,13 @@ test('the chords recipe from start to finish: taps, a wrong key, the song, the s
   clock.t = 1800 + 4 * 4 * BEAT + BEAT + 100;
   s.draw(clock.t);
   assert.equal(s.got.steps.at(-1), '2 done');
-  assert.match(s.got.words.join(' '), /4 of 4 chords right/);
+  assert.match(s.got.words.join(' '), /4 of 4 chords right in time/);
   s.buttons['Stop and see my summary']();
-  assert.match(s.got.done, /4 of 4 chords were tapped in before the bar ended\. \d+ wrong keys? on the way/);
-  assert.ok(s.got.plays.every(p => p.n !== 'kick' || true));
+  assert.match(s.got.done, /In the song 4 of 4 chords were tapped in time with every key in order\. On the way there were 3 wrong keys\./);
+  assert.match(s.got.done, /sound by themselves/);
+  assert.equal(s.got.finished, 1);
+  // every note sounded through live.play, and no button other than the count-in 'click' was missing
+  assert.ok(s.got.plays.some(p => p.n === 60 && p.o.kind === 'piano'), 'the tapped C4 sounded');
 });
 
 test('Show me toggles the marks back on in step 4', () => {

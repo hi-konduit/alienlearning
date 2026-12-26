@@ -7,11 +7,12 @@
 
   // 'C4' -> 60, 'F#3' -> 54, 'Bb4' -> 70. A small copy, so the page does not need music.js.
   function midiOf(name) {
-    const m = /^\s*([A-Ga-g])([#b♯♭]?)\s*(-?\d+)\s*$/.exec(name);
+    const m = /^\s*([A-Ga-g])([#b♯♭]?)\s*(\d+)\s*$/.exec(name);
     if (!m) return null;
     const oct = Number(m[3]);
-    if (oct < 0 || oct > 8) return null;
-    return (oct + 1) * 12 + NOTES.indexOf(m[1].toUpperCase()) + (m[2] === '#' || m[2] === '♯' ? 1 : m[2] === 'b' || m[2] === '♭' ? -1 : 0);
+    if (oct > 8) return null;
+    const n = (oct + 1) * 12 + NOTES.indexOf(m[1].toUpperCase()) + (m[2] === '#' || m[2] === '♯' ? 1 : m[2] === 'b' || m[2] === '♭' ? -1 : 0);
+    return n >= 0 && n <= 127 ? n : null;
   }
   function cleanNote(v) {
     if (typeof v === 'number') return Number.isInteger(v) && v >= LOW && v <= HIGH ? v : null;
@@ -24,20 +25,27 @@
   const clamp = (v, lo, hi, d) => typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
 
   // An untrusted message { notes, at, long, kind, loud } -> a clean one, or null when there is nothing to play. Never throws.
+  // It reads nothing but the five fields, each once, and makes no sound: the page runs it on every message from a widget.
   function check(m) {
     try {
       if (!m || typeof m !== 'object') return null;
-      const list = typeof m.notes === 'number' || typeof m.notes === 'string' ? [m.notes] : Array.isArray(m.notes) ? m.notes : [];
-      const notes = [];
-      for (const v of list.slice(0, MANY)) { const n = cleanNote(v); if (n !== null) notes.push(n); }
+      const raw = m.notes, notes = [];
+      if (typeof raw === 'number' || typeof raw === 'string') { const n = cleanNote(raw); if (n !== null) notes.push(n); }
+      else if (Array.isArray(raw)) {
+        const many = Math.min(raw.length, MANY);
+        for (let i = 0; i < many; i++) { let v; try { v = raw[i]; } catch { continue; } const n = cleanNote(v); if (n !== null) notes.push(n); }
+      }
       if (!notes.length) return null;
-      return { notes, at: clamp(m.at, 0, 8, 0), long: clamp(m.long, .05, 4, .5), loud: clamp(m.loud, 0, 1, .7),
-        kind: KINDS.includes(m.kind) ? m.kind : 'piano' };
+      const at = m.at, long = m.long, loud = m.loud, kind = m.kind;
+      return { notes, at: clamp(at, 0, 8, 0), long: clamp(long, .05, 4, .5), loud: clamp(loud, 0, 1, .7),
+        kind: KINDS.includes(kind) ? kind : 'piano' };
     } catch { return null; }
   }
 
   // ---------- the page side: one AudioContext, made on the first play (a click) ----------
-  let ctx = null, comp = null, master = null, noise = null;
+  // comp (the compressor) -> bus (the gain of the current run) -> ctx.destination. Every stop() fades the old bus out and makes a new
+  // one at full level at once, so a play() straight after stop() is heard, and nothing already scheduled rings later.
+  let ctx = null, comp = null, bus = null, noise = null;
   const live = new Set();  // voices still sounding: { nodes, end } where end is the context time it stops
   let room = VOICES;  // voices still free, so no more than VOICES sound at once
   function wake() {
@@ -46,12 +54,16 @@
     if (!ctx || ctx.state === 'closed') {
       ctx = new C();
       comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.knee.value = 12; comp.ratio.value = 8; comp.attack.value = .003; comp.release.value = .15;
-      master = ctx.createGain(); master.gain.value = LEVEL;  // low, so eight notes together do not clip
-      comp.connect(master); master.connect(ctx.destination);
+      comp.connect(ctx.destination);
+      bus = null; live.clear(); room = VOICES;
       // Two seconds of noise, reused by the drums.
       const len = Math.floor(ctx.sampleRate * 2), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       noise = buf;
+    }
+    if (!bus) {
+      bus = ctx.createGain(); bus.gain.value = LEVEL;  // low, so eight notes together do not clip
+      comp.connect(bus);
     }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
@@ -76,7 +88,7 @@
       for (const [mul, amp, life] of [[1, 1, 1], [2, .42, .55], [3, .2, .32], [4, .1, .2]]) {
         const p = ctx.createGain(), life2 = Math.max(.08, long * life), o = osc('sine', f * mul);
         fall(p.gain, t, peak * amp, life2);
-        o.connect(p); p.connect(g); o.start(t); o.stop(life2 + .06);
+        o.connect(p); p.connect(g); o.start(t); o.stop(t + life2 + .06);
         end = Math.max(end, t + life2 + .08);
       }
       g.gain.value = 1;
@@ -139,9 +151,11 @@
 
   // Play a message, or a list of messages. Gives true when something started.
   function play(m) {
-    const list = (Array.isArray(m) ? m : [m]).map(check).filter(Boolean);
+    let list;
+    try { list = (Array.isArray(m) ? m : [m]).map(check).filter(Boolean); } catch { return false; }
     if (!list.length) return false;
-    const c = wake();
+    let c;
+    try { c = wake(); } catch { return false; }
     if (!c) return false;
     const now = c.currentTime;
     for (const x of list) {
@@ -150,8 +164,10 @@
       for (const n of x.notes) {
         if (room <= 0) break;
         let v;
-        if (typeof n === 'string') v = drum(t, n, share);
-        else { const g = c.createGain(); g.connect(comp); v = tone(t, x.kind, hz(n), x.long, share, g); }
+        try {
+          if (typeof n === 'string') v = drum(t, n, share);
+          else { const g = c.createGain(); g.connect(comp); v = tone(t, x.kind, hz(n), x.long, share, g); }
+        } catch { continue; }  // the context was closed under us: skip this note, keep the rest
         room--; v.end += .01;
         live.add(v);
         // Give the voice back when its note has ended.
@@ -161,19 +177,21 @@
     return true;
   }
 
-  // Silence everything within a few milliseconds: the master fades to 0, every voice stops, and nothing already scheduled rings later.
+  // Silence everything within a few milliseconds: the bus fades to 0, every voice stops, and nothing already scheduled rings later.
+  // A new bus at full level takes its place at once, so a play() right after stop() is heard.
   function stop() {
     if (!ctx) return;
-    const now = ctx.currentTime;
-    try {
-      master.gain.cancelScheduledValues(now);
-      master.gain.setValueAtTime(master.gain.value, now);
-      master.gain.linearRampToValueAtTime(0, now + FADE);
-    } catch { /* the context is closed */ }
+    const old = bus, now = ctx.currentTime; bus = null;
+    if (old) {
+      try {
+        old.gain.cancelScheduledValues(now);
+        old.gain.setValueAtTime(old.gain.value, now);
+        old.gain.linearRampToValueAtTime(0, now + FADE);
+      } catch { /* the context is closed */ }
+      setTimeout(() => { try { old.disconnect(); } catch { /* already gone */ } }, FADE * 1000 + 50);
+    }
     for (const v of live) for (const n of v.nodes) { try { n.stop(now); } catch { /* not started or already over */ } }
     live.clear(); room = VOICES;
-    // Back to full volume after the fade, so the next play() works again.
-    setTimeout(() => { if (ctx && master) { master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setValueAtTime(LEVEL, ctx.currentTime); } }, FADE * 1000 + 20);
   }
 
   const api = { play, stop, check };

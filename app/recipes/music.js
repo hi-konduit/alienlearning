@@ -17,9 +17,14 @@
   const FLAT = { D: 1, E: 3, G: 6, A: 8, B: 10 };  // these letters have a black key below them
   const BLACK = [1, 3, 6, 8, 10], IS_BLACK = m => BLACK.includes(pc(m));
   const pc = midi => ((Math.round(midi) % 12) + 12) % 12;
-  const noteName = midi => NAMES[pc(midi)] + (Math.floor(Math.round(midi) / 12) - 1);
-  const freq = midi => 440 * 2 ** ((midi - 69) / 12);
-  const toNote = hz => { const exact = 69 + 12 * Math.log2(hz / 440), midi = Math.round(exact); return { midi, note: noteName(midi), cents: Math.round((exact - midi) * 100) || 0 }; };
+  // A number like 60, or a name like 'C4'. null for anything else.
+  const key = v => typeof v === 'string' ? midi(v) : typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null;
+  // 60 -> 'C4'. A name like 'C4' gives itself back. null when it is not a note.
+  const noteName = midi => { const n = key(midi); return n === null ? null : NAMES[pc(n)] + (Math.floor(n / 12) - 1); };
+  // 69 -> 440 Hz. A name like 'A4' works too. null when it is not a note.
+  const freq = midi => { const n = key(midi); return n === null ? null : 440 * 2 ** ((n - 69) / 12); };
+  // 440 -> { midi: 69, note: 'A4', cents: 0 }. null when it is not a frequency.
+  const toNote = hz => { if (typeof hz !== 'number' || !(hz > 0) || !Number.isFinite(hz)) return null; const exact = 69 + 12 * Math.log2(hz / 440), midi = Math.round(exact); return { midi, note: noteName(midi), cents: Math.round((exact - midi) * 100) || 0 }; };
 
   // 'C4' -> 60, 'F#3' -> 54, 'Bb4' -> 70. Only the C of the first octave may be 0 (0..8). null for anything else.
   function midi(name) {
@@ -33,6 +38,7 @@
   }
   // 'C', 'F#', 'Bb' -> 0..11. A lower-case b after a letter is a flat. null for anything else.
   function root(text) {
+    if (typeof text !== 'string') return null;
     const m = /^\s*([A-Ga-g])([#b♯♭]?)\s*$/.exec(text);
     if (!m) return null;
     const letter = m[1].toUpperCase(), sharp = m[2] === '#' || m[2] === '♯', flat = m[2] === 'b' || m[2] === '♭';
@@ -41,6 +47,7 @@
     return (at + (sharp ? 1 : 0)) % 12;
   }
   function type(text) {
+    if (typeof text !== 'string') return null;
     if (Object.hasOwn(TYPES, text)) return TYPES[text];
     const low = text.toLowerCase();
     for (const c of CHORDS) if (c[0] === low || ALSO[c[0]].some(a => a.toLowerCase() === low)) return c[0];
@@ -68,8 +75,10 @@
   }
   // midis: the keys held down. 'C major', or 'C major over E' when another note is lowest; '' when it is no chord I know.
   function chordName(midis) {
-    if (!midis || typeof midis[Symbol.iterator] !== 'function') return '';
-    const list = [...midis].filter(n => Number.isFinite(n));
+    let list;
+    try { list = typeof midis === 'string' ? [midi(midis)] : midis && typeof midis[Symbol.iterator] === 'function' ? [...midis].map(key) : []; } catch { return ''; }
+    list = list.filter(n => n !== null);
+    if (list.length < 3) return '';
     const low = list.sort((a, b) => a - b), has = [...new Set(low.map(pc))];
     if (has.length < 3) return '';
     for (const base of [pc(low[0]), ...has]) {
@@ -83,34 +92,38 @@
   // An on-screen piano. from and to may be black keys; the range widens to the next white key outside them.
   // Draws white keys first, then the black keys on top, so at(x, y) tests black first too.
   function piano(o) {
-    o = o || {};
+    o = o && typeof o === 'object' ? o : {};
     const num = (v, d) => typeof v === 'number' && Number.isFinite(v) ? v : d;
     const x = num(o.x, 0), y = num(o.y, 0), w = Math.max(1, num(o.w, 960)), h = Math.max(1, num(o.h, 200));
     let from = Math.round(num(o.from, 48)), to = Math.round(num(o.to, 84));
     if (from > to) [from, to] = [to, from];
     from = Math.max(0, from); to = Math.min(127, to);
-    const white = [], black = [];
+    // An end on a black key widens to the next white key outside it, so the piano always starts and ends on a white key.
     let l = from, r = to;
-    while (l <= r && IS_BLACK(l)) l--;
-    while (r >= l && IS_BLACK(r)) r++;
-    from = Math.max(0, l); to = Math.min(127, r);
-    const kw = w / (countWhite(from, to) || 1), bw = kw * .62, bh = h * .62, at = n => x + white.indexOf(n) * kw;
+    while (l > 0 && IS_BLACK(l)) l--;
+    while (r < 127 && IS_BLACK(r)) r++;
+    from = l; to = r;
+    const white = [], black = [];
     for (let m = from; m <= to; m++) {
       if (!IS_BLACK(m)) white.push(m);
       else black.push(m);
     }
-    // Black keys that fall outside the white range (only when the range was narrowed) are kept away from the ends.
-    const keys = [...white.map(m => ({ m, x: at(m), w: kw, h, black: false })), ...black.map(m => ({ m, x: at(m - 1) + kw - bw / 2, w: bw, h: bh, black: true }))];
+    const kw = w / (white.length || 1), bw = kw * .62, bh = h * .62;
+    // A black key sits on the line between the white key below it and the next one; one with no white key below it sits at the left edge.
+    const keys = [...white.map((m, i) => ({ m, x: x + i * kw, w: kw, h, black: false })),
+      ...black.map(m => { const i = white.indexOf(m - 1); return { m, x: i < 0 ? x : x + (i + 1) * kw - bw / 2, w: bw, h: bh, black: true }; })];
     const key = n => keys.find(k => k.m === n);
-    // The middle of a key; for a white key it stays below the black keys so it never lands on a black one.
-    const center = n => { const k = key(n); return k && { x: k.x + k.w / 2, y: k.black ? y + k.h / 2 : y + bh + (h - bh) / 2 }; };
+    // The middle of a key. For a white key it is below the black keys, so it never lands on one.
+    const center = n => { const k = key(n); return k ? { x: k.x + k.w / 2, y: k.black ? y + k.h / 2 : y + bh + (h - bh) / 2 } : null; };
     function draw(g, st) {
-      st = st || {};
-      const down = new Set(Array.isArray(st.down) ? st.down : st.down && typeof st.down[Symbol.iterator] === 'function' ? [...st.down] : []);
+      st = st && typeof st === 'object' ? st : {};
+      let down = [];
+      try { down = Array.isArray(st.down) ? st.down : st.down && typeof st.down[Symbol.iterator] === 'function' ? [...st.down] : []; } catch { down = []; }
+      down = new Set(down.map(n => typeof n === 'string' ? midi(n) : n));  // a name like 'C4' works too
       const marks = st.marks && typeof st.marks === 'object' ? st.marks : {};
       const mark = m => { const c = Object.hasOwn(marks, m) ? marks[m] : undefined; return typeof c === 'string' ? c : null; };
       const label = st.names === true || typeof st.names === 'function';
-      const named = m => label ? (typeof st.names === 'function' ? st.names(m) : m % 12 === 0) : false;
+      const named = m => label ? (typeof st.names === 'function' ? !!st.names(m) : m % 12 === 0) : false;
       g.save();
       for (const k of keys.filter(k => !k.black)) {
         const tint = down.has(k.m), c = mark(k.m);
@@ -136,14 +149,13 @@
     }
     // The key under a canvas point, or null. Black keys are tested first because they lie on top.
     function hit(px, py) {
-      if (!(px >= x && px <= x + w && py >= y && py <= y + h)) return null;
+      if (typeof px !== 'number' || typeof py !== 'number' || !(px >= x && px <= x + w && py >= y && py <= y + h)) return null;
       for (const k of keys) if (k.black && px >= k.x && px <= k.x + k.w && py <= y + k.h) return k.m;
       for (const k of keys) if (!k.black && px >= k.x && px <= k.x + k.w) return k.m;
       return null;
     }
     return { from, to, keys, draw, at: hit, center, range: [from, to] };
   }
-  function countWhite(from, to) { let n = 0; for (let m = from; m <= to; m++) if (!IS_BLACK(m)) n++; return n; }
 
   const api = { NAMES, noteName, midi, chord, chordName, scale, piano, freq, toNote, SCALES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.music = api;
