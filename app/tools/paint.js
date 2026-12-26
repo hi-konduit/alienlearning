@@ -74,9 +74,10 @@
     if (o.label != null && o.label !== '') {
       const size = Math.max(14, Math.round(num(o.size, 20)));
       g.save(); g.font = font(size, true); g.textAlign = 'center'; g.textBaseline = 'bottom';
-      const off = wide / 2 + 8;
-      g.lineWidth = 4; g.strokeStyle = 'rgba(10,33,0,.85)'; g.strokeText(String(o.label), (x1 + x2) / 2 - uy * off, (y1 + y2) / 2 + ux * off);
-      g.fillStyle = color(o.text, WHITE); g.fillText(String(o.label), (x1 + x2) / 2 - uy * off, (y1 + y2) / 2 + ux * off); g.restore();
+      const side = ux < 0 ? 1 : -1, wideLabel = Math.abs(uy) * g.measureText(String(o.label)).width / 2, off = wide / 2 + 8 + wideLabel;
+      const lx = (x1 + x2) / 2 - side * uy * off, ly = (y1 + y2) / 2 + side * ux * off + (Math.abs(uy) * size) / 2;  // above the arrow, or beside a steep one
+      g.lineWidth = 4; g.strokeStyle = 'rgba(10,33,0,.85)'; g.strokeText(String(o.label), lx, ly);
+      g.fillStyle = color(o.text, WHITE); g.fillText(String(o.label), lx, ly); g.restore();
     }
   }
 
@@ -201,66 +202,46 @@
     return { to, from };
   }
 
-  // A stick figure, seen from the side, facing right. Angles are degrees (+ = forward), reach 0..1, bend = the elbow or knee.
-  const PARTS = ['torso', 'head', 'armF', 'armB', 'legF', 'legB'];
+  // A stick figure, seen from the side, facing right. All angles are degrees, + is forward.
+  // lean: the back, from upright. An arm or leg: [upper half from straight down, how far the elbow or knee bends].
   const POSES = {
-    stand: { torso: [0, 0], head: [0, 0], armF: [15, 1, 10], armB: [-10, 1, 10], legF: [4, 1, 0], legB: [-4, 1, 0] },
-    reach: { torso: [5, 0], head: [-12, 0], armF: [155, 1, 8], armB: [-25, 1, 20], legF: [10, 1, 0], legB: [-10, 1, 0] },
-    squat: { torso: [-32, 0], head: [24, 0], armF: [82, 1, 6], armB: [74, 1, 10], legF: [70, 0.85, 125], legB: [52, 0.85, 120] },
-    lunge: { torso: [6, 0], head: [-4, 0], armF: [30, 1, 10], armB: [-20, 1, 15], legF: [72, 0.9, 88], legB: [-38, 0.85, 85] },
-    sit: { torso: [-4, 0], head: [2, 0], armF: [58, 0.9, 55], armB: [48, 0.9, 60], legF: [88, 0.95, 92], legB: [82, 0.95, 88] },
-    plank: { torso: [84, 0], head: [-8, 0], armF: [0, 0.9, 0], armB: [-4, 0.9, 0], legF: [3, 1, 0], legB: [-3, 1, 0], side: true },
+    stand: { lean: 0, arms: [[8, 6], [-8, 6]], legs: [[5, 2], [-5, 2]] },
+    reach: { lean: 0, arms: [[170, 4], [-10, 8]], legs: [[5, 2], [-5, 2]] },
+    squat: { lean: 38, arms: [[84, 4], [76, 4]], legs: [[96, 114], [88, 108]] },
+    lunge: { lean: 2, arms: [[-20, 50], [25, 50]], legs: [[82, 82], [-14, 68]] },
+    sit: { lean: 2, arms: [[35, 45], [28, 45]], legs: [[90, 90], [84, 86]], seat: 1 },
+    plank: { lean: 78, arms: [[0, 90], [-4, 92]], legs: [[-78, 0], [-76, 0]] },
   };
-  // The joints of one pose, or a mix of two poses: ['stand', 'squat', 0.5]. Units: a leg is 2.3 long.
+  const THIGH = 0.9, SHIN = 0.9, BACK = 1.15, NECK = 0.42, ARM = 0.58, HEAD = 0.25, TALL = THIGH + SHIN + BACK + NECK + HEAD;
+  // The joints of a pose, or of a mix of two: ['stand', 'squat', 0.5]. y is up and the lowest joint stands on 0; x is 0 in the middle.
   function joints(pose) {
-    const mix = Array.isArray(pose), a = POSES[mix ? pose[0] : pose] || POSES.stand, b = mix ? POSES[pose[1]] || a : a;
-    const t = mix ? Math.min(1, Math.max(0, num(pose[2], 0.5))) : 0;
-    const part = n => (a[n] || POSES.stand[n]).map((v, i) => v + ((b[n] || POSES.stand[n])[i] - v) * t);
-    const spec = Object.fromEntries(PARTS.map(n => [n, part(n)]));
-    const rad = d => d * Math.PI / 180, hip = [0, 0];
-    const tr = rad(spec.torso[0]), sh = [Math.sin(tr) * 2.2, Math.cos(tr) * 2.2];
-    const hr = tr + rad(spec.head[0]), neck = [sh[0] + Math.sin(hr) * 0.62, sh[1] + Math.cos(hr) * 0.62];
-    // A limb: two halves from the base, the second one bent by `bend` back from the first.
-    const limb = (base, len, [ang, reach, bend]) => {
-      const L = len * Math.min(1, Math.max(0, reach)) / 2, r1 = rad(ang), r2 = rad(ang - bend);
-      const mid = [base[0] + Math.sin(r1) * L, base[1] + Math.cos(r1) * L];
-      return [mid, [mid[0] + Math.sin(r2) * L, mid[1] + Math.cos(r2) * L]];
-    };
-    const armF = limb(sh, 1.55, spec.armF), armB = limb(sh, 1.55, spec.armB), legF = limb(hip, 2.3, spec.legF), legB = limb(hip, 2.3, spec.legB);
-    const side = !!(a.side && b.side);
-    // Lift the body so the lowest foot rests on the floor (y = 0), as in a real squat or lunge.
-    const up = side ? 0 : -Math.min(0, legF[1][1], legB[1][1]);
-    const move = p => [p[0], p[1] + up];
-    return { side, hip: move(hip), sh: move(sh), neck: move(neck), armF: armF.map(move), armB: armB.map(move), legF: legF.map(move), legB: legB.map(move) };
+    const two = Array.isArray(pose), find = n => Object.hasOwn(POSES, n) ? POSES[n] : POSES.stand;
+    const a = find(two ? pose[0] : pose), b = find(two ? pose[1] : pose), t = two ? Math.min(1, Math.max(0, num(pose[2], 0.5))) : 0;
+    const mix = (u, v) => Array.isArray(u) ? u.map((x, i) => mix(x, v[i])) : u + (v - u) * t;
+    const from = ([x, y], deg, long) => [x + Math.sin(deg * Math.PI / 180) * long, y - Math.cos(deg * Math.PI / 180) * long];
+    const lean = mix(a.lean, b.lean), hip = [0, 0], neck = from(hip, 180 - lean, BACK), head = from(neck, 180 - lean * (lean > 60 ? 1 : 0.5), NECK);
+    const arms = mix(a.arms, b.arms).map(([up, bend]) => { const e = from(neck, up, ARM); return [neck, e, from(e, up + bend, ARM)]; });
+    const legs = mix(a.legs, b.legs).map(([up, bend]) => { const k = from(hip, up, THIGH), foot = from(k, up - bend, SHIN); return up - bend > -40 ? [hip, k, foot, from(foot, 90, 0.25)] : [hip, k, foot]; });
+    const all = [hip, neck, head, ...arms.flat(), ...legs.flat()], low = Math.min(...all.map(p => p[1])), xs = all.map(p => p[0]), mid = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const put = p => [p[0] - mid, p[1] - low];
+    return { head: put(head), back: [put(hip), put(neck)], arms: arms.map(l => l.map(put)), legs: legs.map(l => l.map(put)), seat: mix(a.seat || 0, b.seat || 0) > 0.95 };
   }
+  // x is the middle of the body, y is the floor, size is how tall it is when it stands.
   function figure(g, o = {}) {
     if (!g) return;
     if (!o || typeof o !== 'object') o = {};
-    const x = num(o.x, 0), y = num(o.y, 0), size = Math.max(4, num(o.size, 160)), c = color(o.color, WHITE);
-    const pts = joints(o.pose);
-    const flat = pts.side ? Math.min(pts.sh[1], pts.hip[1]) : 0;  // the floor under the figure
-    const s = size / 3.5;  // size is a standing person's height, head to toe
-    // x is the middle of the body; y is the floor. In a plank the body lies along the floor.
-    const P = p => ({ x: x + (p[0] - (pts.side ? 1.3 : 0.05)) * s, y: y - (p[1] - flat) * s });
-    g.save(); g.strokeStyle = c; g.fillStyle = c; g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = Math.max(3, s * 0.22);
-    const line = (a, b) => { const A = P(a), B = P(b); g.beginPath(); g.moveTo(A.x, A.y); g.lineTo(B.x, B.y); g.stroke(); };
-    if (pts.side) {
-      // Plank: hands under the shoulders, body straight from the shoulders to the toes, head looking down.
-      line(pts.legB[0], pts.legB[1]); line(pts.legF[0], pts.legF[1]);
-      line(pts.legB[1], pts.hip); line(pts.hip, pts.sh); line(pts.sh, pts.neck);
-      line(pts.sh, [pts.sh[0] + 0.1, flat]); line(pts.sh, [pts.sh[0] - 0.08, flat]);
-      const h = P(pts.neck); g.beginPath(); g.arc(h.x, h.y, s * 0.36, 0, Math.PI * 2); g.fill();
-      g.restore(); return;
-    }
-    line(pts.sh, pts.armB[0]); line(pts.armB[0], pts.armB[1]);
-    line(pts.hip, pts.legB[0]); line(pts.legB[0], pts.legB[1]);
-    line(pts.hip, pts.sh); line(pts.sh, pts.neck);
-    line(pts.hip, pts.legF[0]); line(pts.legF[0], pts.legF[1]);
-    line(pts.sh, pts.armF[0]); line(pts.armF[0], pts.armF[1]);
-    const h = P(pts.neck); g.beginPath(); g.arc(h.x, h.y, s * 0.36, 0, Math.PI * 2); g.fill();
+    const x = num(o.x, 0), y = num(o.y, 0), s = Math.max(4, num(o.size, 160)) / TALL, wide = Math.max(3, s * 0.17), c = color(o.color, WHITE);
+    const j = joints(o.pose), X = p => x + p[0] * s, Y = p => y - wide / 2 - p[1] * s;
+    const line = points => { g.beginPath(); points.forEach((p, i) => i ? g.lineTo(X(p), Y(p)) : g.moveTo(X(p), Y(p))); g.stroke(); };
+    g.save(); g.strokeStyle = c; g.fillStyle = c; g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = wide;
+    if (j.seat) { const h = j.back[0]; g.save(); g.globalAlpha = 0.45; g.beginPath(); g.moveTo(X(h) - s * 0.35, Y(h) + wide); g.lineTo(X(h) + s * 0.35, Y(h) + wide); g.moveTo(X(h), Y(h) + wide); g.lineTo(X(h), y); g.stroke(); g.restore(); }
+    // The far arm and leg are a little fainter, so the two sides do not melt together.
+    g.save(); g.globalAlpha = 0.6; line(j.arms[1]); line(j.legs[1]); g.restore();
+    line(j.back); line(j.legs[0]); line(j.arms[0]);
+    g.beginPath(); g.arc(X(j.head), Y(j.head), s * HEAD, 0, Math.PI * 2); g.fill();
     g.restore();
   }
 
-  const api = { panel, words, arrow, meter, ring, grid, graph, figure };
+  const api = { panel, words, arrow, meter, ring, grid, graph, figure, joints };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.paint = api;
 })(this);

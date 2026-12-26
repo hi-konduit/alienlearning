@@ -98,10 +98,19 @@ test('paint: a graph maps there and back, names its lines, and never joins the t
 });
 
 test('paint: everything draws, and nonsense does not throw', () => {
-  for (const pose of ['stand', 'squat', 'plank', 'lunge', 'reach', 'sit', ['stand', 'squat', .5], 'nothing', ['x', 'y']]) { const p = pen(); paint.figure(p.g, { x: 100, y: 400, pose }); assert.ok(p.of('stroke').length > 5); }
+  for (const pose of ['stand', 'squat', 'plank', 'lunge', 'reach', 'sit', ['stand', 'squat', .5], 'nothing', ['x', 'y']]) { const p = pen(); paint.figure(p.g, { x: 100, y: 400, pose }); assert.equal(p.of('stroke').length - (pose === 'sit'), 5); }
   const p = pen(); paint.meter(p.g, 0, 0, 200, 30, .5, { label: 'Wet', good: [.4, .6] }); paint.ring(p.g, 50, 50, 40, .3, { label: '3' }); paint.arrow(p.g, 0, 0, 50, 50, { label: 'push' }); paint.grid(p.g, 0, 0, 100, 100, { step: 20 });
   assert.deepEqual(p.words(), ['Wet', '3', 'push']);
   for (const bad of [undefined, null, NaN, 'x']) { const g = pen().g; paint.panel(g, bad, bad, bad, bad, bad); paint.words(g, bad, bad, bad, bad); paint.arrow(g, bad, bad, 5, 5, bad); paint.meter(g, bad, bad, bad, bad, bad, bad); paint.ring(g, bad, bad, bad, bad, bad); paint.grid(g, bad, bad, bad, bad, bad); paint.graph(g, bad); paint.figure(g, bad); }
+});
+
+test('paint: a stick figure stands on its feet, and bends the way a body does', () => {
+  const at = pose => { const j = paint.joints(pose); return { ...j, hip: j.back[0][1], neck: j.back[1][1] }; };
+  for (const pose of ['stand', 'squat', 'lunge', 'reach', 'sit', ['stand', 'squat', .5]]) { const j = at(pose); assert.ok(j.head[1] > j.neck && j.neck > j.hip && j.hip > j.legs[0][2][1], `${pose}`); assert.ok(j.legs[0][2][1] < .2, `${pose} foot`); }
+  const stand = at('stand'), half = at(['stand', 'squat', .5]), squat = at('squat');
+  assert.ok(stand.hip > half.hip && half.hip > squat.hip); assert.ok(squat.legs[0][1][0] > squat.back[0][0], 'knees go forward');
+  assert.ok(at('reach').arms[0][2][1] > at('reach').head[1], 'the hand is over the head');
+  const plank = at('plank'); assert.ok(plank.neck < 1 && plank.neck > plank.hip && plank.arms[0][1][1] < .1, 'the elbows are on the floor');
 });
 
 test('flow: steps follow each other and finish once', () => {
