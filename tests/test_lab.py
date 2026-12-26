@@ -391,6 +391,34 @@ class Lab(unittest.TestCase):
         p.evaluate("subs['camera.hands']({ stream: 'camera.hands', hands: [], t: 6 })")
         p.wait_for_selector(".heard:has-text(\"I can't see a hand yet\")", timeout=6000)
 
+    def test_a_device_problem_is_said_once(self):
+        spy = """window.report = null; { const orig = Devices.on; window.fire = (kind, type, message) => report({ kind, type, message });
+            Devices.on = (name, fn) => { if (name === 'change') window.report = fn; return orig(name, fn); }; }"""
+        p = self.open(); p.evaluate(spy)
+        def start(kind, stream):
+            p.evaluate("([kind, stream]) => { tab = 'lab'; Coach.setup({ title: 'T', backdrop: null, steps: [{}, {}], code: \"live.say('hi')\", needs: [{ kind, streams: { [stream]: {} }, must: true }] }); }", [kind, stream])
+            p.wait_for_selector(".need button:not(:disabled)")
+            p.click(".need >> text=Connect"); p.wait_for_selector(".need.on")
+            p.click("#start"); p.wait_for_selector(".lab iframe")
+        # The tracker cannot start: two problem reports and a permission report, all the same words.
+        start("camera", "camera.pose"); p.wait_for_selector(".lab iframe")
+        msg = "The body and hand tracker could not start in this browser. The rest of the camera works."
+        for type_ in ("problem", "problem", "permission"):
+            p.evaluate("([type, m]) => fire('camera', type, m)", [type_, msg])
+        p.wait_for_timeout(200)
+        self.assertEqual(p.inner_text(".says"), msg)
+        self.assertEqual(p.inner_text(".trouble"), "")
+        self.assertEqual(p.locator("main").inner_text().count(msg[:40]), 1)
+        # A microphone pulled out in the middle adds one thing to the trouble line, not the same words again.
+        start("mic", "mic.level"); p.wait_for_selector(".lab iframe")
+        out = "The microphone was unplugged. Plug it back in, then press Connect."
+        p.evaluate("m => fire('mic', 'unplugged', m)", out)
+        self.assertEqual(p.inner_text(".says"), out)
+        self.assertEqual(p.inner_text(".trouble"), f"{out} Then press Stop and start again.")
+        # The tracker text says what the learner can do.
+        src = (ROOT / "app/devices.js").read_text()
+        self.assertIn("The numbers can’t be checked here, so tick the steps yourself. Or try Chrome or Edge with graphics turned on.", src)
+
     # ---------- the normal app under the new page policy ----------
     def test_the_app_still_works_under_its_policy(self):
         p = self.open(script="""window.blocked = []; addEventListener('securitypolicyviolation', e => blocked.push(e.violatedDirective + ' ' + e.blockedURI));""")

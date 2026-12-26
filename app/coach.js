@@ -365,7 +365,7 @@ window.Coach = (() => {
       </div><div class="lab-side"><ol class="checklist">${steps.map((s, i) => `<li data-i="${i}"><b>${esc(s.title)}</b><span>${esc(s.do)}</span><button class="chip">Done</button></li>`).join('')}</ol>
         ${p.safety ? `<p class="note"><b>Stay safe:</b> ${esc(p.safety)}</p>` : ''}</div></div></div>`, false, '');
     const $q = s => app.querySelector(s), box = $q('.lab-stage');
-    const r = run = { p, offs: [], stats: new Map(), done: new Set(), by: new Map(), heard: new Set(), now: 0, since: Date.now(), looks: 0, lookAt: 0, summary: '' };
+    const r = run = { p, offs: [], stats: new Map(), done: new Set(), by: new Map(), heard: new Set(), now: 0, since: Date.now(), looks: 0, lookAt: 0, summary: '', problem: '' };
     const says = words => { $q('.says').textContent = words; speak(words); };
     const here = () => run === r && box.isConnected;
     // The last clear thing a device sent, short and quiet, next to the LIVE pill.
@@ -443,7 +443,7 @@ window.Coach = (() => {
 
     const buttons = $q('.widget-buttons'), stats = $q('.stats'), trouble = $q('.trouble');
     const start = () => {
-      r.offs.splice(0).forEach(off => off()); r.stage?.stop(); buttons.textContent = ''; trouble.textContent = '';
+      r.offs.splice(0).forEach(off => off()); r.stage?.stop(); buttons.textContent = ''; trouble.textContent = ''; r.problem = '';
       box.querySelector('.stopped')?.remove();
       r.stage = Stage.open(box, p, {
         say: says,
@@ -464,7 +464,7 @@ window.Coach = (() => {
         dead: why => broke(why === 'flood' ? 'This widget sent far too much, so I stopped it.' : why === 'left' ? 'This widget tried to leave, so I stopped it.' : 'This widget froze, so I stopped it.'),
       });
       listen((stream, e) => r.stage.send(stream, e));
-      r.offs.push(heardStop);
+      r.offs.push(watch(r, w => says(w)), heardStop);
     };
     function broke(why) {
       if (!here()) return;
@@ -480,16 +480,19 @@ window.Coach = (() => {
       r.stage?.tap(Math.round((e.clientX - b.left) / b.width * Stage.W), Math.round((e.clientY - b.top) / b.height * Stage.H));
     };
     start();
-    watch(r, says);
   }
   // A device that goes away is said in plain words.
   function watch(r, says) {
     const off = devices()?.on?.('change', c => {
       if (run !== r) return;
       if (!conns.has(c?.kind) || !c.message || !['unplugged', 'back', 'problem', 'permission'].includes(c.type)) return;
-      says(c.message); app.querySelector('.trouble').textContent = c.type === 'unplugged' ? `${c.message} Then press Stop and start again.` : c.message;
+      // A device problem is said once: Alien's line, and the trouble line only when it adds something.
+      if (r.problem === c.message) return;
+      r.problem = c.message;
+      says(c.message);
+      if (c.type === 'unplugged' && app.querySelector('.trouble')) app.querySelector('.trouble').textContent = `${c.message} Then press Stop and start again.`;
     });
-    if (typeof off === 'function') r.offs.push(off);
+    return typeof off === 'function' ? off : () => {};
   }
 
   // Pictures go to the AI only after a yes, at most one every 6 seconds and 12 a time.
