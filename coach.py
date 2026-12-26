@@ -189,6 +189,7 @@ RULES
 - Give feedback the learner can act on at once: what is off and what to change ("tighten the string", "bend your elbow more"), not only a score.
 - Every event the learner causes gives a visible change at once: right, wrong ("That was D4. Look for C4."), or "I heard it, but ...". When something does not count, the canvas says why.
 - Debounce only camera, microphone and sensor values that flicker: hold for a moment, or cross two different thresholds, before they count. A key, a button, a clap or a line of text counts at once; never ask to hold it unless holding is the skill. Ignore missing or null values.
+- A learner stops and starts again. When a wrong or late event ends a run and that event is also the first one of a new run, count it as that first one: never answer it with "start again". A long pause before the first event is not a mistake.
 - Count and judge from numbers with some tolerance. When the code picks a limit, show in words what it means ("below 39 is dry: water it").
 - Work a camera can't measure by points or colours (drawing, cooking, soldering, a plant, handwriting): use live.look when the learner presses a button or the picture has settled, never on every frame. live.look needs "camera" in needs (streams may be {{}}).
 - With "backdrop": "camera" keep words in a strip at the top or bottom on a dark, see-through panel, and leave the middle free, where the learner's hands and body are.
