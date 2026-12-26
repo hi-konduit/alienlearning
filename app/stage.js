@@ -4,7 +4,7 @@
 (function (root) {
   const W = 960, H = 540;
   // What each helper needs loaded, in order.
-  const LIBS = { cube: ['cube.js', 'lse.js'], tables: ['tables.js'], roux: ['cube.js', 'roux.js'], art: ['cube.js', 'roux.js', 'art.js'], music: ['recipes/music.js'], cubescan: ['cube.js', 'lse.js', 'tables.js', 'recipes/cubescan.js'] };
+  const LIBS = { cube: ['cube.js', 'lse.js'], tables: ['tables.js'], roux: ['cube.js', 'roux.js'], art: ['cube.js', 'roux.js', 'art.js'], music: ['recipes/music.js'], chess: ['tools/chess.js', 'tools/board.js'], space: ['tools/space.js'], paint: ['tools/paint.js'], flow: ['tools/flow.js'], cubescan: ['cube.js', 'lse.js', 'tables.js', 'recipes/cubescan.js'] };
   const libFiles = names => [...new Set((Array.isArray(names) ? names : []).flatMap(n => Object.hasOwn(LIBS, String(n).toLowerCase()) ? LIBS[String(n).toLowerCase()] : []))];
 
   // Runs inside the worker, before the widget code. It keeps the only way to talk to the frame to itself.
@@ -12,7 +12,7 @@
     const post = self.postMessage.bind(self), listen = self.addEventListener.bind(self), now = performance.now.bind(performance), every = self.setInterval.bind(self);
     const later = cfg.origin ? performance.timeOrigin - cfg.origin : 0;  // this worker's clock started later than the page's
     if (cfg.libs.length) self.importScripts(...cfg.libs);
-    const lib = { Cube: self.Cube, Tables: self.Tables, Roux: self.Roux, Art: self.Art, LSE: self.LSE, music: self.music, CubeScan: self.CubeScan };
+    const lib = { Cube: self.Cube, Tables: self.Tables, Roux: self.Roux, Art: self.Art, LSE: self.LSE, music: self.music, chess: self.chess, space: self.space, paint: self.paint, flow: self.flow, CubeScan: self.CubeScan };
     const gone = ['fetch', 'XMLHttpRequest', 'WebSocket', 'WebSocketStream', 'WebTransport', 'EventSource', 'RTCPeerConnection', 'importScripts', 'indexedDB', 'caches', 'cookieStore',
       'BroadcastChannel', 'Worker', 'SharedWorker', 'Notification', 'navigator', 'postMessage', 'close'];
     for (const name of gone) {

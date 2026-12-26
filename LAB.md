@@ -53,8 +53,12 @@ live.stat(name, value)                 // small numbers beside the stage, max 4
 live.button(name, fn)                  // max 4, drawn by the page
 live.look(question) -> Promise<{see, verdict, say}>  // sends pictures to the vision AI. The page asks the learner first, once per session, max one every 6 s and 12 a session. Rejects with a plain reason.
 live.finish(summary)                   // the end screen
-live.lib.Cube, live.lib.Tables, live.lib.Roux, live.lib.Art, live.lib.music // ready, checked helpers, if the plan's libs ask for them
+live.tap(fn), live.drag(fn), live.type(label, fn), live.play(notes, options)  // clicks, drawing, one text box, sound: the exact words are in coach.py, API
+live.lib.X                             // the toolbelt, if the plan's libs ask for it
 ```
+### The toolbelt
+`TOOLBELT` in `coach.py` is the contract: it is exactly what the AI is told, and `app/tools/*.js` must do what it says. Every file is a classic script that sets one global (`chess`, `space`, `paint`, `flow`), runs in a worker with no DOM and no network, and never throws on odd input.
+Files: `tools/chess.js` (chess.js 1.4.0, BSD-2, only wrapped), `tools/board.js`, `tools/space.js`, `tools/paint.js`, `tools/flow.js`, `recipes/music.js`. Sound is made by the page (`app/sound.js`), because a worker has none: the widget only sends note names, and the page checks and limits them.
 
 ## 4. Plan (from the AI or from app/recipes/*.js, the same shape)
 ```

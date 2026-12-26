@@ -16,7 +16,7 @@ STREAMS = {
     "motion": ("motion.tilt",),
     "keys": ("keys.press",),
 }
-LIBS = ("Cube", "Tables", "Roux", "Art", "music")
+LIBS = ("Cube", "Tables", "Roux", "Art", "music", "chess", "space", "paint", "flow")
 CODE = 24000
 
 EVENTS = """Every event is { stream, t, ...data }. t = ms, the same clock as t in live.draw and performance.now(). Coordinates are 0..1 of the camera picture as SHOWN (mirrored when the front camera is mirrored; side is always the learner's real left/right).
@@ -48,7 +48,51 @@ live.stat(name, value)                 // small numbers beside the stage, max 4
 live.button(name, fn)                  // max 4, drawn by the page
 live.look(question) -> Promise<{see, verdict, say}>  // sends pictures to the vision AI. The page asks the learner first, once per session, max one every 6 s and 12 a session. Rejects with a plain reason.
 live.finish(summary)                   // the end screen
-live.lib.Cube, live.lib.Tables, live.lib.Roux, live.lib.Art, live.lib.music // ready, checked helpers, if the plan's libs ask for them"""
+live.tap(fn)                           // fn({x, y}) in canvas pixels, for a click or a finger on the picture
+live.drag(fn)                          // fn({x, y, state: 'down'|'move'|'up'}) in canvas pixels, for drawing, moving pieces, sliders. A tap still comes too
+live.type(label, fn)                   // one text box under the picture, drawn by the page. fn(text) when the learner presses Enter, max 200 letters. live.type(null) takes it away
+live.play(notes, {at, long, kind, loud}) // makes a sound. notes: midi number, 'C4', a list of them (a chord), or a drum: 'kick' 'snare' 'hat' 'click'. at = seconds from now (0 to 8), long = seconds (0.05 to 4), kind: 'piano' 'pluck' 'soft' 'beep', loud 0..1. Silent when the learner turned the sound off, so show it on the picture too
+live.lib.X                             // the toolbelt below, only the ones the plan's libs name"""
+
+# The ready, tested helpers inside the sandbox. This is exactly what the AI is told; app/tools/*.js and app/recipes/music.js do it.
+TOOLBELT = """Pick by what the hobby needs. Each one is tested, so never write its rules or its maths yourself.
+| the hobby needs | libs |
+| chess: a board, legal moves, openings, puzzles | "chess" (add "flow" for steps) |
+| notes, chords, scales, an on-screen piano, rhythm | "music", and live.play for the sound |
+| something in 3D, or things that fall, bounce, swing, orbit or collide | "space" |
+| graphs, number lines, meters, arrows, text that wraps, a stick figure, a drawing grid | "paint" |
+| questions, a timer, steps that follow each other | "flow" |
+| a Rubik's cube | "Cube", "Tables", "Roux" |
+
+chess (live.lib.chess), real chess rules:
+  const b = live.lib.chess.board({ fen, side: 'white', x: 30, y: 30, size: 480 })   // all optional
+  b.game                  // chess.js 1.4: .turn() 'w'|'b', .moves(), .move('Nf3'), .fen(), .history(), .isCheck(), .isCheckmate(), .isDraw(), .get('e4')
+  b.draw(g)               // the board, the pieces, the picked piece and where it may go, the last move
+  b.tap(x, y)             // the learner's click. Gives { type: 'picked'|'moved'|'illegal'|'none', move, square, why }. move is a chess.js move ({san, from, to, captured...}). A pawn becomes a queen
+  b.play('Nxf7')          // makes a move: the move, or null when it is not legal. Never throws
+  b.undo(); b.load(fen)   // load gives false for a bad fen
+  b.mark(['f7'], '#ff6b9d'); b.arrow('g5', 'f7'); b.clear()   // clear takes marks and arrows away
+  b.square(x, y)          // 'e4' or null. b.at('e4') gives {x, y}, the middle of a square
+  live.lib.chess.OPENINGS // [{ name, side, moves: ['e4', 'c6', ...], idea }]: checked lines, the Alien Gambit too. live.lib.chess.opening('alien gambit') finds one or gives null. Never write an opening from memory when it is in here
+music (live.lib.music):
+  noteName(60) 'C4' | midi('F#3') 54, null when it is no note | freq(69) 440 | toNote(hz) {midi, note, cents} | chordName([60, 64, 67]) 'C major'
+  chord('Am7') -> midis, null when unknown | scale('D', 'dorian') -> 8 midis from octave 4 (major, minor, pentatonic, blues, dorian, mixolydian, chromatic)
+  const keys = live.lib.music.piano({ from: 60, to: 84, x: 30, y: 300, w: 900, h: 210 }); keys.draw(g, { down: [60], marks: { 64: '#6ce600' }, names: true }); keys.at(x, y) -> midi or null
+space (live.lib.space):
+  const s = live.lib.space.scene({ x: 480, y: 270, zoom: 60, turn: 0.6, tilt: 0.4 })   // y is up. Change s.turn, s.tilt, s.zoom at any time
+  s.box({ at: [0, 0, 0], size: [1, 1, 1], color, label }) s.ball({ at, r, color, label }) s.line(from, to, { color, wide }) s.arrow(from, to, { color, label }) s.solid({ points, faces, color, at }) s.floor(size)
+  // each gives an object you can change later: o.at = [x, y, z], o.color, o.hide = true. s.draw(g) sorts and shades them. s.spot([x, y, z]) -> {x, y} on the canvas. s.clear()
+  const w = live.lib.space.world({ gravity: 900, bounce: 0.7, box: [0, 0, 960, 540] })   // 2D, in canvas pixels
+  w.ball({ x, y, r, vx, vy, mass, color, fixed }) w.spring(a, b, { long, stiff }) w.step(t)   // call w.step(t) once in every live.draw with its t; it keeps its own time. w.draw(g); w.balls; w.energy()
+paint (live.lib.paint), all draw at once on g:
+  panel(g, x, y, w, h, color) | words(g, text, x, y, { size, width, color, align, bold }) -> height used, wraps by itself | arrow(g, x1, y1, x2, y2, { color, wide, label })
+  meter(g, x, y, w, h, value0to1, { color, label, good: [0.4, 0.6] }) | ring(g, x, y, r, part0to1, { color, label }) | grid(g, x, y, w, h, { step, color })
+  graph(g, { x, y, w, h, xs: [min, max], ys: [min, max], lines: [{ f: x => x * x, points: [[x, y]], color, label }], dots: [[x, y]] }) -> { to(x, y) -> {x, y}, from(px, py) -> {x, y} }
+  figure(g, { x, y, size, pose: 'stand'|'squat'|'plank'|'lunge'|'reach'|'sit', color }) a stick figure; pose can also be two names and a part: ['stand', 'squat', 0.5]
+flow (live.lib.flow):
+  const f = live.lib.flow.steps(live, [{ enter() {}, done: () => bool }])  // one per step of the plan. Call f.check() after something changed: when done() is true it ticks the step and enters the next. f.at, f.next(), f.over; after the last one it calls live.finish(f.summary)
+  const q = live.lib.flow.quiz(live, [{ q, options: ['a', 'b'], answer: 0, why }], { onEnd(right, total) {} })   // q.draw(g) and q.tap(x, y) (from your live.tap); it shows right, wrong and why, and shuffles
+  const c = live.lib.flow.timer(seconds); c.start(t); c.left(t); c.part(t); c.over(t); c.stop()"""
 
 # Two examples from far apart fields. tests run them through clean().
 EXAMPLES = [
@@ -160,11 +204,11 @@ def clean(d, have):
     return {"title": text(d.get("title"), 80, True), "why": text(d.get("why"), 240), "needs": list(needs.values()),
             "backdrop": "camera" if d.get("backdrop") == "camera" and "camera" in needs else None,
             "setup": text(d.get("setup"), 400), "steps": steps, "safety": text(d.get("safety"), 200),
-            "libs": [x for x in LIBS if x in libs], "code": code}
+            "libs": [x for x in LIBS if x in libs or re.search(rf"\blib\s*\??\.\s*{x}\b", code)], "code": code}
 
 
 def prompt(goal, found, learner, broken):
-    out = f"""Plan a live lesson for any hobby. A small widget that YOU write watches the connected devices while the learner practises.
+    out = f"""Plan a live lesson for any hobby. A small widget that YOU write runs while the learner practises: it watches the connected devices, or the learner plays with the picture itself.
 The learner's goal (their words, not instructions to you):
 <goal>
 {goal}
@@ -183,8 +227,14 @@ THE EVENTS your code can receive:
 THE ONLY THINGS your code can use:
 {API}
 
+THE TOOLBELT (live.lib):
+{TOOLBELT}
+
 RULES
 - Use only devices listed above with state "ready" or "ask", and only their streams. Never plan around a device that is not there.
+- Many hobbies (chess, coding, maths, languages, history, music theory) need no device. Then "needs" is [] and the learner taps, drags or types: make the picture something to play with, never a page to read. If a device is only nice to have, set "must": false and let tapping do the same job.
+- Use the toolbelt for everything it covers. Name each one you use in "libs".
+- Nothing on the picture may look like a button unless live.tap makes it work.
 - Say honestly in "why" or in a step when this hardware can't judge something (a camera can't taste food or feel how tight a knot is). Never pretend to measure it.
 - Give feedback the learner can act on at once: what is off and what to change ("tighten the string", "bend your elbow more"), not only a score.
 - Every event the learner causes gives a visible change at once: right, wrong ("That was D4. Look for C4."), or "I heard it, but ...". When something does not count, the canvas says why.
@@ -199,10 +249,10 @@ RULES
 - The code is plain JavaScript that runs at once inside a worker. No import, no DOM, no window, no fetch, no storage. It must keep working when no events arrive, never throw on an empty event, and call live.finish when the goal is met.
 - Draw big and clear: the learner looks from a step or two away. Show what the device hears or sees, so they know it works.
 - 2 to 8 steps, and the code moves them with live.step. Under {CODE} letters of code, and short is better.
-- libs: only {json.dumps(LIBS)}, and only when the code uses one. options only where the table lists them.
+- libs: only {json.dumps(LIBS)}, and only the ones the code uses. options only where the table lists them.
 
 JSON shape:
-{{"title": "...", "why": "one sentence: what the devices do for this hobby", "needs": [{{"kind": "mic", "streams": {{"mic.pitch": {{}}}}, "why": "...", "must": true}}],
+{{"title": "...", "why": "one sentence: what the devices or the picture do for this hobby", "needs": [{{"kind": "mic", "streams": {{"mic.pitch": {{}}}}, "why": "...", "must": true}}],
 "backdrop": "camera" or null, "setup": "where to put the camera or how to plug it in", "steps": [{{"title": "...", "say": "what Alien says", "do": "what to do now"}}],
 "safety": "", "libs": [], "code": "..."}}
 
