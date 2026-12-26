@@ -607,6 +607,33 @@ class Lab(unittest.TestCase):
         self.until(p, "played.length === 1")
         self.assertEqual(p.evaluate("[played[0].long, played[0].notes]"), [4, [60, 64]])
 
+    def test_the_sound_is_heard_never_clips_and_stops_at_once(self):
+        p = self.open()
+        got = p.evaluate("""async () => {
+          // Listen on the way out: the page's real sound code plays into a meter in front of the speakers.
+          let meter; const Real = AudioContext, wait = ms => new Promise(r => setTimeout(r, ms));
+          window.AudioContext = class extends Real {
+            get destination() { if (!this.out) { this.out = this.createGain(); meter = this.createAnalyser(); meter.fftSize = 2048; this.out.connect(meter); meter.connect(super.destination); } return this.out; }
+          };
+          const peak = () => { const d = new Float32Array(2048); meter.getFloatTimeDomainData(d); return Math.max(...d.map(Math.abs)); };
+          const loudest = async ms => { let m = 0; for (const end = performance.now() + ms; performance.now() < end; await wait(15)) m = Math.max(m, peak()); return m; };
+          const r = {};
+          Sound.play({ notes: [60, 64, 67], kind: 'piano', long: 1, loud: .7 }); r.chord = await loudest(400);
+          await wait(3000);  // later in the life of the page
+          for (const kind of ['piano', 'pluck', 'soft', 'beep']) { Sound.play({ notes: [60, 64, 67], kind, long: .6, loud: .7 }); r[kind] = await loudest(450); await wait(400); }
+          for (const n of ['kick', 'snare', 'hat', 'click']) { Sound.play({ notes: [n], loud: 1 }); r[n] = await loudest(200); await wait(250); }
+          for (let i = 0; i < 6; i++) Sound.play({ notes: [48, 52, 55, 60, 64, 67, 72, 'kick'], kind: 'pluck', long: 2, loud: 1 });
+          r.most = await loudest(500);
+          Sound.play({ notes: [60], at: .3, long: 1 }); Sound.stop(); await wait(120); r.stopped = await loudest(500);
+          Sound.play({ notes: [60], long: 1 }); Sound.stop(); Sound.play({ notes: [60, 64, 67], long: 1 }); r.again = await loudest(300); Sound.stop();
+          return r;
+        }""")
+        for k in ("chord", "piano", "pluck", "soft", "beep", "kick", "snare", "hat", "click", "again"):
+            self.assertGreater(got[k], .004, (k, got))
+        self.assertLess(got["most"], 1, got)
+        self.assertLess(got["stopped"], .001, got)
+        print("sound levels", {k: round(v, 4) for k, v in got.items()})
+
     def test_without_a_key_the_goal_is_kept_and_recipes_work(self):
         p = self.open()
         self.to_lab(p, "learn to draw a cat")
