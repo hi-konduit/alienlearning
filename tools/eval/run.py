@@ -1,10 +1,11 @@
 """The Universal Hobby Eval Suite: real lessons for 6 kinds of learning at 3 levels, measured the same way every time.
 
-    ALIEN_CONFIG=<a config whose AI is the money meter> .venv/bin/python tools/eval/run.py OUT_FOLDER [case id or part of it ...] [--judge claude|none]
+    .venv/bin/python tools/eval/run.py OUT_FOLDER [case id or part of it ...] [--judge claude|none] [--again]
 
-It never talks to the money itself: the AI in ALIEN_CONFIG must be tools/eval/meter.py. The judge is Claude Sonnet through the
+It never talks to the money itself: every call goes to tools/eval/meter.py, by the settings in tools/eval/meter-config. The judge is Claude Sonnet through the
 `claude` command, another AI than the one that writes. It gets the learner's words and the finished lesson, and plays that learner.
-Every tool is run by the page's own Practice.ready in a real browser. Writes lessons.json and metrics.json in OUT_FOLDER."""
+Every tool is run by the page's own Practice.ready in a real browser. Writes lessons.json and metrics.json in OUT_FOLDER.
+--again: makes nothing new and spends nothing, the judge reads the lessons that are in OUT_FOLDER already."""
 import json, os, re, statistics, subprocess, sys, tempfile, threading, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -12,6 +13,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent.parent))
 os.environ.setdefault("ALIEN_PORT", "8467")
+os.environ["ALIEN_CONFIG"] = str(HERE / "meter-config")  # never the learner's own settings and keys
 import provider, server  # noqa: E402
 
 JUDGE = """You are a real learner, and also an expert who checks the facts. This is who you are and what you asked for:
@@ -107,14 +109,19 @@ def judge(case, one):
 def main():
     args = sys.argv[1:]
     who = args.pop(args.index("--judge") + 1) if "--judge" in args else "claude"
-    args = [a for a in args if a != "--judge"]
+    again, args = "--again" in args, [a for a in args if a not in ("--judge", "--again")]
     out, want = Path(args[0]), args[1:]
     out.mkdir(parents=True, exist_ok=True)
     cases = [c for c in json.loads((HERE / "cases.json").read_text()) if not want or any(w in c["id"] for w in want)]
     before = money()["total"]
-    with ThreadPoolExecutor(5) as pool:
-        lessons = list(pool.map(make, cases))
-    tools(lessons, repair=True)
+    if again:
+        lessons = json.loads((out / "lessons.json").read_text())
+        cases = [next(c for c in cases if c["id"] == one["id"]) for one in lessons]
+        before -= json.loads((out / "metrics.json").read_text())["total"]["cost"]
+    else:
+        with ThreadPoolExecutor(5) as pool:
+            lessons = list(pool.map(make, cases))
+        tools(lessons, repair=True)
     with ThreadPoolExecutor(5) as pool:
         for one, v in zip(lessons, pool.map(judge, cases, lessons) if who != "none" else [None] * len(cases)):
             one["judge"] = v

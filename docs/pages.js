@@ -514,7 +514,7 @@ function makePages(P, win = {}) {
     for (let attempt = 0; attempt < 2 && !steps.length; attempt++) if (!await write(false, 1)) return;  // step 1, fast
     if (!steps.length) throw new Oops('That lesson came out weird. Try again, or say the topic another way.');
     const next = (Array.isArray(whole.plan) ? whole.plan : []).filter(p => typeof p === 'string' && p.trim()).map(p => cut(p.trim(), 300)).slice(0, 3);
-    for (const think of ['low', false]) {  // the others, with time to think. An AI that can't gets a second go without it
+    for (const think of ['low', false, false]) {  // the others, with time to think. What is still missing is asked for again without it
       try { if (!await write(think, 4, [...steps], next)) return; } catch (e) { if (!think && steps.length === 1) throw e; }
       if (steps.length >= 4) break;
     }

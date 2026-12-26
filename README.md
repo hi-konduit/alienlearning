@@ -9,7 +9,8 @@ Pick **Alien Learning** in the app menu, or run `./alien-learning`. It opens htt
 
 ## What it does
 - **Roux course:** 4 lessons with a turning cube, a scrambler, and helpers that give exact moves for the last six edges.
-- **Any topic:** type it, or add photos, videos, PDFs, text, a YouTube link or notes. Alien turns it into a lesson.
+- **Any topic:** type it, or add photos, videos, PDFs, text, a YouTube link or notes. Alien turns it into a lesson. The first step is on the screen in a few seconds, the others come while you do it.
+- **It starts where you are:** say what you can do already, and Alien skips it. Tricks and sports get form cues and drills you count. Music gets a keyboard, chords or a beat. Coding gets an editor that really runs JavaScript and Python with tests. Chess gets a board that knows the rules. Drawing, video cutting, languages and facts have their own tools.
 - **Stuck?** Each step has 5 ways to learn it, a question box and a camera check.
 - **It adapts to you:** Alien counts which way of teaching gets you right on the first try, and starts with it. A wrong answer gets a new step made for that exact mix-up. Three right in a row lets you skip ahead. New lessons use your likes and past mistakes. See or clear it under **About you**.
 - **I teach Alien:** you explain the step, and Alien tells you what is missing.
@@ -89,6 +90,7 @@ Put `qwen-talker-1.7b-base-Q8_0.gguf` and `qwen-tokenizer-12hz-Q8_0.gguf` in `~/
 
 ## Good to know
 - The AI you pick gets your questions, files and pictures. Microsoft gets the words Alien says, but only when Alien's own voice fails.
+- When you name a trick, a song or a style, the app searches YouTube for its name and reads the captions of one video, so it does not make things up. It finds nothing: it says so and asks you.
 - Uploaded videos become 6 pictures. Their sound is not used. YouTube links use the captions.
 - The AI can be wrong. The Roux moves are not AI: the tests check them.
 

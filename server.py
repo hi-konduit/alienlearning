@@ -336,7 +336,7 @@ def lesson_parts(b):
         if attempt:
             raise Oops("That lesson came out weird. Try again, or say the topic another way.")
     plan = [p.strip()[:300] for p in whole.get("plan") or [] if isinstance(p, str) and p.strip()][:3] if isinstance(whole.get("plan"), list) else []
-    for think in ("low", False):  # the others, with time to think. An AI that can't gets a second go without it
+    for think in ("low", False, False):  # the others, with time to think. What is still missing is asked for again without it
         try:
             for got in write(think, 4, had=list(steps), plan=plan):
                 yield added()
