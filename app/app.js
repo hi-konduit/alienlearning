@@ -645,7 +645,7 @@ function voicePart(problem = '') {
   };
 }
 const soundLabel = () => { $('#sound').textContent = store.sound ? 'Sound on' : 'Sound off'; $('#sound').setAttribute('aria-pressed', store.sound); };
-$('#sound').onclick = () => { store.sound = !store.sound; save(); soundLabel(); if (!store.sound) hush(); };
+$('#sound').onclick = () => { store.sound = !store.sound; save(); soundLabel(); if (!store.sound) { hush(); window.Sound?.stop(); } };
 $('#settings').onclick = () => settings(); $('#home').onclick = home;
 soundLabel(); home();
 (window.Pages ? Pages.status() : fetch('/api/status').then(r => r.json())).then(d => { hasKey = d.key; voice = d.voice; }).catch(() => {});

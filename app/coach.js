@@ -34,7 +34,7 @@ window.Stage = (() => {
       switch (m.type) {
         case 'ready':
           if (ready) return;
-          ready = true; post({ type: 'run', code: plan.code || '', libs: plan.libs || [], streams, dry, origin: performance.timeOrigin }); return;
+          ready = true; post({ type: 'run', code: plan.code || '', libs: plan.libs || [], streams, steps: (plan.steps || []).length, dry, origin: performance.timeOrigin }); return;
         case 'pong': if (nonce !== null && m.n === nonce) { nonce = null; waited = 0; booted = true; } return;
         case 'ack': if (inflight[m.stream] > 0) inflight[m.stream]--; return;
         case 'flood': return die('flood');
@@ -68,6 +68,10 @@ window.Stage = (() => {
           return;
         case 'finish': if (typeof m.summary === 'string') call('finish', m.summary.slice(0, 500)); return;
         case 'drew': return call('drew');
+        case 'blank': return call('blank');
+        case 'drag': return call('drag', m.on === true);
+        case 'type': return call('type', str(m.label, 60));
+        case 'play': return call('play', window.Sound?.check(m) || null);
         case 'error': if (typeof m.text === 'string' && errors++ < 8) call('error', m.text.slice(0, 300), m.fatal === true);
       }
     }
@@ -91,6 +95,9 @@ window.Stage = (() => {
       },
       press: name => post({ button: name }),
       tap: (x, y) => post({ tap: { x, y } }),
+      drag: (x, y, state) => post({ drag: { x, y, state } }),
+      type: text => post({ typed: text }),
+      busy: () => nonce !== null,  // asked for a sign of life, and still waiting for it
       looked: (id, data, error) => post({ look: id, data, error }),
       stop,
     };
@@ -125,28 +132,54 @@ window.Stage = (() => {
     }[stream];
     return make && { stream, t, ...make() };
   }
-  // Runs the plan's code for about 2 seconds with made-up events. { ok } or { ok: false, error }.
-  function tryOut(plan, ms = 2000) {
+  // The same events when there is nothing to see or hear: nobody in the picture, no clear note, an empty line.
+  function empty(stream, opt, n) {
+    const none = {
+      'camera.pose': { points: Object.fromEntries(POSE.map(k => [k, { x: 0, y: 0, z: 0, v: 0 }])), angles: Object.fromEntries(ANGLES.map(k => [k, null])) },
+      'camera.hands': { hands: [] }, 'camera.motion': { level: 0, x: .5, y: .5 }, 'mic.level': { rms: 0, peak: 0 },
+      'mic.pitch': { hz: null, note: null, midi: null, cents: null, clarity: 0 }, 'serial.line': { text: '', numbers: [] },
+    }[stream];
+    return none ? { stream, t: n * 100, ...none } : fake(stream, opt, n);
+  }
+  // Runs the plan's code out of sight for about 2.5 seconds, with made-up events and somebody who presses, taps, drags and types.
+  // { ok: true } or { ok: false, error }: words that tell the AI what broke, and what was being done at that moment.
+  function tryOut(plan, ms = 2500) {
     return new Promise(done => {
       const box = document.createElement('div'); box.className = 'stage-try'; document.body.append(box);
-      let did = false, n = 0, over = false;
-      const end = error => { if (over) return; over = true; clearInterval(feed); clearTimeout(limit); stage.stop(); box.remove(); done(error ? { ok: false, error } : { ok: true }); };
+      const streams = (plan.needs || []).flatMap(x => Object.entries(x.streams || {})), pressed = new Set(), waiting = [];
+      let n = 0, over = false, did = false, drew = false, drags = false, types = null, doing = '', started = false, feed;
+      const end = error => { if (over) return; over = true; clearInterval(feed); clearTimeout(limit); stage.stop(); box.remove(); done(error ? { ok: false, error: doing ? `${doing}: ${error}` : error } : { ok: true }); };
       const yes = () => { did = true; };
       const stage = open(box, plan, {
-        say: yes, step: yes, stat: yes, button: yes, finish: yes, drew: yes,
+        say: yes, step: yes, stat: yes, finish: yes, drew: () => { drew = true; },
+        button(name, on) { did = true; if (on && !pressed.has(name) && pressed.size < 8) { pressed.add(name); waiting.push(name); } },
+        drag: on => { drags = on; }, type: label => { types = label; },
+        play: sound => { if (!sound) end("live.play got notes it can't play. Use midi numbers 21 to 108, names like 'C4', or 'kick', 'snare', 'hat', 'click'"); },
         look: id => { did = true; stage.looked(id, { see: '', verdict: 'cant_tell', say: '' }); },
         error: text => end(text), dead: why => end(why === 'flood' ? 'The code sends far too many messages.' : 'The code froze: no answer for 2 seconds.'),
       }, { dry: true });
-      const streams = (plan.needs || []).flatMap(x => Object.entries(x.streams || {}));
-      let started = 0;
-      const feed = setInterval(() => {
+      // One thing at a time, 60 ms apart, so an error is told with what caused it.
+      function act() {
         if (!started) return;
         n++;
-        for (const [s, opt] of streams) { const e = fake(s, opt, n); if (e) stage.send(s, e); }
-      }, 100);
+        const x = (n * 7 % 16 + .5) * W / 16, y = (n * 5 % 9 + .5) * H / 9;
+        if (n % 3 === 0) { doing = n % 24 === 0 ? 'When a device sends an empty event' : 'When a device sends an event'; for (const [s, opt] of streams) { const e = (n % 24 ? fake : empty)(s, opt, n); if (e) stage.send(s, e); } if (!streams.length) doing = ''; }
+        else if (n < 8) doing = '';
+        else if (waiting.length && n % 2) { const name = waiting.shift(); doing = `After a press on the button "${name}"`; stage.press(name); }
+        else if (drags && n % 9 < 6) { const state = n % 9 < 2 ? 'down' : n % 9 > 4 ? 'up' : 'move'; doing = `After a drag (${state})`; stage.drag(x, y, state); }
+        else if (types !== null && n % 9 === 7) { doing = 'After typing in the text box'; stage.type(n % 2 ? 'hello' : '42'); }
+        else { doing = 'After a tap on the picture'; stage.tap(x, y); }
+      }
+      const verdict = () => {
+        doing = '';
+        if (stage.busy()) { limit = setTimeout(verdict, 200); return; }  // slow or stuck: the heartbeat tells which
+        // Over the camera picture there is always something to see. Without it, nothing drawn is an empty box.
+        if (drew || (plan.backdrop === 'camera' && did)) return end('');
+        end(`The picture stayed blank: ${did ? 'the code runs, but' : 'the code did nothing, and'} live.draw put nothing on the canvas that can be seen on the dark stage (#0d1a08).`);
+      };
       // The clock starts when the frame has loaded, so a slow computer is not called broken.
       let limit = setTimeout(() => end('The code did not start.'), 10000);
-      stage.frame.addEventListener('load', () => { started = 1; clearTimeout(limit); limit = setTimeout(() => end(did ? '' : 'The code did nothing: no drawing, no words, no steps and no buttons in 2 seconds.'), ms); }, { once: true });
+      stage.frame.addEventListener('load', () => { started = true; feed = setInterval(act, 60); clearTimeout(limit); limit = setTimeout(verdict, ms); }, { once: true });
     });
   }
   return { open, tryOut, fake, W, H };
@@ -165,7 +198,7 @@ window.Coach = (() => {
   function screen(html, slim = true, teeth) { inside = true; show(html, slim, teeth); inside = false; app.onclick = null; app.onsubmit = null; }
   function endRun() {
     if (!run) return;
-    run.offs.forEach(off => off()); run.stage?.stop(); clearInterval(run.clock); run = null;
+    run.offs.forEach(off => off()); run.stage?.stop(); clearInterval(run.clock); run = null; window.Sound?.stop();
   }
   function closeAll() { endRun(); conns.clear(); devices()?.stopAll(); }
   // Another home tab: a device tried out here must not stay on out of sight.
@@ -233,10 +266,10 @@ window.Coach = (() => {
       let p = await api('coach/plan', body); if (gone()) return;
       const first = await Stage.tryOut(p); if (gone()) return;
       if (!first.ok) {
-        // One repair. If that fails too, the learner still gets the steps and the live numbers.
+        // One repair. If that fails too, the learner is told so, and still gets the steps and the live numbers.
         app.querySelector('.talk .sub').textContent = 'My first try had a bug. Fixing it.';
-        try { const again = await api('coach/plan', { ...body, broken: { code: p.code, error: first.error } }); if (gone()) return; p = again; const second = await Stage.tryOut(p); if (!second.ok) p = { ...p, broken: true }; }
-        catch { p = { ...p, broken: true }; }
+        try { const again = await api('coach/plan', { ...body, broken: { code: p.code, error: first.error } }); if (gone()) return; p = again; const second = await Stage.tryOut(p); if (!second.ok) p = { ...p, broken: true, problem: second.error }; }
+        catch (e) { p = { ...p, broken: true, problem: `${first.error} Then the repair did not work: ${e.message}` }; }
         if (gone()) return;
       }
       setup(p);
@@ -262,7 +295,7 @@ window.Coach = (() => {
     closeAll();
     const needs = needsOf(p);
     screen(`${talk(p.title || 'Your live lab', p.why || '')}
-      ${p.broken ? '<p class="panel warn">I could not get my own widget to work, so you get my steps and the live numbers from your devices instead.</p>' : ''}
+      ${p.broken ? `<div class="panel warn" role="alert"><p>I could not get my own widget to work, so you get my steps${needs.length ? ' and the live numbers from your devices' : ''} instead.</p><p class="note" id="problem"></p><button class="btn" id="rebuild">Build it again</button></div>` : ''}
       <section class="kit" id="needs"></section>
       ${p.setup ? `<section class="panel"><h3>Set it up</h3><p>${esc(p.setup)}</p></section>` : ''}
       ${p.safety ? `<p class="panel warn"><b>Stay safe:</b> ${esc(p.safety)}</p>` : ''}
@@ -270,6 +303,10 @@ window.Coach = (() => {
       <section class="tongue"><button class="btn go big" id="start">Start</button><button class="btn big" id="back">Back</button></section>`);
     const box = app.querySelector('#needs'), start = app.querySelector('#start');
     app.querySelector('#back').onclick = () => toLab(store.labGoal);
+    if (p.broken) {
+      app.querySelector('#problem').textContent = `What went wrong: ${String(p.problem || 'it did not start.').slice(0, 300)}`;
+      app.querySelector('#rebuild').onclick = () => plan(store.labGoal || p.title);
+    }
     start.onclick = () => live(p);
     const rows = new Map();
     let found = [];
@@ -360,8 +397,9 @@ window.Coach = (() => {
       <p class="says" aria-live="polite"></p>
       <div class="lab-grid"><div class="lab-main">
         <div class="lab-stage${cam && p.backdrop === 'camera' ? ' seeing' : ''}"></div>
+        <p class="turn">Small picture? Turn your phone sideways.</p>
         <div class="ask-look" hidden></div>
-        <div class="row mid widget-buttons"></div><div class="stats"></div><p class="trouble err" role="status"></p>
+        <form class="askbox typebox" hidden><input maxlength="200" autocomplete="off"><button class="btn">Send</button></form><div class="row mid widget-buttons"></div><div class="stats"></div><p class="trouble err" role="status"></p>
       </div><div class="lab-side"><ol class="checklist">${steps.map((s, i) => `<li data-i="${i}"><b>${esc(s.title)}</b><span>${esc(s.do)}</span><button class="chip">Done</button></li>`).join('')}</ol>
         ${p.safety ? `<p class="note"><b>Stay safe:</b> ${esc(p.safety)}</p>` : ''}</div></div></div>`, false, '');
     const $q = s => app.querySelector(s), box = $q('.lab-stage');
@@ -442,10 +480,11 @@ window.Coach = (() => {
       return;
     }
 
-    const buttons = $q('.widget-buttons'), stats = $q('.stats'), trouble = $q('.trouble');
+    const buttons = $q('.widget-buttons'), stats = $q('.stats'), trouble = $q('.trouble'), typebox = $q('.typebox'), field = typebox.querySelector('input');
+    const clear = () => { buttons.textContent = ''; typebox.hidden = true; box.classList.remove('drags'); box.querySelectorAll('.stopped, .empty').forEach(x => x.remove()); window.Sound?.stop(); };
+    typebox.onsubmit = e => { e.preventDefault(); const words = field.value.trim(); if (!words) return; field.value = ''; r.stage?.type(words); };
     const start = () => {
-      r.offs.splice(0).forEach(off => off()); r.stage?.stop(); buttons.textContent = ''; trouble.textContent = ''; r.problem = '';
-      box.querySelector('.stopped')?.remove();
+      r.offs.splice(0).forEach(off => off()); r.stage?.stop(); clear(); trouble.textContent = ''; r.problem = '';
       r.stage = Stage.open(box, p, {
         say: says,
         step,
@@ -460,6 +499,23 @@ window.Coach = (() => {
           const b = document.createElement('button'); b.className = 'btn'; b.textContent = name; b.onclick = () => r.stage.press(name); buttons.append(b);
         },
         look: (id, question) => looks(r, id, question, says),
+        drag: on => box.classList.toggle('drags', on),
+        type(label) {
+          typebox.hidden = label === null; if (label === null) return;
+          field.placeholder = label; field.setAttribute('aria-label', label || 'Type here');
+        },
+        play(sound) {
+          if (!sound) return;
+          if (store.sound) window.Sound.play(sound);
+          else if (!r.quiet) { r.quiet = true; trouble.textContent = 'Your sound is off. Turn it on at the top to hear this.'; }
+        },
+        drew: () => box.querySelector('.empty')?.remove(),
+        // Never an empty box without a word. It may still draw later, so it goes on.
+        blank() {
+          if (cam && p.backdrop === 'camera') return;
+          box.insertAdjacentHTML('beforeend', '<div class="empty" role="status"><p>This widget has not drawn anything. You can still follow the steps, or start it again.</p><button class="btn">Start it again</button></div>');
+          box.querySelector('.empty button').onclick = start;
+        },
         finish(summary) { r.summary = summary; r.widgetFinished = true; finish(r); },
         error(text, fatal) { trouble.textContent = fatal ? 'This widget broke and could not start.' : 'Part of this widget broke. It may act oddly.'; console.warn('widget:', text); if (fatal) broke('This widget broke.'); },
         dead: why => broke(why === 'flood' ? 'This widget sent far too much, so I stopped it.' : why === 'left' ? 'This widget tried to leave, so I stopped it.' : 'This widget froze, so I stopped it.'),
@@ -469,17 +525,30 @@ window.Coach = (() => {
     };
     function broke(why) {
       if (!here()) return;
-      r.offs.splice(0).forEach(off => off()); r.stage?.stop(); buttons.textContent = '';
-      box.querySelector('.stopped')?.remove();
+      r.offs.splice(0).forEach(off => off()); r.stage?.stop(); clear();
       box.insertAdjacentHTML('beforeend', `<div class="stopped" role="alert"><p>${esc(why)}</p><button class="btn go">Try again</button></div>`);
       box.querySelector('.stopped button').onclick = start;
     }
-    // A tap on the picture, in the widget's own measure.
-    box.onclick = e => {
-      if (e.target.closest('.stopped')) return;
-      const b = box.getBoundingClientRect();
-      r.stage?.tap(Math.round((e.clientX - b.left) / b.width * Stage.W), Math.round((e.clientY - b.top) / b.height * Stage.H));
+    // A place on the picture, in the widget's own measure.
+    const where = e => {
+      const b = box.getBoundingClientRect(), fit = (v, most) => Math.round(Math.min(1, Math.max(0, v)) * most);
+      return { x: fit((e.clientX - b.left) / b.width, Stage.W), y: fit((e.clientY - b.top) / b.height, Stage.H) };
     };
+    box.onclick = e => {
+      if (e.target.closest('.stopped, .empty') || dragged) return;
+      const at = where(e); r.stage?.tap(at.x, at.y);
+    };
+    // A drag, for widgets that ask for it. One finger only, and at most one move every 30 ms.
+    let finger = null, from = null, movedAt = 0, dragged = false;
+    const drag = (e, state) => { const at = where(e); if (Math.hypot(at.x - from.x, at.y - from.y) > 14) dragged = true; r.stage?.drag(at.x, at.y, state); };
+    box.onpointerdown = e => {
+      if (!e.isPrimary) return;
+      dragged = false;  // a click that ends a real drag is no tap
+      if (!box.classList.contains('drags') || e.button || e.target.closest('.stopped, .empty')) return;
+      finger = e.pointerId; from = where(e); box.setPointerCapture(finger); drag(e, 'down');
+    };
+    box.onpointermove = e => { if (e.pointerId === finger && e.timeStamp - movedAt >= 30) { movedAt = e.timeStamp; drag(e, 'move'); } };
+    box.onpointerup = box.onpointercancel = e => { if (e.pointerId === finger) { drag(e, 'up'); finger = null; } };
     start();
   }
   const short = name => name.length > 40 ? `${name.slice(0, 39)}…` : name;  // a very long device name
