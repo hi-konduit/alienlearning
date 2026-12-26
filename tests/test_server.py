@@ -4,12 +4,12 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
 TMP = tempfile.mkdtemp()
-os.environ.update(ALIEN_PORT=os.environ.get("ALIEN_TEST_PORT", "8429"), ALIEN_CONFIG=TMP + "/c", ALIEN_CACHE=TMP + "/v", ALIEN_ENGINE=TMP + "/e")
+os.environ.update(ALIEN_PORT=os.environ.get("ALIEN_TEST_PORT", "8429"), ALIEN_CONFIG=TMP + "/c", ALIEN_CACHE=TMP + "/v", ALIEN_ENGINE=TMP + "/e", ALIEN_FACTS=TMP + "/f")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import server
 
 # These tests write and delete keys, voices and models. Someone imported the server too early: stop before anything real is touched.
-if any(not str(d).startswith(tempfile.gettempdir()) for d in (server.CONFIG, server.CACHE, server.ENGINE)):
+if any(not str(d).startswith(tempfile.gettempdir()) for d in (server.CONFIG, server.CACHE, server.ENGINE, server.lesson.CACHE)):
     raise SystemExit("The tests would use your real settings folder, so nothing was run. Import test_server before server or lesson.")
 
 STEP = {"title": "T", "say": "s", "do": "d", "tiny": "t", "nickname": "n", "story": "s", "draw": "x", "check": {"q": "q", "options": ["a", "b", "c", "d"], "answer": 2, "why": "w"}}
@@ -191,6 +191,33 @@ class Server(unittest.TestCase):
         with brains(LESSON, route=route) as said, mock.patch.object(server.lesson, "find_videos", side_effect=AssertionError("it was told already")):
             self.live({"topic": "Kendama", "how": "Swing the ken like a cape. @@goal@@"})
         self.assertIn("Swing the ken like a cape. @@goal@@", said["lesson"][0])
+
+    def test_the_trick_trained_instead_comes_from_a_real_tutorial(self):
+        """Seen on the evening of December 25: the AI taught Airplane from memory, with the wrong thing held and the wrong thing caught."""
+        route = server.lesson.clean_route({**ROUTE, "kind": "physical", "hobby": "kendama", "named": "Superman", "level": "intermediate", "search": "kendama superman"})
+        rows = [["aaaaaaaaaaa", "97", "Sweets", "How to Airplane - Kendama Trick Tutorial"], ["bbbbbbbbbbb", "120", "Sweets", "How to Bird - Kendama Trick Tutorial"], ["ccccccccccc", "9000", "Sweets", "Kendama contest"], ["ddddddddddd", "90", "X", "Superman film"]]
+        said = {"aaaaaaaaaaa": "", "bbbbbbbbbbb": "Hold the ken, bird balances on the edge. @@goal@@ " * 20}
+        with mock.patch.object(server.lesson, "search", return_value=rows), mock.patch.object(server.lesson, "captions", side_effect=lambda v, s: said[v]):
+            facts = server.lesson.find_videos(route)
+            self.assertEqual([r[0] for r in facts["maybe"]], ["aaaaaaaaaaa", "bbbbbbbbbbb"])  # no film, no contest of hours
+            self.assertIn("1. How to Bird", server.lesson.choose_prompt(route, facts))
+            for bad in ({}, {"pick": -1, "skill": "x"}, {"pick": 99, "skill": "x"}, {"pick": "0", "skill": "x"}, {"pick": 1, "skill": 7}):
+                self.assertEqual(server.lesson.chosen(route, facts, bad), {"state": "none"})
+            facts = server.lesson.chosen(route, facts, {"pick": 0, "skill": "Airplane", "second": 1, "second_skill": "Bird"})
+            self.assertEqual((facts["state"], facts["skill"], facts["video"]["id"]), ("none", "Bird", "bbbbbbbbbbb"))  # the first has no words
+            self.assertEqual(server.lesson.find_videos(route), facts)  # kept
+        told = server.lesson.facts_part(route, facts)
+        self.assertIn('teaches "Bird"', told); self.assertIn("balances on the edge", told); self.assertIn('do not guess its moves', told); self.assertNotIn("that you know exactly", told)
+        with brains(LESSON, route={**route}) as said, mock.patch.object(server.lesson, "find_videos", return_value=facts):
+            parts = self.live({"topic": "Kendama"})
+        got = next(p for p in parts if p["part"] == "facts")
+        self.assertEqual((got["state"], got["named"], got["skill"], got["video"]["id"], got["used"]), ("none", "Superman", "Bird", "bbbbbbbbbbb", True))
+
+    def test_small_moves_sent_as_a_list_do_not_cost_the_step(self):
+        self.assertEqual(server.clean_step({**STEP, "tiny": ["Lift it.", "Drop it."]})["tiny"], "Lift it. Drop it.")
+        for bad in ([], [""], [1], None, 3):
+            with self.assertRaises(ValueError):
+                server.clean_step({**STEP, "tiny": bad})
 
     def test_an_opening_comes_with_its_real_moves(self):
         with brains(LESSON, route={**ROUTE, "kind": "strategy", "hobby": "chess", "named": "Alien Gambit"}) as said:

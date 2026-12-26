@@ -12,7 +12,7 @@ function makePages(P, win = {}) {
   const arr = v => { if (!Array.isArray(v)) throw bad(); return v; };
   const str = v => String(v || '').trim();
   const cut = (s, n) => (s.length <= n ? s : Array.from(s).slice(0, n).join(''));  // counts letters like Python, so an emoji is never split
-  const words = (v, most = 900) => { if (typeof v !== 'string' || !v.trim()) throw bad(); return cut(v.trim(), most); };
+  const words = (v, most = 900) => { if (Array.isArray(v) && v.every(x => typeof x === 'string')) v = v.join(' '); if (typeof v !== 'string' || !v.trim()) throw bad(); return cut(v.trim(), most); };
   const text = (v, most, need = false) => {
     const out = typeof v === 'string' ? cut(v.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '').trim(), most) : '';
     if (need && !out) throw bad();
@@ -511,7 +511,7 @@ function makePages(P, win = {}) {
       try { Object.assign(whole, parse(got.text)); } catch { /* the steps are there */ }
       return true;
     }
-    for (let attempt = 0; attempt < 2 && !steps.length; attempt++) if (!await write(false, 1)) return;  // step 1, fast
+    for (let attempt = 0; attempt < 3 && !steps.length; attempt++) if (!await write(false, 1)) return;  // step 1, fast
     if (!steps.length) throw new Oops('That lesson came out weird. Try again, or say the topic another way.');
     const next = (Array.isArray(whole.plan) ? whole.plan : []).filter(p => typeof p === 'string' && p.trim()).map(p => cut(p.trim(), 300)).slice(0, 3);
     for (const think of ['low', false, false]) {  // the others, with time to think. What is still missing is asked for again without it

@@ -14,6 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent.parent))
 os.environ.setdefault("ALIEN_PORT", "8467")
 os.environ["ALIEN_CONFIG"] = str(HERE / "meter-config")  # never the learner's own settings and keys
+os.environ["ALIEN_FACTS"] = tempfile.mkdtemp()  # every tutorial is looked for again, so the times are those of a first visit
 import provider, server  # noqa: E402
 
 JUDGE = """You are a real learner, and also an expert who checks the facts. This is who you are and what you asked for:

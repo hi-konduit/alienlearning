@@ -92,8 +92,10 @@ def ask_live(content, think=False, tokens=9000, timeout=60):
 
 
 def words(v, limit=900):
+    if isinstance(v, list) and v and all(isinstance(x, str) for x in v):
+        v = " ".join(v)  # small moves in order, sent as a list
     if not isinstance(v, str) or not v.strip():
-        raise ValueError("missing text")
+        raise ValueError(f"missing text: {v!r:.60}")
     return v.strip()[:limit]
 
 
@@ -273,13 +275,18 @@ def lesson_parts(b):
     facts = None
     if w["how"]:  # the learner told Alien how the trick goes
         facts = {"state": "told", "words": w["how"]}
-    elif route["named"] and route["kind"] in ("physical", "creative", "music") and not source and not parts:
-        yield "stage", {"now": "search", "named": route["named"]}
+    elif (route["kind"] == "physical" or route["named"] and route["kind"] in ("creative", "music")) and not w["practice"] and not source and not parts:
+        yield "stage", {"now": "search", "named": route["named"] or route["hobby"]}
         facts = lesson.find_videos(route)
         if facts["state"] == "found" and "words" not in facts:
             yield "stage", {"now": "watch", "named": route["named"], "video": facts["video"]}
             facts = lesson.read_videos(route, facts)
-        yield "facts", {"state": facts["state"], "named": route["named"], **({"video": facts["video"], "used": bool(facts.get("words"))} if facts.get("video") else {})}
+        elif facts.get("maybe"):  # the titles do not settle it: the AI chooses, and then the lesson has real words to stand on
+            try:
+                facts = lesson.chosen(route, facts, ask(lesson.choose_prompt(route, facts), think=False, tokens=200, timeout=12))
+            except Oops as e:
+                print("no tutorial was chosen:", e, file=sys.stderr, flush=True)
+        yield "facts", {"state": facts["state"] if route["named"] else "found" if facts.get("video") else "", "named": route["named"], "skill": facts.get("skill", ""), **({"video": facts["video"], "used": bool(facts.get("words"))} if facts.get("video") else {})}
     else:
         facts = lesson.strategy_facts(route, OPENINGS, w["topic"], w["notes"][:3000])
     yield "stage", {"now": "write"}
@@ -318,7 +325,7 @@ def lesson_parts(b):
         try:
             whole.update(provider.parse(got.text))
         except ValueError:
-            pass
+            print(f"an answer was not whole: {len(got.text)} letters, it ends with {got.text[-80:]!r}", file=sys.stderr, flush=True)
 
     def added():
         i = len(steps) - 1
@@ -326,14 +333,14 @@ def lesson_parts(b):
         return "step", {"i": i, "step": steps[i]}
 
     whole = {}
-    for attempt in range(2):  # step 1, fast
+    for attempt in range(3):  # step 1, fast
         for got in write(False, 1):
             tongue = clean_tongue(got.tongue())
             yield "title", {"title": str(got.title() or w["topic"] or route["goal"])[:80], "kind": route["kind"], "level": route["level"], **({"tongue": tongue} if tongue else {}), "seconds": round(time.monotonic() - begin, 1)}
             yield added()
         if steps:
             break
-        if attempt:
+        if attempt == 2:
             raise Oops("That lesson came out weird. Try again, or say the topic another way.")
     plan = [p.strip()[:300] for p in whole.get("plan") or [] if isinstance(p, str) and p.strip()][:3] if isinstance(whole.get("plan"), list) else []
     for think in ("low", False, False):  # the others, with time to think. What is still missing is asked for again without it

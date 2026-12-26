@@ -389,7 +389,7 @@ async function cook(body, back) {
     }
     if (name === 'facts') {
       if (d.video) extra.video = { ...d.video, used: d.used };
-      if (d.state === 'none') { extra.unknown = d.named; extra.asked = { topic: body.topic, level: body.level, notes: body.notes }; stage(`I found no real tutorial for “${d.named}”`, 'I will not make its moves up.'); }
+      if (d.state === 'none') { extra.unknown = d.named; extra.asked = { topic: body.topic, level: body.level, notes: body.notes }; extra.instead = d.skill; stage(`I found no real tutorial for “${d.named}”`, d.skill ? `I will not make its moves up. First we train: ${d.skill}` : 'I will not make its moves up.'); }
     }
     if (name === 'title') {
       lesson = { id: 'mine-' + Date.now(), title: d.title, kind: d.kind, level: d.level, goal: plan?.goal, named: plan?.named, can: [plan?.goal || d.title], steps: [], ...extra };
@@ -595,7 +595,7 @@ function extras(lesson, i, detour) {
   if (detour || i) return;
   if (lesson.video) box.insertAdjacentHTML('beforeend', `<p class="note">${lesson.video.used ? 'I built this lesson on a real tutorial' : 'A real tutorial to watch'}: <a href="https://www.youtube.com/watch?v=${encodeURIComponent(lesson.video.id)}" target="_blank" rel="noopener">${esc(lesson.video.title)}</a> by ${esc(lesson.video.channel)}.</p>`);
   if (lesson.unknown) {
-    box.insertAdjacentHTML('beforeend', `<form class="panel kit" id="how"><p><b>I could not find “${esc(lesson.unknown)}” anywhere, so I will not make it up.</b> How does yours go? Then every step fits it. Until then we train another trick that is as hard.</p>
+    box.insertAdjacentHTML('beforeend', `<form class="panel kit" id="how"><p><b>I could not find “${esc(lesson.unknown)}” anywhere, so I will not make it up.</b> How does yours go? Then every step fits it. Until then we train ${lesson.instead ? `“${esc(lesson.instead)}”, from a real tutorial` : 'another trick that is as hard'}.</p>
       <textarea class="field" name="how" maxlength="1500" aria-label="How your ${esc(lesson.unknown)} goes" placeholder="First I ... then I ... and it ends with ..."></textarea><button class="btn">Make the lesson fit my trick</button></form>`);
     $('#how').onsubmit = e => { e.preventDefault(); const how = e.target.how.value.trim(); if (!how) return e.target.how.focus(); cook({ ...lesson.asked, how }, why => { teach(lesson, i); $('#how textarea').value = how; $('#askerr').textContent = why.message; }); };
   }
