@@ -339,6 +339,58 @@ class Lab(unittest.TestCase):
         self.assertIn("the widget ticked this", items.nth(1).inner_text())
         self.assertIn("No device was on", p.inner_text(".end-note"))
 
+    def test_live_bar_shows_the_last_clear_thing_heard(self):
+        p = self.open(script="window.opened = { asks: [] };" + GADGETS)
+        plan = {"title": "T", "backdrop": None, "steps": [{}, {}, {}], "code": "live.say('hi')", "needs": [
+            {"kind": "camera", "streams": {"camera.pose": {}, "camera.hands": {}}, "must": True},
+            {"kind": "mic", "streams": {"mic.pitch": {}, "mic.onset": {}}, "must": True},
+            {"kind": "midi", "streams": {"midi.note": {}}, "must": True},
+            {"kind": "serial", "streams": {"serial.line": {}}, "must": True},
+            {"kind": "gamepad", "streams": {"gamepad.state": {}}, "must": True}]}
+        p.evaluate("gear.pad([0, 0, 0, 0], [0, 0])")
+        p.evaluate("plan => { tab = 'lab'; Coach.setup(plan); }", plan)
+        p.wait_for_selector(".need[data-kind=gamepad] button:not(:disabled)")
+        for kind in ("camera", "mic", "midi", "serial", "gamepad"):
+            self.connect(p, kind)
+        p.evaluate("""() => { window.subs = {}; const orig = Devices.listen; Devices.listen = (s, o, fn) => { subs[s] = fn; return orig.call(Devices, s, o, fn); }; }""")
+        p.click("#start"); p.wait_for_selector(".lab iframe")
+        p.evaluate("Devices.stop('mic'); Devices.stop('camera')")
+        heard = p.locator(".heard")
+        self.assertEqual(p.get_attribute(".heard", "aria-live"), None)
+        self.assertEqual(p.get_attribute(".heard", "aria-hidden"), "true")
+        before = p.evaluate("(() => { const b = document.querySelector('.livebar').getBoundingClientRect(), s = document.querySelector('#stop').getBoundingClientRect(); return [b.top, b.height, s.left, s.top]; })()")
+        p.evaluate("gear.play(0, [0x90, 62, 90])")
+        p.wait_for_selector(".heard:has-text('heard D4')")
+        after = p.evaluate("(() => { const b = document.querySelector('.livebar').getBoundingClientRect(), s = document.querySelector('#stop').getBoundingClientRect(); return [b.top, b.height, s.left, s.top]; })()")
+        self.assertEqual(after, before)
+        p.evaluate("subs['mic.pitch']({ stream: 'mic.pitch', hz: 440, note: 'A4', clarity: .95, t: 1 })")
+        p.wait_for_selector(".heard:has-text('heard A4')")
+        p.evaluate("subs['mic.pitch']({ stream: 'mic.pitch', hz: null, note: null, clarity: 0, t: 2 })")
+        p.wait_for_timeout(400); self.assertIn("heard A4", heard.inner_text())
+        p.evaluate("subs['mic.onset']({ stream: 'mic.onset', strength: .8, t: 3 })")
+        p.wait_for_selector(".heard:has-text('heard a clap or hit')")
+        p.evaluate("gear.send('45\\n')")
+        p.wait_for_selector(".heard:has-text('got 45')")
+        p.evaluate("gear.pad([0, 0, 1, 0], [0, 0])")
+        p.wait_for_selector(".heard:has-text('button 3')")
+        p.evaluate("subs['camera.pose']({ stream: 'camera.pose', points: { nose: { x: .5, y: .5, z: 0, v: 1 } }, angles: {}, t: 4 })")
+        p.wait_for_selector(".heard:has-text('I see you')")
+        p.evaluate("subs['camera.hands']({ stream: 'camera.hands', hands: [{ side: 'left', points: [], fingers: {} }], t: 5 })")
+        p.wait_for_selector(".heard:has-text('I see a hand')")
+        # A long serial line is cut and stays text.
+        p.evaluate("gear.send('<img src=x onerror=PWN=1>' + 'x'.repeat(60) + '\\n')")
+        p.wait_for_selector(".heard:has-text('got <img')")
+        self.assertTrue(heard.inner_text().startswith("got <img")); self.assertLessEqual(len(heard.inner_text()), 24)
+        self.assertEqual(p.locator(".heard img").count(), 0); self.assertIsNone(p.evaluate("window.PWN ?? null"))
+        # At most about 4 changes a second, from whatever the widget code does.
+        p.evaluate("""async () => { window.changes = 0; new MutationObserver(() => changes++).observe(document.querySelector('.heard'), { childList: true, subtree: true, characterData: true });
+            for (let i = 0; i < 20; i++) { subs['serial.line']({ stream: 'serial.line', text: String(i), numbers: [i], t: i }); await new Promise(r => setTimeout(r, 20)); } }""")
+        p.wait_for_timeout(400)
+        self.assertGreater(p.evaluate("changes"), 0); self.assertLessEqual(p.evaluate("changes"), 5)
+        # After some seconds without a hand, it says so.
+        p.evaluate("subs['camera.hands']({ stream: 'camera.hands', hands: [], t: 6 })")
+        p.wait_for_selector(".heard:has-text(\"I can't see a hand yet\")", timeout=6000)
+
     # ---------- the normal app under the new page policy ----------
     def test_the_app_still_works_under_its_policy(self):
         p = self.open(script="""window.blocked = []; addEventListener('securitypolicyviolation', e => blocked.push(e.violatedDirective + ' ' + e.blockedURI));""")

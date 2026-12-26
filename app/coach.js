@@ -356,7 +356,7 @@ window.Coach = (() => {
     endRun(); hush(); document.body.classList.add('lab-on');
     const steps = p.steps || [], cam = conns.get('camera');
     screen(`<div class="lab">
-      <div class="livebar">${conns.size ? `<span class="livesign">LIVE</span><span class="what">${esc(list([...conns.keys()].map(kindName)))} on</span>` : '<span class="what">No device is on</span>'}<button class="btn" id="stop">Stop</button></div>
+      <div class="livebar">${conns.size ? `<span class="livesign">LIVE</span><span class="what">${esc(list([...conns.keys()].map(kindName)))} on</span>` : '<span class="what">No device is on</span>'}<span class="heard" aria-hidden="true"></span><button class="btn" id="stop">Stop</button></div>
       <p class="says" aria-live="polite"></p>
       <div class="lab-grid"><div class="lab-main">
         <div class="lab-stage${cam && p.backdrop === 'camera' ? ' seeing' : ''}"></div>
@@ -368,6 +368,40 @@ window.Coach = (() => {
     const r = run = { p, offs: [], stats: new Map(), done: new Set(), by: new Map(), heard: new Set(), now: 0, since: Date.now(), looks: 0, lookAt: 0, summary: '' };
     const says = words => { $q('.says').textContent = words; speak(words); };
     const here = () => run === r && box.isConnected;
+    // The last clear thing a device sent, short and quiet, next to the LIVE pill.
+    const heardBox = $q('.heard');
+    let heardNow = '', heardWant = '', heardAt = 0, heardTimer = null;
+    const showHeard = text => {
+      if (!text || text === heardWant) return;
+      heardWant = text;
+      if (performance.now() - heardAt >= 250) { heardAt = performance.now(); heardNow = text; heardBox.textContent = text; return; }
+      if (!heardTimer) heardTimer = setTimeout(() => {
+        heardTimer = null;
+        if (!here() || heardWant === heardNow) return;
+        heardAt = performance.now(); heardNow = heardWant; heardBox.textContent = heardNow;
+      }, 250 - (performance.now() - heardAt));
+    };
+    const camMiss = { pose: { seen: false, warned: false, timer: null, text: "I can't see you yet" }, hands: { seen: false, warned: false, timer: null, text: "I can't see a hand yet" } };
+    const missLater = key => {
+      const c = camMiss[key];
+      if (c.seen) { c.seen = false; c.warned = false; clearTimeout(c.timer); c.timer = null; }
+      if (c.seen || c.warned || c.timer) return;
+      c.timer = setTimeout(() => { c.timer = null; if (!c.seen) { c.warned = true; showHeard(c.text); } }, 3000);
+    };
+    const heard = (stream, e) => {
+      if (stream === 'midi.note') { if (e.on && e.note) showHeard(`heard ${e.note}`); }
+      else if (stream === 'mic.pitch') { if (e.note && e.clarity > 0.8) showHeard(`heard ${e.note}`); }
+      else if (stream === 'mic.onset') showHeard('heard a clap or hit');
+      else if (stream === 'serial.line') { const t = String(e.text ?? '').slice(0, 20); if (t) showHeard(`got ${t}`); }
+      else if (stream === 'gamepad.state') { const b = e.pressed?.at(-1); if (Number.isInteger(b)) showHeard(`button ${b + 1}`); }
+      else if (stream === 'camera.pose') { const see = e.points && Object.values(e.points).some(p => p && p.v >= 0.5); if (see) { const c = camMiss.pose; c.seen = true; c.warned = false; clearTimeout(c.timer); c.timer = null; showHeard('I see you'); } else missLater('pose'); }
+      else if (stream === 'camera.hands') { const see = Array.isArray(e.hands) && e.hands.length > 0; if (see) { const c = camMiss.hands; c.seen = true; c.warned = false; clearTimeout(c.timer); c.timer = null; showHeard('I see a hand'); } else missLater('hands'); }
+    };
+    const heardStop = () => {
+      clearTimeout(heardTimer); heardTimer = null;
+      for (const c of Object.values(camMiss)) { clearTimeout(c.timer); c.timer = null; c.seen = c.warned = false; }
+      heardNow = heardWant = ''; if (heardBox) heardBox.textContent = '';
+    };
     const mark = () => app.querySelectorAll('.checklist li').forEach((li, i) => { li.className = r.done.has(i) ? 'done' : i === r.now ? 'now' : ''; li.querySelector('button').textContent = r.done.has(i) ? 'Undo' : 'Done'; });
     const step = (i, state, who = 'widget') => {
       if (state === 'done') { r.done.add(i); r.by.set(i, who); if (r.now === i) r.now = Math.min(steps.length - 1, i + 1); }
@@ -389,7 +423,8 @@ window.Coach = (() => {
       for (const [stream, opt] of events()) {
         const video = stream.startsWith('camera.') ? cam?.video : null;
         const options = stream === 'camera.grid' && opt?.box && video ? { ...opt, box: place(video).unbox(opt.box) } : opt || {};
-        try { r.offs.push(devices().listen(stream, options, e => { if (here()) { r.heard.add(stream); give(stream, moved(stream, e, video)); } })); }
+        if (stream === 'camera.pose' || stream === 'camera.hands') missLater(stream === 'camera.pose' ? 'pose' : 'hands');
+        try { r.offs.push(devices().listen(stream, options, e => { if (here()) { r.heard.add(stream); const ev = moved(stream, e, video); heard(stream, ev); give(stream, ev); } })); }
         catch (e) { $q('.trouble').textContent = e.message; }
       }
     };
@@ -402,6 +437,7 @@ window.Coach = (() => {
       if (!rows.size) view.textContent = 'No device is on, so there are no numbers. Follow the steps and tick them off.';
       let last = 0;
       listen((stream, e) => { if (performance.now() - last > 100) { last = performance.now(); rows.get(stream).textContent = numbers(e); } });
+      r.offs.push(heardStop);
       return watch(r, says);
     }
 
@@ -428,6 +464,7 @@ window.Coach = (() => {
         dead: why => broke(why === 'flood' ? 'This widget sent far too much, so I stopped it.' : why === 'left' ? 'This widget tried to leave, so I stopped it.' : 'This widget froze, so I stopped it.'),
       });
       listen((stream, e) => r.stage.send(stream, e));
+      r.offs.push(heardStop);
     };
     function broke(why) {
       if (!here()) return;
