@@ -43,8 +43,8 @@
   }
 
   // ---------- the page side: one AudioContext, made on the first play (a click) ----------
-  // comp (the compressor) -> bus (the gain of the current run) -> ctx.destination. Every stop() fades the old bus out and makes a new
-  // one at full level at once, so a play() straight after stop() is heard, and nothing already scheduled rings later.
+  // voices -> bus (the gain of the current run) -> comp (the compressor) -> master -> ctx.destination. Every stop() fades the old bus out
+  // and makes a new one at full level at once, so a play() straight after stop() is heard, and nothing already scheduled rings later.
   let ctx = null, comp = null, bus = null, noise = null;
   const live = new Set();  // voices still sounding: { nodes, end } where end is the context time it stops
   let room = VOICES;  // voices still free, so no more than VOICES sound at once
@@ -54,17 +54,15 @@
     if (!ctx || ctx.state === 'closed') {
       ctx = new C();
       comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.knee.value = 12; comp.ratio.value = 8; comp.attack.value = .003; comp.release.value = .15;
-      comp.connect(ctx.destination);
+      const master = ctx.createGain(); master.gain.value = LEVEL;  // low, so eight notes together do not clip
+      comp.connect(master); master.connect(ctx.destination);
       bus = null; live.clear(); room = VOICES;
       // Two seconds of noise, reused by the drums.
       const len = Math.floor(ctx.sampleRate * 2), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       noise = buf;
     }
-    if (!bus) {
-      bus = ctx.createGain(); bus.gain.value = LEVEL;  // low, so eight notes together do not clip
-      comp.connect(bus);
-    }
+    if (!bus) { bus = ctx.createGain(); bus.connect(comp); }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
   }
@@ -126,7 +124,7 @@
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + .002);
     g.gain.exponentialRampToValueAtTime(Math.max(.0001, peak * .01), t + long);
     g.gain.linearRampToValueAtTime(0, t + long + .03);
-    s.connect(f); f.connect(g); g.connect(comp); s.start(t, Math.random()); s.stop(t + long + .04);
+    s.connect(f); f.connect(g); g.connect(bus); s.start(t, Math.random()); s.stop(t + long + .04);
     return { nodes: [s], end: t + long + .05 };
   }
   function drum(t, name, loud) {
@@ -135,7 +133,7 @@
       o.type = 'sine'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(45, t + .18);
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud * .6, t + .004);
       g.gain.exponentialRampToValueAtTime(.0001, t + .32); g.gain.linearRampToValueAtTime(0, t + .36);
-      o.connect(g); g.connect(comp); o.start(t); o.stop(t + .4);
+      o.connect(g); g.connect(bus); o.start(t); o.stop(t + .4);
       return { nodes: [o], end: t + .4 };
     }
     if (name === 'hat') return noiseAt(t, .05, loud * .6, 'highpass', 7000);
@@ -145,7 +143,7 @@
     o.type = 'triangle'; o.frequency.value = 190;
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud * .2, t + .003);
     g.gain.exponentialRampToValueAtTime(.0001, t + .1); g.gain.linearRampToValueAtTime(0, t + .12);
-    o.connect(g); g.connect(comp); o.start(t); o.stop(t + .14);
+    o.connect(g); g.connect(bus); o.start(t); o.stop(t + .14);
     return { nodes: [...n.nodes, o], end: n.end };
   }
 
@@ -166,7 +164,7 @@
         let v;
         try {
           if (typeof n === 'string') v = drum(t, n, share);
-          else { const g = c.createGain(); g.connect(comp); v = tone(t, x.kind, hz(n), x.long, share, g); }
+          else { const g = c.createGain(); g.connect(bus); v = tone(t, x.kind, hz(n), x.long, share, g); }
         } catch { continue; }  // the context was closed under us: skip this note, keep the rest
         room--; v.end += .01;
         live.add(v);
@@ -190,7 +188,7 @@
       } catch { /* the context is closed */ }
       setTimeout(() => { try { old.disconnect(); } catch { /* already gone */ } }, FADE * 1000 + 50);
     }
-    for (const v of live) for (const n of v.nodes) { try { n.stop(now); } catch { /* not started or already over */ } }
+    for (const v of live) for (const n of v.nodes) { try { n.stop(now + FADE); } catch { /* not started or already over */ } }
     live.clear(); room = VOICES;
   }
 

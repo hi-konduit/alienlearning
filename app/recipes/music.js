@@ -37,13 +37,13 @@
     return at >= 0 && at <= 127 ? at : null;
   }
   // 'C', 'F#', 'Bb' -> 0..11. A lower-case b after a letter is a flat. null for anything else.
-  function root(text) {
+  function pitch(text) {
     if (typeof text !== 'string') return null;
     const m = /^\s*([A-Ga-g])([#b♯♭]?)\s*$/.exec(text);
     if (!m) return null;
     const letter = m[1].toUpperCase(), sharp = m[2] === '#' || m[2] === '♯', flat = m[2] === 'b' || m[2] === '♭';
     const at = NAMES.indexOf(letter);
-    if (flat) return Object.hasOwn(FLAT, letter) ? FLAT[letter] : null;  // Cb, Fb and Eb are not real keys here
+    if (flat) return Object.hasOwn(FLAT, letter) ? FLAT[letter] : null;  // Cb and Fb are white keys with other names: not used here
     return (at + (sharp ? 1 : 0)) % 12;
   }
   function type(text) {
@@ -59,19 +59,19 @@
     const text = name.trim().replace(/\s+/g, ' ');
     const m = /^([A-Ga-g])([#b♯♭]?)\s*(.*)$/.exec(text);
     if (!m) return null;
-    const base = root(m[1] + m[2]);
+    const base = pitch(m[1] + m[2]);
     if (base === null) return null;
     // A lone lower-case m is minor; m written after "major" or "minor" is just the word.
     const rest = m[3], kind = type(rest) || (rest === 'M' ? 'major' : rest.toLowerCase() === 'm' ? 'minor' : null);
     if (!kind) return null;
-    return CHORDS.find(c => c[0] === kind)[1].map(n => 48 + base + n);
+    return CHORDS.find(c => c[0] === kind)[1].map(n => 60 + base + n);
   }
   // 'C', 'D', 'Bb', 'F#' -> 8 midis from octave 4 (an octave for pentatonic, blues and chromatic). null when unknown.
   function scale(rootName, name) {
-    const base = root(typeof rootName === 'string' ? rootName : '');
+    const base = pitch(typeof rootName === 'string' ? rootName : '');
     const kind = typeof name === 'string' ? name.trim().toLowerCase() : '';
     if (base === null || !Object.hasOwn(SCALES, kind)) return null;
-    return SCALES[kind].map(n => 48 + base + n);
+    return SCALES[kind].map(n => 60 + base + n);
   }
   // midis: the keys held down. 'C major', or 'C major over E' when another note is lowest; '' when it is no chord I know.
   function chordName(midis) {

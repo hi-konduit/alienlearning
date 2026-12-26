@@ -17,24 +17,24 @@ test('noteName and midi round trip for every key 21..108', () => {
 });
 
 test('chord knows major, minor, 7, maj7, m7, dim, aug, sus2, sus4, sharps and flats', () => {
-  const hand = { C: [48, 52, 55], Am: [57, 60, 64], C7: [48, 52, 55, 58], Cmaj7: [48, 52, 55, 59], Am7: [57, 60, 64, 67],
-    Bdim: [59, 62, 65], Caug: [48, 52, 56], Dsus2: [50, 52, 57], Gsus4: [55, 60, 62],
-    'F#': [54, 58, 61], Bb: [58, 62, 65], Fm: [53, 56, 60], 'F#m7': [54, 57, 61, 64], Eb: [51, 55, 58], Gm: [55, 58, 62],
-    'C major': [48, 52, 55], 'A minor 7': [57, 60, 64, 67], Cm: [48, 51, 55], 'A#m': [58, 61, 65], Db: [49, 53, 56] };
+  const hand = { C: [60, 64, 67], Am: [69, 72, 76], C7: [60, 64, 67, 70], Cmaj7: [60, 64, 67, 71], Am7: [69, 72, 76, 79],
+    Bdim: [71, 74, 77], Caug: [60, 64, 68], Dsus2: [62, 64, 69], Gsus4: [67, 72, 74],
+    'F#': [66, 70, 73], Bb: [70, 74, 77], Fm: [65, 68, 72], 'F#m7': [66, 69, 73, 76], Eb: [63, 67, 70], Gm: [67, 70, 74],
+    'C major': [60, 64, 67], 'A minor 7': [69, 72, 76, 79], Cm: [60, 63, 67], 'A#m': [70, 73, 77], Db: [61, 65, 68] };
   for (const [name, midis] of Object.entries(hand)) assert.deepEqual(M.chord(name), midis, name);
   for (const bad of ['', 'H', 'Hm', 'Cm9', 'Cfoo', 'Cb', 'Cb7', 'Fb', 'x', null, undefined, 60, {}, []])
     assert.equal(M.chord(bad), null, String(bad));
 });
 
 test('scale gives the right notes for each kind', () => {
-  assert.deepEqual(M.scale('C', 'major'), [48, 50, 52, 53, 55, 57, 59, 60]);
-  assert.deepEqual(M.scale('D', 'dorian'), [50, 52, 53, 55, 57, 59, 60, 62]);
-  assert.deepEqual(M.scale('A', 'minor'), [57, 59, 60, 62, 64, 65, 67, 69]);
-  assert.deepEqual(M.scale('G', 'mixolydian'), [55, 57, 59, 60, 62, 64, 65, 67]);
-  assert.deepEqual(M.scale('C', 'pentatonic'), [48, 50, 52, 55, 57, 60]);
-  assert.deepEqual(M.scale('A', 'blues'), [57, 60, 62, 63, 64, 67, 69]);
-  assert.deepEqual(M.scale('Bb', 'major'), [58, 60, 62, 63, 65, 67, 69, 70]);
-  assert.deepEqual(M.scale('F#', 'chromatic'), [54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66]);
+  assert.deepEqual(M.scale('C', 'major'), [60, 62, 64, 65, 67, 69, 71, 72]);
+  assert.deepEqual(M.scale('D', 'dorian'), [62, 64, 65, 67, 69, 71, 72, 74]);
+  assert.deepEqual(M.scale('A', 'minor'), [69, 71, 72, 74, 76, 77, 79, 81]);
+  assert.deepEqual(M.scale('G', 'mixolydian'), [67, 69, 71, 72, 74, 76, 77, 79]);
+  assert.deepEqual(M.scale('C', 'pentatonic'), [60, 62, 64, 67, 69, 72]);
+  assert.deepEqual(M.scale('A', 'blues'), [69, 72, 74, 75, 76, 79, 81]);
+  assert.deepEqual(M.scale('Bb', 'major'), [70, 72, 74, 75, 77, 79, 81, 82]);
+  assert.deepEqual(M.scale('F#', 'chromatic'), [66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78]);
   for (const bad of [['H', 'major'], ['C', 'bogus'], ['C', null], [null, 'major'], [60, 'major']]) assert.equal(M.scale(...bad), null);
 });
 
@@ -204,34 +204,65 @@ test('the chords recipe from start to finish: taps, a wrong key, the song, the s
   assert.equal(s.got.stat.Chord, 'G4, B4', 'the stat lists the keys down so far, low to high');
   s.tap(keyAt(74).x, keyAt(74).y);
   assert.equal(s.got.stat.Chord, 'G major');
-  assert.equal(s.got.steps.at(-1), '2 now');
+  assert.equal(s.got.steps.at(-1), '3 now');
   // step 4: count in (4 clicks + 4 chords scheduled), then C, G, Am, F on time
   const BEAT = 700;
   const clicks = s.got.plays.filter(p => p.n === 'click').length;
   assert.equal(clicks, 4, 'four count-in clicks');
-  s.draw(clock.t);  // the song starts with the draw
-  clock.t += 1000;
+  // the clock goes on 1 s at a time (the real stage draws 30 times a second), so the glow of a finished chord ends
+  clock.t += 1000; s.draw(clock.t);
   // marks are off in step 4 until Show me is pressed
   assert.ok(s.buttons['Show me']);
+  // a stray key in the count-in (D4) says what the chord needs; a wrong key of the song (C#4) does too.
+  // Neither is counted as a wrong key of the lesson: the summary counts the three on the way there (F#4, D4, E4).
+  s.tap(keyAt(62).x, keyAt(62).y);
   s.draw(clock.t);
-  const song = [['C', [60, 64, 67]], ['G', [67, 71, 74]], ['Am', [57, 60, 64]], ['F', [65, 69, 72]]];
+  assert.match(s.got.words.join(' '), /Wait for the count/);
+  assert.ok(!s.got.plays.some(p => Array.isArray(p.n) && p.o.long > 2), 'no chord sounds during the count-in');
+  // the chords on the screen keyboard (from C4): Am is A4, C5, E5 there
+  const song = [['C', [60, 64, 67]], ['G', [67, 71, 74]], ['Am', [69, 72, 76]], ['F', [65, 69, 72]]];
+  const from = 3000 + 4 * BEAT;  // the song started at 3000 ms, after the third 1 s step; the count-in is one bar
   song.forEach(([name, keys], b) => {
-    for (const tt of [1800 + b * 4 * BEAT, 1800 + b * 4 * BEAT + 100, 1800 + b * 4 * BEAT + 300]) { clock.t = tt; s.draw(tt); }
-    assert.ok(s.got.plays.some(p => Array.isArray(p.n) && p.n.join() === M.chord(name).join() && p.o.kind === 'soft'), name + ' sounds');
+    for (const tt of [from + 50 + b * 4 * BEAT, from + 50 + b * 4 * BEAT + 100, from + 50 + b * 4 * BEAT + 300]) { clock.t = tt; s.draw(tt); }
+    if (b === 0) { s.tap(keyAt(61).x, keyAt(61).y); assert.equal(s.got.said.at(-1), 'That was C#4. C needs C4, E4, G4.'); }
+    assert.ok(s.got.plays.some(p => Array.isArray(p.n) && p.n.join() === keys.join() && p.o.kind === 'soft'), name + ' sounds');
     assert.ok(s.got.words.includes(name), name + ' on the picture');
     keys.forEach(m => s.tap(keyAt(m).x, keyAt(m).y));
     assert.equal(s.got.stat['Chords right'], `${b + 1} of 4`, name);
   });
-  clock.t = 1800 + 4 * 4 * BEAT + BEAT + 100;
+  clock.t = from + 50 + 4 * 4 * BEAT + BEAT + 100;
   s.draw(clock.t);
-  assert.equal(s.got.steps.at(-1), '2 done');
+  assert.equal(s.got.steps.at(-1), '3 done');
   assert.match(s.got.words.join(' '), /4 of 4 chords right in time/);
   s.buttons['Stop and see my summary']();
-  assert.match(s.got.done, /In the song 4 of 4 chords were tapped in time with every key in order\. On the way there were 3 wrong keys\./);
+  // wrong keys on the way: F#4, D4, E4 (step 1), D4 (step 2), F#4 (step 3). The stray key in the count-in is not one of them.
+  assert.match(s.got.done, /In the song you played 4 of 4 chords in time\. On the way there were 5 wrong keys\./);
   assert.match(s.got.done, /sound by themselves/);
   assert.equal(s.got.finished, 1);
-  // every note sounded through live.play, and no button other than the count-in 'click' was missing
+  // everything sounded through live.play
   assert.ok(s.got.plays.some(p => p.n === 60 && p.o.kind === 'piano'), 'the tapped C4 sounded');
+});
+
+test('a real MIDI keyboard plays the chords just like taps on the screen', () => {
+  const r = load(), s = stage(clock);
+  vm.runInNewContext(r.plan.code, { live: s.live, performance: { now: () => clock.t } });
+  s.draw(0);
+  s.send('midi.note', { on: true, midi: 60 }); s.draw(0);
+  for (const m of [60, 64, 67]) s.send('midi.note', { on: true, midi: m });
+  clock.t += 1000; s.draw(clock.t);
+  for (const m of [65, 69, 72]) s.send('midi.note', { on: true, midi: m });
+  clock.t += 1000; s.draw(clock.t);
+  for (const m of [67, 71, 74]) s.send('midi.note', { on: true, midi: m });
+  assert.equal(s.got.stat.Chord, 'G major');
+  assert.equal(s.got.steps.at(-1), '3 now');
+  // notes off and other MIDI things do nothing; a note off the screen piano is drawn, not played
+  const said = s.got.said.length;
+  s.send('midi.note', { on: false, midi: 60 }); s.send('midi.control', { control: 64, value: 127 });
+  assert.equal(s.got.said.length, said);
+  s.send('midi.note', { on: true, midi: 21 }); s.draw(clock.t);
+  assert.ok(s.got.words.join(' ').includes('A0 is off the piano on the screen'), 'the off-piano note is named on the screen');
+  assert.ok(!s.got.plays.some(p => p.n === 21 || p.n === 'A0'), 'the off-piano note is not played');
+  assert.equal(s.got.stat.Chord, 'G major');
 });
 
 test('Show me toggles the marks back on in step 4', () => {
