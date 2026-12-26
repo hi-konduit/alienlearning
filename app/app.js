@@ -65,6 +65,7 @@ const warm = (...lines) => { if (store.sound && store.myVoice && voice.mine) lin
 const drawing = new Map();
 function drawStep(lesson, s) {
   if (s.pic) return Promise.resolve(s.pic);
+  if (s.moves) return Promise.reject(new Error('This step has its own cube.'));  // the app's exact cube, never an AI drawing
   if (!drawing.has(s)) drawing.set(s, api('draw', { lesson: lesson.title, step: { ...s, pic: undefined } }).then(d => { s.pic = { svg: d.svg, alt: d.alt }; save(); return s.pic; }).finally(() => drawing.delete(s)));
   return drawing.get(s);
 }
@@ -117,13 +118,16 @@ function cube(box, c, caption = '') {
   const S = Cube.solved(), moves = c.alg ? Cube.parse(c.alg) : [], opt = { keep: c.keep, view: c.view, label: caption || 'The cube you are building', sides: true };
   // A corner view hides one side, so say which colour is round there. Green is not always drawn in the middle, so say where it is.
   const hidden = c.view === 'left' ? 'Orange is hidden: it is round the right side.' : 'Red is hidden: it is round the left side.';
-  if (!moves.length) { box.innerHTML = Cube.svg(S, opt) + `<p class="note">${esc(caption || (c.keep && c.keep !== 'all' ? 'The goal. Grey squares do not matter yet.' : 'Hold yours like this.'))} Green faces you. ${hidden}</p>`; return; }
-  const states = [Cube.run(S, c.start ?? Cube.invert(c.alg))]; moves.forEach(m => states.push(Cube.move(states.at(-1), m)));
+  // A lesson step's moves start from a solved cube. The colours are always the app's own, so say which is which and what a letter means.
+  const colours = c.fromSolved ? 'Yellow is up, green is in front and orange is on the right. A letter like U or R names a side, not a colour.' : '';
+  const under = caption || (c.keep && c.keep !== 'all' ? 'The goal. Grey squares do not matter yet.' : 'Hold yours like this.');
+  if (!moves.length) { box.innerHTML = Cube.svg(S, opt) + `<p class="note">${esc(under)} Green faces you. ${hidden}</p>`; return; }
+  const states = [c.fromSolved ? S : Cube.run(S, c.start ?? Cube.invert(c.alg))]; moves.forEach(m => states.push(Cube.move(states.at(-1), m)));
   let i = 0;
   box.innerHTML = `<div class="pic"></div><div class="moves">${moves.map(m => `<b>${esc(m)}</b>`).join('')}</div>
     <div class="row"><button class="chip" data-c="back">Back</button><button class="chip" data-c="play">Play</button><button class="chip" data-c="next">Next move</button></div>
     <p class="note over" role="status"></p>${tickNote(c.alg)}
-    <p class="note">${esc(caption || 'One example. Your pieces may start somewhere else.')}</p>`;
+    <p class="note">${esc(under)}${colours ? ' ' + colours : ''}</p>`;
   const draw = () => {
     $('.pic', box).innerHTML = Cube.svg(states[i], opt);
     box.querySelectorAll('.moves b').forEach((b, k) => { b.className = k < i - 1 ? 'past' : k === i - 1 ? 'on' : ''; });
@@ -362,6 +366,8 @@ function teach(lesson, i, detour, instead) {
   p.step = i; save(); setBar(lesson.steps.length, i); app.onclick = null; tongue = lesson.tongue;
   const scr = s.scramble ? scramble() : '';
   const isCube = !!s.cube, extra = cubeFacts(s);
+  // A step that names its cube moves shows the app's exact cube from a solved cube, also in Draw it. Kept apart from s.cube: no helpers, no course facts.
+  const demo = s.cube || (s.moves && { alg: s.moves, fromSolved: true });
   show(`<div id="talk"></div>
     <section class="stage${isCube && !s.helper ? ' cubed' : ''}"><div class="left">
       <div class="todo"><h3>${esc(s.title)}: your turn</h3><p>${esc(s.do)}</p>${scr ? `<p class="scr">${esc(scr)}</p>` : ''}</div>
@@ -375,7 +381,7 @@ function teach(lesson, i, detour, instead) {
   const see = $('#demo'), art = $('#art'), here = $('#talk');
   const goal = s.scramble ? 'The goal: this is what you are building. The scramble is for your real cube.' : '';
   if (s.helper) { see.classList.add('kit'); helper(s.helper, see); }
-  else if (isCube) cube(see, s.cube, goal);
+  else if (demo) cube(see, demo, goal);
   else {
     showDrawing(see, lesson, s);
     const after = !detour && lesson.steps[i + 1];
@@ -387,7 +393,7 @@ function teach(lesson, i, detour, instead) {
     way = w; seen.add(w);
     // A course step has its own picture. It takes the turning cube's place, but never the maps you tap.
     const pic = w === 'draw' && !!s.art;
-    art.hidden = !pic; see.hidden = pic && !s.helper && !picked;
+    art.hidden = !pic; see.hidden = pic && !s.helper && !picked && !s.moves;
     mark(w); $('.stage').classList.toggle('drawn', w === 'draw' && !s.helper);
     if (w === 'draw') {
       face(); here.innerHTML = talk(s.title); speak(pickOne(['Okay, look at this one!', 'Pictures! My favourite food!']));

@@ -220,6 +220,48 @@ class Page(unittest.TestCase):
         p = self.open()
         self.assertEqual([y for y in p.evaluate("YES") if "felt that" in y and not y.startswith("YES!")], [])
 
+    def lesson_with_moves(self, p, moves):
+        """A saved lesson whose first step teaches the move U (or no moves), the second step has none."""
+        step = p.evaluate("(() => { const s = { ...Roux.lessons[0].steps[0] }; delete s.art; delete s.cube; return s; })()")
+        lesson = {"id": "mine-cube", "title": "Read cube moves", "can": ["a", "b", "c"], "steps": [step, {**step, "title": "No moves here"}]}
+        if moves:
+            lesson["steps"][0]["moves"] = moves
+        p.evaluate("l => { store.mine.unshift(l); teach(l, 0); }", lesson)
+
+    def test_a_step_with_moves_shows_the_exact_cube_and_no_ai_drawing(self):
+        draws = []
+        p = self.open(draw=(200, {"svg": "<svg/>", "alt": "an AI drawing"}))
+        p.on("request", lambda r: "/api/draw" in r.url and draws.append(r.url))
+        self.lesson_with_moves(p, "U")
+        self.assertEqual(p.locator("#demo svg[role=img]").count(), 1)
+        p.click("[data-w=draw]")
+        self.assertTrue(p.is_visible("#demo svg[role=img]"))
+        self.assertEqual(p.locator("#art svg").count(), 0)
+        p.click("[data-c=next]")
+        self.assertTrue(p.is_disabled("[data-c=next]"))
+        note = p.inner_text("#demo > p.note:last-child")
+        self.assertIn("Yellow is up, green is in front and orange is on the right", note)
+        self.assertIn("names a side, not a colour", note)
+        p.wait_for_timeout(300)
+        self.assertEqual(draws, [])  # not for this step and not for the next one
+        # U turns the top row towards the left: the front's top row now shows the orange from the right side.
+        fills = "a => { const d = document.createElement('div'); d.innerHTML = Cube.svg(Cube.run(Cube.solved(), a), { label: 'The cube you are building', sides: true }); return [...d.querySelectorAll('polygon')].map(q => q.getAttribute('fill')); }"
+        shown = "[...$('#demo .pic').querySelectorAll('polygon')].map(q => q.getAttribute('fill'))"
+        self.assertEqual(p.evaluate(shown), p.evaluate(fills, "U"))
+        self.assertEqual(p.evaluate("Cube.run(Cube.solved(), 'U').filter(k => k.n.join() === '0,0,1' && k.p[1] === 1).map(k => k.c).join('')"), "OOO")
+        p.click("[data-c=back]")
+        self.assertEqual(p.evaluate(shown), p.evaluate(fills, ""))
+
+    def test_a_step_without_moves_still_gets_its_drawing(self):
+        draws = []
+        p = self.open(draw=(200, {"svg": "<svg><rect width='9' height='9'/></svg>", "alt": "an AI drawing"}))
+        p.on("request", lambda r: "/api/draw" in r.url and draws.append(r.url))
+        self.lesson_with_moves(p, None)
+        p.click("[data-w=draw]")
+        p.wait_for_selector("#demo img.pic")
+        self.assertEqual(p.get_attribute("#demo img.pic", "alt"), "an AI drawing")
+        self.assertTrue(draws)
+
 
 if __name__ == "__main__":
     unittest.main()
