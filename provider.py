@@ -13,6 +13,8 @@ KEY_FILE = CONFIG / "hackclub.key"  # the old place, still the home of the Hack 
 FILE = CONFIG / "provider.json"
 API = os.environ.get("ALIEN_API", "https://ai.hackclub.com/proxy/v1")
 MODEL = "deepseek/deepseek-v4.1-flash-1214"
+ARTIST = "openai/gpt-6.1-terra"  # won our drawing contest: right places, about half a cent and 10 seconds a picture
+EYES = "qwen/qwen4-35b-a3b"  # caught every wrong picture in the same contest, at a tenth of the price
 MOST = 4 * 1024 * 1024  # the longest answer read
 # base None: the learner types it. where: who gets the words. keys: where to get one.
 PRESETS = {
@@ -206,8 +208,11 @@ def full(e):
     model = str(e.get("model") or p.get("model") or "")
     out = {"id": e["id"], "preset": preset, "name": str(e.get("name") or p["name"]), "base": p["base"] or str(e.get("base") or ""),
            "model": model, "vision": str(e.get("vision") or model), "key": str(e.get("key") or ""), "where": p.get("where") or e.get("where") or "internet"}
+    out["artist"], out["eyes"] = out["model"], out["vision"]
     if preset == "hackclub":
         out["key"] = read_key()
+        if out["model"] == MODEL:  # the learner picked no model of their own, so drawings get the specialists
+            out["artist"], out["eyes"] = ARTIST, EYES
     return out
 
 

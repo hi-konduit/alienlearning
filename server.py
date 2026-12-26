@@ -62,19 +62,24 @@ def next_midnight():
     return datetime(day.year, day.month, day.day, tzinfo=timezone.utc).isoformat()
 
 
-def ask(content, *, think=True, key=None, tokens=16000, timeout=110, prov=None):
-    """One call to the AI in use (provider.py). Returns the parsed JSON object. key: a Hack Club key to try."""
+def ask(content, *, think=True, key=None, tokens=16000, timeout=110, prov=None, job=None):
+    """One call to the AI in use (provider.py). Returns the parsed JSON object. key: a Hack Club key to try. job: "artist" or "eyes", for drawings."""
     p = prov or (provider.hackclub(key) if key else provider.active())
     if not provider.ready(p):
         raise Oops("I need your Hack Club key first. Open Settings and paste it in.", 401)
     seeing = isinstance(content, list) and any(x.get("type") != "text" for x in content)
-    try:
-        text, why = provider.chat(p, p["vision"] if seeing else p["model"],
-                                  [{"role": "system", "content": COACH}, {"role": "user", "content": content}], think, tokens, timeout)
-    except Oops as e:
-        if e.code == 402 and p["preset"] == "hackclub":
-            e.more["back"] = next_midnight()
-        raise
+    for wait in (2, 5, 0):
+        try:
+            text, why = provider.chat(p, p.get(job or "") or p["vision" if seeing else "model"],
+                                      [{"role": "system", "content": COACH}, {"role": "user", "content": content}], think, tokens, timeout)
+            break
+        except Oops as e:
+            if e.code != 402 or p["preset"] != "hackclub":
+                raise
+            if not wait:
+                e.more["back"] = next_midnight()
+                raise
+            time.sleep(wait)  # Hack Club also says "limit reached" when several calls run at once: it sets money aside for each
     try:
         return provider.parse(text)
     except ValueError:
@@ -223,7 +228,8 @@ CUBE_RULE = "If this is about a Rubik's cube: never invent an algorithm. Only us
 PEN = f"""Draw it as ONE SVG on a canvas of {drawing.W} wide and {drawing.H} high (viewBox="0 0 {drawing.W} {drawing.H}"). The paper is already there: cream, {drawing.PAPER}.
 How to draw:
 - A real picture first: the actual things, big, recognised at once. Never text art, never only boxes with words.
-- You have stickers: a clean ready-made picture for every emoji up to Unicode 17. Use one for each real thing that has an emoji (mouth, lungs, animal, tool, instrument, food, person, planet...). It looks far better than your own shapes. Newer ones you may not know: 🪊 trombone, 🪉 harp, 🪏 shovel, 🫆 fingerprint, 🫍 orca. Write <sticker e='👄' x='60' y='180' size='200'/> where x and y are the top left corner. Add flip='1' to mirror it left to right. Two extra ones: e='closed-lips' (a mouth that is shut; the emoji mouth is OPEN) and e='face' (a front face with closed lips and flat cheeks; at size 300 its mouth is at x+150, y+225 and its cheeks at x+75 and x+225, y+190). Never use an emoji for a thing it does not show (a look-alike such as another instrument, animal or tool is a different thing: draw it instead), or one that shows a wrong fact.
+- You have stickers: a clean ready-made picture for every emoji up to Unicode 17. Use one for each real thing that has an emoji (mouth, lungs, animal, tool, instrument, food, person, planet...). It looks far better than your own shapes. Newer ones you may not know: 🪊 trombone, 🪉 harp, 🪏 shovel, 🫆 fingerprint, 🫍 orca. Write <sticker e='👄' x='60' y='180' size='200'/> where x and y are the top left corner. Add flip='1' to mirror it left to right. Three extra ones: e='trombone-side' (use it whenever lips, air or sound matter: the emoji hides its mouthpiece), e='closed-lips' (a mouth that is shut; the emoji mouth is OPEN) and e='face' (a front face with closed lips and flat cheeks; at size 300 its mouth is at x+150, y+225 and its cheeks at x+75 and x+225, y+190). Never use an emoji for a thing it does not show (a look-alike such as another instrument, animal or tool is a different thing: draw it instead), or one that shows a wrong fact.
+{drawing.facts()}
 - Draw with shapes only what has no sticker, and the parts that explain: arrows, waves, a cut-open view, highlights, zoom circles. Your shapes go on top of or beside the stickers.
 - Arrows are ready-made too: <arrow points='120,300 260,300 260,180' color='#2f9bff' width='12'/>. It bends at each point with round corners, and the head is at the last point. Always use it for arrows, never draw your own heads.
 - "draw" is a wish list, not an order. Leave out everything that is hard to recognise or that the idea does not need. Two or three big clear things beat six small ones.
@@ -235,28 +241,28 @@ How to draw:
 - Leave space between things. Arrows start and end on free paper beside the things they join. Keep one clear reading order, left to right or in a loop.
 - When the important part is small or hidden, draw it big, or in a zoom circle beside the whole thing.
 - Only these tags: sticker arrow svg g path rect circle ellipse line polyline polygon text tspan defs marker linearGradient radialGradient stop. Attributes only: no style, class, image, use, comments, or emoji inside text. Never rotate or scale text. Use single quotes for the attributes."""
-ROUNDS, PAIR, CLOCK = 3, 4, 150  # four artists at a time, at most three tries each, no new try after this many seconds
+ROUNDS, PAIR, CLOCK = 3, 3, 150  # three artists at a time, at most three tries each, no new try after this many seconds
 
 
 def try_draw(prompt, idea, think="low"):
     """One drawing, checked by the computer and then by Alien's own eyes. Gives {svg, alt, wrong, clear}; no wrong means good."""
     out = {"svg": "", "alt": "", "wrong": [], "clear": 0, "source": ""}
     try:
-        d = ask(prompt + PEN_SHAPE, think=think)
+        d = ask(prompt + PEN_SHAPE, think=think, tokens=8000, job="artist")
         out["source"] = str(d.get("svg") or "")
         out["alt"], root = words(d.get("alt"), 300), drawing.clean(re.sub(r"<!--.*?-->", "", out["source"], flags=re.S))  # a comment is no reason to throw a drawing away
         out["svg"], out["wrong"] = drawing.text(root), drawing.problems(root)
         png = drawing.picture(out["svg"])
         if out["wrong"]:
             return out
-        look_at = [{"type": "text", "text": EYES.replace("STEP_HERE", idea)},
+        look_at = [{"type": "text", "text": EYES.replace("STEP_HERE", idea) + drawing.facts(out["source"])},
                    {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(png).decode()}}]
         try:
-            v = ask(look_at, think="low")
+            v = ask(look_at, think="low", tokens=6000, job="eyes")
         except Oops as e:  # the check could not be read: the drawing may be fine, so look once more
             if e.code != 502:
                 raise
-            v = ask(look_at, think="low")
+            v = ask(look_at, think="low", tokens=6000, job="eyes")
         clear = v.get("clear")
         out["clear"] = clear if isinstance(clear, (int, float)) and not isinstance(clear, bool) else 0
         found = v.get("problems") if isinstance(v.get("problems"), list) else []
@@ -284,7 +290,7 @@ Then check:
 2. Is every label readable, not cut off, and not covered by a line, a shape or another label? Check each label in turn: a label with a line, tube or edge running through or behind its letters is a problem.
 3. Does every label belong to the right part, and does every arrow go the right way between the right things?
 4. Is everything in it true, places and connections included, and does it explain the main idea, not only decorate it? One picture can not say everything: a missing detail is NOT a problem. Something wrong or misleading is.
-"ok" is true only if all four are yes and no place differs. "clear" is how well a beginner gets the idea from the picture alone, 1 to 10. List only problems that would confuse or mislead a beginner. No matters of taste.
+"ok" is true only if all four are yes and no place differs. "clear" is how well a beginner gets the idea from the picture alone, 1 to 10. List only problems that would confuse or mislead a beginner. No matters of taste. Emoji-style things and instruments are ready-made pictures and are right as they are: never ask to redraw one or to change its shape. Judge only what is said about it and what joins it where.
 JSON: {"see": "...", "places": ["drawn: ... / textbook: ... / same or different"], "problems": ["each real problem, with what to change"], "clear": 1, "ok": true or false}"""
 
 

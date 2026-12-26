@@ -232,6 +232,31 @@ class Server(unittest.TestCase):
         with mock.patch.object(server, "ask", side_effect=[{"alt": "a", "svg": GOOD.replace("</svg>", "<!-- lips --></svg>")}, {"ok": True, "clear": 9}]):
             self.assertEqual(server.try_draw("p", "i")["wrong"], [])
 
+    def test_a_refusal_while_other_calls_run_is_tried_again(self):
+        p, no = server.provider.hackclub("k"), lambda: server.Oops("Today's AI money is used up.", 402)
+        with mock.patch.object(server.provider, "active", return_value=p), mock.patch.object(server.time, "sleep"):
+            with mock.patch.object(server.provider, "chat", side_effect=[no(), ('{"a": 1}', "stop")]):
+                self.assertEqual(server.ask("q"), {"a": 1})
+            with mock.patch.object(server.provider, "chat", side_effect=[no(), no(), no()]), self.assertRaises(server.Oops) as e:
+                server.ask("q")
+        self.assertIn("back", e.exception.more)
+
+    def test_drawings_get_the_specialists_and_the_sticker_facts(self):
+        p, used = server.provider.hackclub("k"), []
+        self.assertEqual((p["artist"], p["eyes"]), (server.provider.ARTIST, server.provider.EYES))
+        own = server.provider.full({"id": "x", "base": "http://127.0.0.1:1/v1", "model": "m", "vision": "v"})
+        self.assertEqual((own["artist"], own["eyes"]), ("m", "v"))  # another AI only gets models it has
+        art = GOOD.replace("</svg>", "<sticker e='🪊' x='500' y='40' size='150'/></svg>")
+        def chat(prov, model, messages, *a):
+            used.append((model, messages[1]["content"]))
+            return json.dumps({"alt": "a", "svg": art} if isinstance(messages[1]["content"], str) else {"ok": True, "clear": 9}), "stop"
+        with mock.patch.object(server.provider, "active", return_value=p), mock.patch.object(server.provider, "chat", side_effect=chat):
+            self.assertEqual(server.try_draw(server.PEN, "i")["wrong"], [])
+        self.assertEqual([m for m, _ in used], [p["artist"], p["eyes"]])
+        self.assertIn("mouthpiece", used[0][1])
+        self.assertIn("mouthpiece", used[1][1][0]["text"])
+        self.assertNotIn("telescope", used[1][1][0]["text"].lower())
+
     def test_a_winner_does_not_wait_for_the_slow_artist(self):
         slow, asked = threading.Event(), []
         def ask(content, **k):

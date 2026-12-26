@@ -18,6 +18,10 @@ STICKERS = Path(__file__).resolve().parent / "stickers.zip"  # Twemoji 17 graphi
 
 # Our own stickers, for common things no emoji shows. Same 36 by 36 grid.
 OURS = {
+    "trombone-side": """<path fill='none' stroke='#0a2100' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' d='M4 20 H32 A2.500 2.500 0 0 1 32 25 H8 C3.500 25 3.500 13 8 13 H16'/>
+      <path fill='none' stroke='#ffc21a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M4 20 H32 A2.500 2.500 0 0 1 32 25 H8 C3.500 25 3.500 13 8 13 H16'/>
+      <path fill='#ffc21a' stroke='#0a2100' stroke-width='.7' stroke-linejoin='round' d='M15 12.200 C20 12 23 10.500 26 7 V19 C23 15.500 20 14 15 13.800Z'/><ellipse cx='26' cy='13' rx='1.600' ry='6' fill='#ff7a1a' stroke='#0a2100' stroke-width='.7'/>
+      <path fill='#ccd6dd' stroke='#0a2100' stroke-width='.6' stroke-linejoin='round' d='M.6 17.600 C2.200 18.600 2.600 19.200 4.600 19.200 V20.800 C2.600 20.800 2.200 21.400 .6 22.400Z'/><path stroke='#0a2100' stroke-width='.9' d='M12 20 V25 M17 20 V25'/>""",
     "closed-lips": """<path fill='#ff6b9d' stroke='#0a2100' stroke-width='.9' stroke-linejoin='round' d='M2 18 C7 13 11 9.500 14.500 10 C16 10.200 17 11 18 12 C19 11 20 10.200 21.500 10 C25 9.500 29 13 34 18 C29 24.500 24 27 18 27 C12 27 7 24.500 2 18Z'/>
       <path fill='none' stroke='#0a2100' stroke-width='1.100' stroke-linecap='round' d='M2.500 18 C9 17.500 13 18.800 18 18.300 C23 18.800 27 17.500 33.500 18'/><path fill='none' stroke='#ffb1c5' stroke-width='1.200' stroke-linecap='round' d='M13 23.500 C16 24.600 20 24.600 23 23.500'/>""",
     "face": """<path fill='#7a4a21' stroke='#0a2100' stroke-width='.7' d='M5 16 C4 5 11 .8 18 .8 C25 .8 32 5 31 16Z'/><ellipse cx='5.600' cy='18.500' rx='2' ry='3' fill='#f7bf8d' stroke='#0a2100' stroke-width='.7'/><ellipse cx='30.400' cy='18.500' rx='2' ry='3' fill='#f7bf8d' stroke='#0a2100' stroke-width='.7'/>
@@ -25,6 +29,25 @@ OURS = {
       <path fill='none' stroke='#0a2100' stroke-width='.8' stroke-linecap='round' d='M10 12.500 C11.500 11.500 13.500 11.500 15 12.500 M21 12.500 C22.500 11.500 24.500 11.500 26 12.500 M18 17 C17.600 19 16.500 20.500 16.800 21.200 C17.200 21.900 18.800 21.900 19.200 21.200'/>
       <path fill='#ff6b9d' stroke='#0a2100' stroke-width='.6' d='M13 27 C15 25.300 17 25 18 25.700 C19 25 21 25.300 23 27 C21 29.300 15 29.300 13 27Z'/><path fill='none' stroke='#0a2100' stroke-width='.6' d='M13 27 C16 27.300 20 27.300 23 27'/>""",
 }
+
+
+# Which end is which. Nobody can tell from the emoji name, and an arrow into the wrong end teaches something false.
+# Places are parts of the sticker size, from its top left corner.
+ENDS = {
+    "trombone-side": "a trombone seen from the side, the player is on the left. The grey mouthpiece for the lips is at the far left, x+0.02 size, y+0.55 size. The bell, where the sound comes OUT, points right, x+0.75 size, y+0.36 size. The long slide goes to the far right, y+0.62 size",
+    "🪊": "the wide gold cone at the lower left is the bell, where the sound comes OUT. Lips go on the small grey mouthpiece in the middle, at x+0.62 size, y+0.36 size, and the player is at the upper right. With flip the bell is at the lower right, the mouthpiece at x+0.38 size and the player at the upper left",
+    "🎺": "the wide cone at the upper right is the bell, where the sound comes OUT. The grey mouthpiece for the lips is at the lower left, x+0.08 size, y+0.93 size",
+    "🎷": "the wide bell, where the sound comes OUT, is on the left. The grey mouthpiece is at the upper right, x+0.95 size, y+0.12 size",
+    "🔭": "the wide black end at the upper left points at the sky. The eye goes at the narrow dark red end at the right, x+0.95 size, y+0.55 size",
+    "🔬": "the eye goes at the round grey top at the upper right. The thing you look at lies below the dark tip at the left",
+    "🔦": "the light comes out at the upper left. The handle is at the lower right",
+}
+
+
+def facts(svg=None):
+    """What the artist and the checker must know about these stickers. svg: only the ones used in it."""
+    out = [f"{e}: {ENDS[e]}." for e in ENDS if svg is None or re.search(rf"<sticker[^>]*{e}", svg)]
+    return "\n- ".join(["", "Which end is which on these stickers (flip mirrors left and right):" , *out])[1:] if out else ""
 
 
 @lru_cache(300)
@@ -102,9 +125,10 @@ def clean(svg):
         art, size = sticker(e.get("e", "")), num(e.get("size"), 120)
         if not art:
             raise ValueError(f'There is no sticker "{e.get("e", "")}". Pick another emoji or draw it with shapes.')
-        x, y = num(e.get("x")), num(e.get("y"))
-        if size < 30 or x < -4 or y < -4 or x + size > W + 4 or y + size > H + 4:
-            raise ValueError(f'Sticker {e.get("e")} is too small or runs off the {W} by {H} canvas (x {x:g}, y {y:g}, size {size:g}; x and y are its top left corner).')
+        if size < 30:
+            raise ValueError(f'Sticker {e.get("e")} is too small (size {size:g}). Use 60 or more.')
+        size = min(size, H - 40)  # one that runs off the paper is moved inside: no reason to throw a drawing away
+        x, y = min(max(num(e.get("x")), 4), W - size - 4), min(max(num(e.get("y")), 4), H - size - 4)
         k = size / 36
         g = ET.Element("g", {"transform": f"translate({x + size:g} {y:g}) scale({-k:g} {k:g})" if e.get("flip") else f"translate({x:g} {y:g}) scale({k:g})"})
         for c in ET.fromstring(art):
