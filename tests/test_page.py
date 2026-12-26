@@ -157,7 +157,7 @@ class Page(unittest.TestCase):
 
     def test_teach_me_again_says_why_it_could_not(self):
         self.assertRegex(self.teach_me_again(self.open()), r"used up\. It comes back (today|tomorrow) at 5:30\sAM")
-        self.assertIn("Hack Club key", self.teach_me_again(self.open(status=(200, {"key": False, "voice": {}}))))
+        self.assertIn("AI key", self.teach_me_again(self.open(status=(200, {"key": False, "voice": {}}))))
 
     def test_a_long_pasted_topic_is_cut_at_a_word_and_says_so(self):
         p = self.open(); long = "why people break the little boat bone when they fall " * 4

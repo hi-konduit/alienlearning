@@ -265,6 +265,7 @@ function home() {
       <form class="askbox" id="go"><input name="t" aria-label="Topic" placeholder="Type any topic" autocomplete="off" maxlength="100"><button class="btn go">Teach me</button></form>
       <p class="err mid-text" id="goerr" role="alert"></p>
       <div class="row mid">${['Fractions', 'Guitar chords', 'World War 1', 'Spanish greetings'].map(t => `<button class="chip" data-t="${t}">${t}</button>`).join('')}</div>
+      ${window.Pages && !hasKey ? `<h3 class="mid-text">Ready now, no key needed</h3><div class="row mid">${Recipes.map(r => `<button class="chip" data-ready="${esc(r.id)}">${esc(r.title)}</button>`).join('')}<button class="chip" data-ready="">Rubik’s cube</button></div>` : ''}
       ${missed ? `<section class="panel why"><p><b>Rematch!</b> ${missed === 1 ? 'One question got you' : `${missed} questions got you`} last time. Get them back.</p><button class="btn" id="re">Rematch</button></section>` : ''}`)}
     ${course('lab', '')}
     ${course('roux', `<div class="course">${Cube.svg(Cube.solved(), { keep: 'blocks' })}<div><h2>Roux: solve the cube in blocks</h2><div class="lessons">${Roux.lessons.map(card).join('')}</div></div></div>`)}
@@ -290,6 +291,8 @@ function home() {
     const x = e.target.closest('[data-tab]'); if (x) return open(x.dataset.tab);
     const t = e.target.closest('[data-t]'), l = e.target.closest('[data-l]'), d = e.target.closest('[data-del]');
     if (t) setup(t.dataset.t);
+    const r = e.target.closest('[data-ready]'); if (r && !r.dataset.ready) return open('roux');
+    if (r) { const x = Recipes.find(x => x.id === r.dataset.ready); open('lab'); return Coach.setup(x.plan, x.title); }
     if (l) { const L = lessonsAll().find(x => x.id === l.dataset.l), p = prog(L.id); teach(L, p.step); }
     if (d) { store.mine = store.mine.filter(x => x.id !== d.dataset.del); delete store.progress[d.dataset.del]; save(); home(); }
   };

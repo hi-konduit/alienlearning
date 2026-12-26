@@ -57,7 +57,7 @@ Say what you want to learn, and Alien coaches you live with what you have connec
 
 ## The try-out copy for the web
 `docs/` is a copy of the app without a server, for GitHub Pages: open it and the ready lessons work at once, with no key. `python3 tools/build_pages.py` makes it again after a change.
-- **New lessons there need your own AI key**, from OpenRouter, OpenAI or another AI that answers web pages. The key stays in that browser tab, or in that browser if you tick "Remember it in this browser". It is only sent to the AI you picked.
+- **New lessons there need your own AI key**, from OpenRouter, OpenAI or another AI that answers web pages. The key stays in that browser tab, or in that browser if you tick "Remember the key in this browser". It is only sent to the AI you picked.
 - **A Hack Club AI key does not work there.** Hack Club AI does not answer web pages, and its rules do not allow a public proxy. Use it in the app on your computer.
 - Body and hand tracking, Alien's own voice, drawings, PDFs and YouTube lessons also need the app on a computer.
 

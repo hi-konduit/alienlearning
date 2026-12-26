@@ -486,7 +486,7 @@ class Server(unittest.TestCase):
         self.assertNotIn("telescope", used[1][1][0]["text"].lower())
 
     def test_a_winner_does_not_wait_for_the_slow_artist(self):
-        slow, asked = threading.Event(), []
+        slow, asked, before = threading.Event(), [], set(threading.enumerate())
         def ask(content, **k):
             if not isinstance(content, str):
                 return {"ok": True, "clear": 9}
@@ -496,8 +496,10 @@ class Server(unittest.TestCase):
             return {"alt": "a", "svg": GOOD}
         with mock.patch.object(server, "ask", side_effect=ask), mock.patch.object(server, "PAIR", 2):
             self.assertEqual(server.draw({"step": STEP})["rounds"], 1)
-        self.assertFalse(slow.is_set())
-        slow.set()
+            self.assertFalse(slow.is_set())
+            slow.set()
+            for t in set(threading.enumerate()) - before:  # else the slow one draws on into the next test
+                t.join(20)
 
     def test_only_a_checked_drawing_is_shown(self):
         no = {"see": "a blob", "problems": ["LIPS-LOOK-ODD"], "clear": 3, "ok": False}

@@ -216,7 +216,7 @@ class InTheBrowser(unittest.TestCase):
         p = self.open()
         p.evaluate("tab = 'roux'; home()"); p.wait_for_selector(".course svg")
         p.evaluate("teach(Roux.lessons[0], 0)"); p.wait_for_selector("#did"); p.click("#home")
-        self.to_lab(p); p.click("text=The Alien Gambit"); p.wait_for_selector("#start"); p.click("#start"); p.wait_for_selector(".lab-stage iframe")
+        p.evaluate("tab = 'learn'; home()"); p.click("[data-ready]:has-text('The Alien Gambit')"); p.wait_for_selector("#start"); p.click("#start"); p.wait_for_selector(".lab-stage iframe")
         p.wait_for_timeout(1000); p.click("#stop"); p.wait_for_selector("#again")
         self.assertEqual([a for a in Static.asked if not a.startswith("/alien/") or "/api/" in a or "/vision/" in a], [])  # nothing asks for a server
         self.assertEqual([u for u in self.other if "youtube" not in u and "ytimg" not in u], [])
