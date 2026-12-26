@@ -108,7 +108,7 @@ function makePages(P, win = {}) {
   function failed(p, status) {
     const who = p.name;
     return new Oops({ 401: `${who} says that key is not right. Copy it again and paste it in Settings.`, 402: `${who} says there is no money left on your account.`,
-      403: `${who} blocked this. Check your account there.`, 404: `${who} does not know that model, or the address is wrong. Check both in Settings.`,
+      403: `${who} blocked this. Maybe the key reached its spending limit. Look in your account there.`, 404: `${who} does not know that model, or the address is wrong. Check both in Settings.`,
       413: 'That file is too big for the AI. Try a smaller one.', 429: 'Too many questions at once. Wait a minute and try again.' }[status] || `${who} had a problem (error ${status}). Try again.`, undefined, status);
   }
   // One request. Gives { data } or { status, said }, or throws plain words. The key goes to this one address: no redirects, no cookies.

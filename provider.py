@@ -348,7 +348,7 @@ def fail(p, e):
         c = e.code
         words = {401: f"{who.removesuffix(' AI') if hack else who} says that key is not right. Copy it again and paste it in Settings.",
                  402: "Today's AI money is used up." if hack else f"{who} says there is no money left on your account.",
-                 403: "Hack Club blocked this. Your account may need identity verification." if hack else f"{who} blocked this. Check your account there.",
+                 403: "Hack Club blocked this. Your account may need identity verification." if hack else f"{who} blocked this. Maybe the key reached its spending limit. Look in your account there.",
                  404: f"{who} does not know that model, or the address is wrong. Check both in Settings.",
                  413: "That file is too big for the AI. Try a smaller one.",
                  429: "Too many questions at once. Wait a minute and try again."}.get(c)
