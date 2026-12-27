@@ -34,7 +34,7 @@ class Page(unittest.TestCase):
         """A new learner. replies: api name -> (code, body). Everything off this PC is cut off."""
         c = self.browser.new_context(viewport={"width": size[0], "height": size[1]} if size else {"width": 390, "height": 844} if phone else {"width": 1280, "height": 900}, timezone_id="Asia/Kolkata", locale="en-US")
         self.addCleanup(c.close)
-        c.add_init_script("if (self === top && !localStorage.alien) localStorage.alien = JSON.stringify({ sound: false, progress: {}, mine: [], me: { ways: {}, misses: [], likes: '' } })")
+        c.add_init_script("if (self === top && !localStorage.alien) localStorage.alien = JSON.stringify({ sound: false, progress: {}, mine: [], style: 'hands', me: { ways: {}, misses: [], likes: '' } })")
         p = c.new_page(); p.set_default_timeout(5000)
         replies = {"status": (200, {"key": True, "voice": {}}), **replies}
 

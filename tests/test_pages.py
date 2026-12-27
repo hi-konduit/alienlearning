@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 import test_lab, test_server
+from test_styles import everything, full
 from test_server import LESSON, PIC, STEP, brains, server
 import coach, fake_ai, lesson, provider
 
@@ -82,11 +83,13 @@ class SameAsPython(unittest.TestCase):
                   ["lesson", {"topic": "Kendama", "how": "Swing @@named@@ $1", "_route": super_}], ["lesson", {"notes": "Study this. " * 90, "_route": {**test_server.ROUTE, "notes_are": "material"}}],
                   ["lesson", {"topic": "The Lucena position", "_route": {**opening, "named": "Lucena"}}], ["lesson", {"topic": "Guitar", "_route": {**test_server.ROUTE, "kind": "music", "hobby": "guitar", "goal": "Change chords."}}],
                   *(["lesson", {"topic": "T", "_route": {**test_server.ROUTE, "kind": k, "level": v}}] for k in lesson.KINDS for v in lesson.LEVELS)]
+        cases += [["lesson", {"topic": "T", "style": style, "_lesson": full(style), "_route": {**test_server.ROUTE, "kind": k}}] for style in lesson.STYLES for k in lesson.KINDS]
+        cases += [["fix", {**here, "step": {**step, "kind": k, "style": style}, "picked": "a"}] for style in lesson.STYLES for k in ("music", "nope")]
         sent = copy.deepcopy(cases)
         want = []
         for path, body in cases:
             if path == "lesson":  # what is asked to sort the wish, to write the lesson and to check the first step
-                with brains(LESSON, route=body.pop("_route", test_server.ROUTE)) as said, mock.patch.object(server.lesson, "find_videos", return_value={"state": "unsure"}):
+                with brains(body.pop("_lesson", LESSON), route=body.pop("_route", test_server.ROUTE)) as said, mock.patch.object(server.lesson, "find_videos", return_value={"state": "unsure"}):
                     list(server.lesson_parts(copy.deepcopy(body)))
                 want.append([said["route"][0], said["lesson"][0], said["lesson"][1], next(c for c in said["check"] if "Steps before it: []" in c)])
                 continue
@@ -146,6 +149,12 @@ class SameAsPython(unittest.TestCase):
         cases += [["devices", d] for d in ([{"kind": "mic", "name": "Mic", "state": "ready", "streams": ["mic.onset"]}, {"kind": "gamepad", "state": "what"}, {"kind": "nope"}, 5, {"kind": "camera", "streams": []}], "x", [{"kind": "mic"}] * 50)]
         cases += [["cleanPlan", {**plan, **more}, have] for more in ({}, {"needs": []}, {"needs": [], "code": "live.look('x')"}, {"needs": [{"kind": "serial"}]}, {"needs": [{"kind": "camera", "must": False}]}, {"needs": "x"}, {"steps": "x"},
                   {"steps": [{"title": "a", "do": "d"}]}, {"steps": [{"title": "a", "do": "d"}] * 12}, {"code": " "}, {"code": "x" * 25000}, {"title": 5}, {"libs": None}, {"setup": "a\u0000b", "safety": "s" * 999})]
+        for style in lesson.STYLES:
+            good = everything(style)
+            cases += [["cleanStep", s, style] for s in (good, *({k: v for k, v in good.items() if k != less} for less in good), {**good, "tool": {"type": "chess"}}, {**good, "lines": "x"}, {**good, "lines": ["a"] * 13}, {**good, "talk": "x"}, {**good, "say": "x" * 400}, {**good, "moves": "R U"})]
+            cases += [["problem", s, k, style] for s in (good, {"title": "x"}, {"title": "x", "moves": "R"}) for k in lesson.KINDS]
+            cases += [["planPrompt", {**found_in, "kind": k, "style": style}, {}, "", good] for k in lesson.KINDS] + [["findPrompt", {**found_in, "style": style}, {}, [server.clean_step(good, style)] * 2, 1]]
+        cases += [["planned", {"plan": rows}, 2], ["cleanRoute", {"style": "audio"}, "T"], ["cleanRoute", {"style": ["audio"]}, "T"]]
         ours = {"parse": provider.parse, "cleanRoute": lesson.clean_route, "problem": lesson.problem, "board": lambda s: list(lesson.board(s)), "repeated": lesson.repeated, "found": lesson.found, "findPrompt": lesson.find_prompt, "planned": lesson.planned, "planPrompt": lesson.plan_prompt, "cleanTongue": server.clean_tongue, "cleanMoves": server.clean_moves, "cleanStep": server.clean_step, "cleanLesson": server.clean_lesson, "options": coach.options,
                 "devices": coach.devices, "cleanPlan": lambda d, have: coach.clean(d, {k: set(v) for k, v in have.items()})}
 
@@ -253,6 +262,10 @@ class InTheBrowser(unittest.TestCase):
 
     def test_it_works_at_once_without_a_key(self):
         p = self.open()
+        p.click("[data-now=thermodynamics]"); p.click("[data-style=visual]"); p.wait_for_selector(".see .pt canvas")  # it asks once how you learn best
+        for style, part in (("hands", ".todo"), ("audio", "#pod"), ("memorize", ".pt-flash")):
+            p.click("#home"); p.click(f"[data-once={style}]"); p.click("[data-now=thermodynamics]"); p.wait_for_selector(part)
+        p.click("#home")
         p.evaluate("tab = 'roux'; home()"); p.wait_for_selector(".course svg")
         p.evaluate("teach(Roux.lessons[0], 0)"); p.wait_for_selector("#did"); p.click("#home")
         p.evaluate("tab = 'learn'; home()"); p.click("[data-ready]:has-text('The Alien Gambit')"); p.wait_for_selector("#start"); p.click("#start"); p.wait_for_selector(".lab-stage iframe")

@@ -120,8 +120,8 @@ def clean_moves(m):
     return " ".join(toks) if 1 <= len(toks) <= 16 and all(CUBE_MOVE.fullmatch(t) for t in toks) else None
 
 
-def clean_step(s):
-    c = s["check"]
+def clean_check(c):
+    """A question with its options mixed, and the reason against each wrong one."""
     options = [words(str(o), 160) for o in c["options"]]
     answer = c["answer"]
     if isinstance(answer, bool) or not isinstance(answer, int) or not 0 <= answer < len(options) or len(options) < 3 or len(set(options)) != len(options):
@@ -132,17 +132,54 @@ def clean_step(s):
     nope = c.get("nope")
     nope = dict(zip(options, (str(n or "").strip()[:200] for n in nope))) if isinstance(nope, list) and len(nope) == len(options) else {}
     random.shuffle(options)
-    out = {"title": words(s["title"], 60), "say": words(s["say"]), "do": words(s["do"]),
-            **{w: words(s[w]) for w in WAYS if w != "draw" or s.get("draw")},
-            "check": {"q": words(c["q"], 300), "options": options, "answer": options.index(right), "why": words(c["why"], 400)}}
+    out = {"q": words(c["q"], 300), "options": options, "answer": options.index(right), "why": words(c["why"], 400)}
     if any(nope.values()):
-        out["check"]["nope"] = ["" if o == right else nope[o] for o in options]
+        out["nope"] = ["" if o == right else nope[o] for o in options]
+    return out
+
+
+def clean_tool(tool, allowed=lesson.TOOLS):
+    """A practice tool is only data. The page checks it with the tool's own code (PRACTICE.md) and leaves out what does not work."""
+    return tool if isinstance(tool, dict) and isinstance(tool.get("type"), str) and tool["type"] in allowed and len(json.dumps(tool)) <= 9000 else None
+
+
+def clean_step(s, style=""):
+    """One step, tidy. With a style: only the parts that style shows, whatever else the AI wrote."""
+    if style:
+        return clean_styled(s, style)
+    out = {"title": words(s["title"], 60), "say": words(s["say"]), "do": words(s["do"]),
+            **{w: words(s[w]) for w in WAYS if w != "draw" or s.get("draw")}, "check": clean_check(s["check"])}
     if moves := clean_moves(s.get("moves")):
         out["moves"] = moves
-    # A practice tool is only data. The page checks it with the tool's own code (PRACTICE.md) and leaves out what does not work.
-    tool = s.get("tool")
-    if isinstance(tool, dict) and tool.get("type") in lesson.TOOLS and len(json.dumps(tool)) <= 9000:
+    if tool := clean_tool(s.get("tool")):
         out["tool"] = tool
+    return out
+
+
+SAY = {"hands": 300, "visual": 240, "memorize": 300}
+
+
+def clean_styled(s, style):
+    have, out = lesson.STYLES[style]["fields"], {"title": words(s["title"], 60)}
+    if "say" in have:
+        out["say"] = words(s["say"], SAY[style])
+    if "do" in have:
+        out["do"] = words(s["do"], 600)
+    if "lines" in have:
+        lines = [words(x, 320) for x in s["lines"]] if isinstance(s["lines"], list) else []
+        if not 3 <= len(lines) <= 12:
+            raise ValueError("a story needs 3 to 12 lines")
+        out["lines"] = lines
+    if "talk" in have:
+        out["talk"] = {"ask": words(s["talk"]["ask"], 240), "good": words(s["talk"]["good"], 400)}
+    if "check" in have:
+        out["check"] = clean_check(s["check"])
+    if "moves" in have and (moves := clean_moves(s.get("moves"))):
+        out["moves"] = moves
+    if "tool" in have and (tool := clean_tool(s.get("tool"), {t for row in lesson.STYLES[style]["tools"].values() for t in row})):
+        out["tool"] = tool
+    if style in ("visual", "memorize") and not (out.get("tool") or out.get("moves")):
+        raise ValueError("this style is nothing without its tool")
     return out
 
 
@@ -218,7 +255,7 @@ def wish(b):
             text = raw.decode("utf-8", "replace")
         source += f"\n\nFile {name}:\n{text[:60000]}"
     ask_for = {"topic": str(b.get("topic") or "").strip()[:100], "level": str(b.get("level") or "").strip()[:200], "notes": notes,
-               "learner": str(b.get("learner") or "").strip()[:2400], "practice": b.get("mode") == "practice", "how": str(b.get("how") or "").strip()[:1500]}
+               "learner": str(b.get("learner") or "").strip()[:2400], "practice": b.get("mode") == "practice", "how": str(b.get("how") or "").strip()[:1500], "style": lesson.style_of(b)}
     if not (ask_for["topic"] or notes or source.strip() or parts):
         raise Oops("Tell me what we are learning first!", 400)
     return ask_for, source.strip(), parts
@@ -237,10 +274,10 @@ def mistakes(prompt):
     return lesson.found(ask(prompt, think=False, tokens=2000, timeout=40, job="checker"))
 
 
-def outline(prompt):
+def outline(prompt, need=3):
     """A better plan for the steps after the first, or [] when none came: then the writer has its own."""
     try:
-        return lesson.planned(ask(prompt, think=THINK, tokens=9000, timeout=35, job="checker"))
+        return lesson.planned(ask(prompt, think=THINK, tokens=9000, timeout=35, job="checker"), need)
     except Oops as e:
         print("no plan was made:", e, file=sys.stderr, flush=True)
         return []
@@ -260,19 +297,19 @@ def look_again(prompt):
 
 def mend(b):
     """The page ran the practice tool of a step for real and it did not hold up: the step comes back repaired. {step, why, plan}"""
+    route = lesson.clean_route(b.get("plan") if isinstance(b.get("plan"), dict) else {}, str(b.get("lesson") or "")[:100])
     try:
-        step = clean_step(b["step"])
+        step = clean_step(b["step"], route["style"])
     except (KeyError, TypeError, ValueError, AttributeError):
         raise Oops("I need a whole step to repair.", 400) from None
-    route = lesson.clean_route(b.get("plan") if isinstance(b.get("plan"), dict) else {}, str(b.get("lesson") or "")[:100])
     why = words(b.get("why"), 600)
     facts = lesson.strategy_facts(route, OPENINGS, route["goal"])
     known = f"the page ran the practice tool and it failed: {why}"
     try:
-        new = clean_step(look_again(lesson.check_prompt(route, facts, [step], 0, known))["new"])
+        new = clean_step(look_again(lesson.check_prompt(route, facts, [step], 0, known))["new"], route["style"])
     except (KeyError, TypeError, ValueError, AttributeError):
         raise Oops("I could not repair that step.") from None
-    if wrong := lesson.problem(new, route["kind"]):
+    if wrong := lesson.problem(new, route["kind"], route["style"]):
         raise Oops("I could not repair that step: " + wrong[:200])
     return {"step": new}
 
@@ -291,7 +328,8 @@ def lesson_parts(b):
                 raise
         if r.get("kind") in lesson.KINDS:
             break  # else: the lesson can still be made from the words themselves
-    route = lesson.clean_route(r, w["topic"])
+    route = {**lesson.clean_route(r, w["topic"]), "style": w["style"]}
+    style, total = w["style"], lesson.count_words(w["style"])["count"]
     if w["practice"]:
         route["named"] = ""
     if w["notes"] and route["notes_are"] in ("material", "both") and len(w["notes"]) > (0 if route["notes_are"] == "material" else 600):
@@ -322,7 +360,7 @@ def lesson_parts(b):
         step, why = steps[i], ""
         try:
             for _ in range(2):
-                known = lesson.problem(step, route["kind"]) or (not why and lesson.repeated(step, steps[:i])) or ""
+                known = lesson.problem(step, route["kind"], style) or (not why and lesson.repeated(step, steps[:i])) or ""
                 if not known and not why:
                     known = mistakes(lesson.find_prompt(route, facts, [*steps[:i], step], i))
                 if not known:
@@ -330,8 +368,8 @@ def lesson_parts(b):
                 d = look_again(lesson.check_prompt(route, facts, [*steps[:i], step], i, known))
                 if not d.get("wrong"):
                     break
-                step, why = clean_step(d["new"]), why or words(d.get("why"), 200)
-            return {"i": i, "step": step, "why": why} if why and not lesson.problem(step, route["kind"]) else None
+                step, why = clean_step(d["new"], style), why or words(d.get("why"), 200)
+            return {"i": i, "step": step, "why": why} if why and not lesson.problem(step, route["kind"], style) else None
         except (Oops, KeyError, TypeError, ValueError, AttributeError) as e:
             print(f"step {i} was not checked: {type(e).__name__} {e}", file=sys.stderr, flush=True)
             return None
@@ -342,7 +380,7 @@ def lesson_parts(b):
         for piece in ask_live([{"type": "text", "text": prompt}, *parts] if parts else prompt, think, 9000 if think else 6000, 50 if think else 60):
             for s in got.feed(piece):
                 try:
-                    s = clean_step(s)
+                    s = clean_step(s, style)
                 except (KeyError, TypeError, ValueError) as e:
                     print("a step was left out:", type(e).__name__, e, "| fields:", list(s) if isinstance(s, dict) else type(s).__name__, file=sys.stderr, flush=True)
                     continue
@@ -363,30 +401,31 @@ def lesson_parts(b):
     for attempt in range(3):  # step 1, fast
         for got in write(False, 1):
             tongue = clean_tongue(got.tongue())
-            yield "title", {"title": str(got.title() or w["topic"] or route["goal"])[:80], "kind": route["kind"], "level": route["level"], **({"tongue": tongue} if tongue else {}), "seconds": round(time.monotonic() - begin, 1)}
+            yield "title", {"title": str(got.title() or w["topic"] or route["goal"])[:80], "kind": route["kind"], "level": route["level"], **({"style": style} if style else {}), **({"tongue": tongue} if tongue else {}), "seconds": round(time.monotonic() - begin, 1)}
             yield added()
         if steps:
             break
         if attempt == 2:
             raise Oops("That lesson came out weird. Try again, or say the topic another way.")
-    plan = [p.strip()[:300] for p in whole.get("plan") or [] if isinstance(p, str) and p.strip()][:3] if isinstance(whole.get("plan"), list) else []
-    if not w["practice"] and not source and not parts:  # with their own material the plan is the material
-        plan = outline(lesson.plan_prompt(route, facts, w["notes"], steps[0])) or plan
+    plan = [p.strip()[:300] for p in whole.get("plan") or [] if isinstance(p, str) and p.strip()][:total - 1] if isinstance(whole.get("plan"), list) else []
+    if not w["practice"] and not source and not parts and (not style or lesson.STYLES[style]["plan"]):  # with their own material the plan is the material
+        plan = outline(lesson.plan_prompt(route, facts, w["notes"], steps[0]), total - 1) or plan
     for think in (THINK, False, False):  # the others, with time to think. What is still missing is asked for again without it
         try:
-            for got in write(think, 4, had=list(steps), plan=plan):
+            for got in write(think, total, had=list(steps), plan=plan):
                 yield added()
         except Oops as e:
             print("the other steps:", e, file=sys.stderr, flush=True)
             if not think and len(steps) == 1:
                 raise
-        if len(steps) >= 4:
+        if len(steps) >= total:
             break
     if isinstance(whole.get("can"), list):
         can = [c.strip()[:140] for c in whole["can"] if isinstance(c, str) and c.strip()][:3]
     more = clean_tongue(whole.get("tongue"))
     tongue = clean_tongue({"lang": tongue["lang"], "words": [*tongue["words"], *more["words"]]}) if tongue and more else tongue or more
-    yield "done", {"can": can or [route["goal"][:140]], **({"tongue": tongue} if tongue else {}), "seconds": round(time.monotonic() - begin, 1)}
+    rules = [x.strip()[:140] for x in whole["rules"] if isinstance(x, str) and x.strip()][:3] if style == "hands" and isinstance(whole.get("rules"), list) else []
+    yield "done", {"can": can or [route["goal"][:140]], **({"rules": rules} if rules else {}), **({"tongue": tongue} if tongue else {}), "seconds": round(time.monotonic() - begin, 1)}
     pool.shutdown(wait=False)
     for f in as_completed(checks.values()):
         if f.result():
@@ -398,11 +437,11 @@ def make_lesson(b):
     out = {"steps": []}
     for name, d in lesson_parts(b):
         if name == "title":
-            out.update(title=d["title"], kind=d["kind"], level=d["level"])
+            out.update({k: d[k] for k in ("title", "kind", "level", "style") if k in d})
         elif name == "step":
             out["steps"].append(d["step"])
         elif name == "done":
-            out.update({k: d[k] for k in ("can", "tongue") if k in d})
+            out.update({k: d[k] for k in ("can", "rules", "tongue") if k in d})
             return out
 
 
@@ -551,7 +590,8 @@ If you do not know, say so. JSON: {{"say": "..."}}""")
 
 def fix(b):
     """A wrong answer becomes one new step, made for that exact mix-up."""
-    c = (b.get("step") or {}).get("check") or {}
+    step = b.get("step") or {}
+    c, style = step.get("check") or {}, lesson.style_of(step)
     prompt = f"""{context(b)}
 The learner answered this question wrong.
 Question: {str(c.get("q", ""))[:300]}
@@ -561,10 +601,10 @@ About them: {str(b.get("learner") or "nothing yet")[:1500]}
 Work out the most likely wrong idea behind that pick. Write ONE small new step that fixes exactly that idea from a fresh angle, not the same words again. "say" starts by showing why that pick is tempting, kindly.
 "do" and the new check question practise the exact skill of the missed question with other numbers, words or cases: the same kind of problem with the same difficulty, never a simpler kind that skips the hard part. If the missed question joins two things that differ, the new ones must differ in the same way. The new question tests that same skill.
 State no new fact you are not sure of; if you calculate, work it out twice. Check every position twice. {CUBE_RULE}
-JSON shape of the step: {lesson.step_shape((b.get("step") or {}).get("kind"))}"""
+JSON shape of the step: {lesson.step_shape(step.get("kind"), style)}"""
     for attempt in range(2):
         try:
-            return clean_step(ask(prompt))
+            return clean_step(ask(prompt), style)
         except (KeyError, TypeError, ValueError):
             if attempt:
                 raise Oops("My new idea came out weird.")

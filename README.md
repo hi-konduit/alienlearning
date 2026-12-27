@@ -12,6 +12,7 @@ Pick **Alien Learning** in the app menu, or run `./alien-learning`. It opens htt
 - **Any topic:** type it, or add photos, videos, PDFs, text, a YouTube link or notes. Alien turns it into a lesson. The first step is on the screen in a few seconds, the others come while you do it.
 - **It starts where you are:** say what you can do already, and Alien skips it. Tricks and sports get form cues and drills you count. Music gets a keyboard, chords or a beat. Coding gets an editor that really runs JavaScript and Python with tests. Chess gets a board that knows the rules. Drawing, video cutting, languages and facts have their own tools.
 - **Stuck?** Each step has 5 ways to learn it, a question box and a camera check.
+- **You pick how you learn:** hands-on, visual, audio and story, or memorize. Alien asks once, before your first lesson, and makes only the parts that style needs. Switch any time with **Style**, or for one lesson with the buttons under the topic box. Thermodynamics is ready in all four, with no key.
 - **It adapts to you:** Alien counts which way of teaching gets you right on the first try, and starts with it. A wrong answer gets a new step made for that exact mix-up. Three right in a row lets you skip ahead. New lessons use your likes and past mistakes. See or clear it under **About you**.
 - **I teach Alien:** you explain the step, and Alien tells you what is missing.
 - **Rematch:** questions you missed come back now, then after 1, 3 and 7 days.

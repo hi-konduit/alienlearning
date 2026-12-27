@@ -41,3 +41,37 @@ test('music: notes, chords the page knows, a rhythm and a pitch', () => {
   assert.throws(() => music.piano.clean({ notes: ['C1', 'C7'], how: 'together' })); assert.throws(() => music.fretboard.clean({ instrument: 'guitar', chords: ['Zz9'] }), /finger places/);
   assert.equal(music.fretboard.clean({ instrument: 'guitar', chords: ['C', 'G', 'D'] }).chords.length, 3);
 });
+const { sandbox, piston, formula } = load('sim'), { diagram, flash } = load('show');
+test('formulas: right results, and nothing that is code gets in', () => {
+  const at = (f, v = {}) => formula(f, Object.keys(v))(v);
+  assert.deepEqual([at('2 + 3 * 4'), at('-2 ^ 2'), at('2 ^ 3 ^ 2'), at('(1 + 2) / 4'), at('10 - 3 - 2'), at('sqrt(16) + max(1, 5)'), at('m * 9.81', { m: 2 }), at('2 × a', { a: 3 })], [14, -4, 512, .75, 5, 9, 19.62, 6]);
+  for (const bad of ['alert(1)', 'a.b', 'constructor', 'x', '2 +', '(1', '1 2', 'a = 3', '"a"', '']) assert.throws(() => at(bad, { a: 1 }), bad);
+  const when = (f, v) => formula(f, Object.keys(v), true)(v);
+  assert.deepEqual([when('P > 2', { P: 2.1 }), when('P > 2 and T < 300', { P: 3, T: 300 }), when('a = 5', { a: 5.01 }), when('a = 5', { a: 5.2 }), when('a >= 5', { a: 5 })], [true, false, true, false, true]);
+  assert.throws(() => when('P + 2', { P: 1 }), /needs/);
+});
+test('sandbox: goals that can be reached and are not reached yet', () => {
+  const s = { inputs: [{ id: 'F', name: 'Push', min: 0, max: 50, start: 10, unit: 'N' }], outputs: [{ id: 'a', name: 'Speed-up', is: 'F / 5', unit: 'm/s2' }, { id: 'b', name: 'Twice', is: 'a * 2' }], goals: [{ say: 'Go fast', when: 'a > 5' }] }, c = sandbox.clean(s);
+  assert.deepEqual([c.inputs[0].step, c.outputs[0].high, c.outputs[1].high, sandbox.work(c.outputs, { F: 20 }).b], [1, 10, 20, 8]);
+  for (const [goal, why] of [['a > 50', /can not be reached/], ['a > 1', /before the learner/], ['z > 1', /not one of/]]) assert.throws(() => sandbox.clean({ ...s, goals: [{ say: 'x', when: goal }] }), why);
+  assert.throws(() => sandbox.clean({ ...s, goals: [] }), /goals/); assert.throws(() => sandbox.clean({ ...s, outputs: [{ id: 'F', name: 'x', is: '1' }] }), /can not be used/); assert.throws(() => sandbox.clean({ ...s, outputs: [{ id: 'a', name: 'x', is: '1 / (F - 10)' }] }), /not a number/);
+});
+test('piston: the gas follows the real laws', () => {
+  for (const [hold, x] of [['volume', 600], ['pressure', 450], ['temperature', .5], ['heat', .5]]) { const { T, V, P } = piston.gas(hold, x); assert.ok(Math.abs(P * V - T / 300) < 1e-9, hold); }
+  assert.equal(piston.gas('volume', 600).P, 2); assert.ok(piston.gas('heat', .5).T > 470 && piston.gas('heat', 2).T < 190); assert.equal(piston.gas('temperature', .5).P, 2);
+  assert.equal(piston.clean({ scene: 'piston', hold: 'volume' }).goals.length, 0); assert.throws(() => piston.clean({ hold: 'x' }), /hold/);
+  assert.throws(() => piston.clean({ hold: 'pressure', goals: [{ say: 'x', when: 'P > 2' }] }), /can not be reached/); assert.equal(piston.clean({ scene: 'contact' }).flip, true);
+});
+test('diagram: every flow joins two things, and everything stays on the canvas', () => {
+  const s = { layout: 'cycle', things: ['a', 'b', 'c'].map(id => ({ id, icon: '🔥', label: id, tell: 'x' })), flows: [{ from: 'a', to: 'b' }, { from: 'b', to: 'c', label: 'heat' }] };
+  assert.equal(diagram.clean(s).flows[0].label, ''); assert.throws(() => diagram.clean({ ...s, flows: [{ from: 'a', to: 'z' }] }), /join/); assert.throws(() => diagram.clean({ ...s, flows: s.flows.slice(0, 1) }), /nothing flows/);
+  assert.throws(() => diagram.clean({ ...s, things: s.things.map(t => ({ ...t, icon: 'fire' })) }), /emoji/);
+  for (const layout of ['chain', 'cycle', 'hub']) for (const tall of [true, false]) for (let n = 2; n <= 6; n++) {
+    const p = diagram.places(layout, n, tall); assert.equal(p.at.length, n);
+    for (const [i, [x, y]] of p.at.entries()) { assert.ok(x >= 50 && x <= p.w - 50 && y >= 46 && y <= p.h - 76, `${layout} ${n} ${tall} ${x} ${y}`); for (const [u, v] of p.at.slice(i + 1)) assert.ok(Math.hypot(u - x, v - y) >= 115, `${layout} ${n} ${tall} too close`); }
+  }
+});
+test('flash: cards that can be told apart', () => {
+  const cards = ['a', 'b', 'c'].map(x => ({ front: `${x}?`, back: x })); assert.equal(flash.clean({ cards }).cards[0].trick, '');
+  assert.throws(() => flash.clean({ cards: [...cards, { front: 'd?', back: 'A' }] }), /same back/); assert.throws(() => flash.clean({ cards: cards.slice(1) }), /cards/);
+});

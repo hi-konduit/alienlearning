@@ -13,7 +13,11 @@ CARDS = {"type": "cards", "cards": [{"q": "7 x 8", "a": ["56"], "why": "49 and 7
 ALL = [FORM, CHESS, PYTHON, JS, CARDS, {"type": "piano", "notes": ["C4", "E4", "G4"], "how": "together", "fingers": [1, 3, 5]}, {"type": "piano", "chords": [["C4", "E4"], ["F4", "A4"]]},
        {"type": "fretboard", "instrument": "guitar", "chords": ["C", "G", "D"]}, {"type": "rhythm", "bpm": 90, "beats": 4, "hits": [1, 2.5, 3], "bars": 2}, {"type": "pitch", "notes": ["A3"], "long": 2},
        {"type": "speak", "lang": "es-MX", "lines": [{"say": "¿Cuánto es?", "means": "How much is it all together?"}]}, {"type": "sketch", "task": "Draw a mug.", "guide": "box", "look_for": ["The top is an ellipse"]},
-       {"type": "timeline", "task": "Cut on the beats.", "shots": [{"name": "Hands", "secs": 1.8}, {"name": "Street", "secs": 3.4}, {"name": "Face", "secs": 2.1}], "total": 6, "beats": [2, 4]}]
+       {"type": "timeline", "task": "Cut on the beats.", "shots": [{"name": "Hands", "secs": 1.8}, {"name": "Street", "secs": 3.4}, {"name": "Face", "secs": 2.1}], "total": 6, "beats": [2, 4]},
+       {"type": "sandbox", "inputs": [{"id": "m", "name": "Mass", "min": 1, "max": 10, "start": 2, "unit": "kg"}, {"id": "a", "name": "Push", "min": 1, "max": 10, "start": 3}], "outputs": [{"id": "F", "name": "Force", "is": "m * a", "unit": "N"}], "goals": [{"say": "Reach 50 N", "when": "F >= 50"}]},
+       {"type": "piston", "scene": "piston", "hold": "volume", "goals": [{"say": "Reach 2 bar", "when": "P > 2"}]}, {"type": "piston", "scene": "contact"},
+       *({"type": "diagram", "layout": how, "things": [{"id": i, "icon": "🔥", "label": f"Thing {i}", "tell": "It moves."} for i in "abcd"], "flows": [{"from": "a", "to": "b", "label": "heat"}, {"from": "a", "to": "c"}, {"from": "a", "to": "d"}]} for how in ("chain", "cycle", "hub")),
+       {"type": "flash", "cards": [{"front": f"Question {i}", "back": f"Answer {i}", "trick": "A trick."} for i in range(5)]}]
 MOUNT = """async d => { window.T?.stop(); const r = await Practice.ready(d); if (!r) return false; const m = document.querySelector('main');
   m.innerHTML = '<div class=see><div class=tool><div id=T></div></div></div>'; window.D = [];
   window.T = Practice.mount(document.getElementById('T'), r, { say() {}, speak: async () => {}, play() {}, devices: window.Devices, look: async () => ({ verdict: 'yes', say: 'ok' }), done: w => D.push(w) }); return true; }"""

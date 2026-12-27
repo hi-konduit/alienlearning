@@ -31,8 +31,8 @@ const helper = { answers: ({ P, cases }) => {
   });
   const real = makePages({ ...P, PRESETS }, { atob, Chess }), out = [];
   await real.api('provider', OR);
-  for (const [path, { _route, ...body }] of cases) {
-    got = []; route = _route || ROUTE; lesson = LESSON;
+  for (const [path, { _route, _lesson, ...body }] of cases) {
+    got = []; route = _route || ROUTE; lesson = _lesson || LESSON;
     if (path !== 'lesson') { await real.api(path, body).catch(() => {}); out.push(got.slice(0, 1)); continue; }
     await real.live(body, () => {}); const wrote = got.filter(w => (typeof w === 'string' ? w : w[0].text).startsWith('Make one lesson.')); out.push([got[0], wrote[0], wrote[1], got.find(w => typeof w === 'string' && w.includes('Steps before it: []'))]);
   }

@@ -19,8 +19,9 @@ found = list(names(unittest.TestLoader().discover(str(HERE))))
 if any("_FailedTest" in n for n in found):
     sys.exit("A test file does not load: " + ", ".join(n for n in found if "_FailedTest" in n))
 lab = sorted((n for n in found if n.startswith("test_lab.")), key=lambda n: not any(s in n for s in SLOW))
-rest = [n for n in found if not n.startswith(("test_devices.", "test_lab."))]
-groups = [[n for n in found if n.startswith("test_devices.")], *(lab[i::4] for i in range(4)), *(rest[i::2] for i in range(2))]
+styled = [n for n in found if n.startswith("test_styled.")]
+rest = [n for n in found if not n.startswith(("test_devices.", "test_lab.", "test_styled."))]
+groups = [[n for n in found if n.startswith("test_devices.")], *(lab[i::4] for i in range(4)), styled, *(rest[i::3] for i in range(3))]
 assert sorted(sum(groups, [])) == sorted(found)
 started, port = time.time(), int(os.environ.get("ALIEN_TEST_PORT", 8451))
 jobs = [subprocess.Popen(["node", "--test", "tests/"], cwd=HERE.parent, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)]

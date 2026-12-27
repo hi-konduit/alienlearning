@@ -37,3 +37,20 @@ details.pt-card:not([open]) { padding-block: 12px; } details.pt-card summary { c
 .pt-code { flex: 1; min-width: 0; padding: 12px 12px 12px 3em; border: 0; background: none; color: #fff; resize: vertical; white-space: pre; overflow: auto; outline: none; }
 .pt-out { padding: 12px 14px; border-radius: 1rem; background: #120f13; color: var(--cream); max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pt-tests { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; } .pt-tests li { padding: 8px 12px; border-radius: .9rem; background: var(--gum); border-left: 6px solid var(--gum-hi); overflow-wrap: anywhere; } .pt-tests .good { border-color: var(--skin); } .pt-tests .bad { border-color: var(--tongue); }
+
+/* sliders that change real numbers, a gas under a lid, a moving diagram and cards to know by heart */
+.pt-goals { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; counter-reset: g; } .pt-goals li { counter-increment: g; display: flex; gap: 10px; align-items: center; color: var(--soft); font-weight: 700; }
+.pt-goals li::before { content: counter(g); flex: none; width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--gum-hi); display: grid; place-items: center; font-size: .85rem; }
+.pt-goals .now { color: var(--tooth); } .pt-goals .now::before { border-color: var(--tongue); } .pt-goals .on { color: var(--skin-hi); } .pt-goals .on::before { content: '✓'; background: var(--skin); border-color: var(--skin); color: var(--dark); }
+.pt-outs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr)); gap: 10px; } .pt-tile { background: var(--gum); border-radius: 1.2rem; padding: 10px 14px; display: grid; align-content: start; font-size: .95rem; color: var(--soft); } .pt-tile .pt-num { font-size: 1.1rem; white-space: normal; } .pt-tile small { color: var(--soft); } .pt-tile.still { opacity: .75; }
+.pt-fill { height: 12px; border-radius: 99px; background: var(--gum-hi); overflow: hidden; margin-top: 6px; } .pt-fill i { display: block; height: 100%; background: var(--skin); border-radius: 99px; }
+.pt-slide { display: grid; gap: 4px; font-weight: 700; color: var(--tooth); } .pt-slide > span { display: flex; justify-content: space-between; gap: 12px; }
+.pt-gas { width: 100%; height: 320px; display: block; } .pt-gas.grab { cursor: grab; touch-action: none; }
+.pt-map svg { width: 100%; display: block; margin-inline: auto; } .pt-map text { text-anchor: middle; font: 700 17px var(--read); fill: var(--tooth); }
+.pt-flow path { fill: none; stroke: var(--soft); stroke-width: 6; } .pt-flow circle { fill: #ffc21a; } .pt-map marker path { fill: var(--soft); } .pt-flow.dim, .pt-tag.dim { opacity: .3; }
+.pt-map .pt-name { paint-order: stroke; stroke: var(--mouth); stroke-width: 8px; stroke-linejoin: round; }
+.pt-tag rect { fill: var(--mouth); } .pt-map .pt-tag text { fill: #ffc21a; }
+.pt-thing { cursor: pointer; outline: none; } .pt-thing circle { fill: var(--gum); stroke: var(--gum-hi); stroke-width: 5; } .pt-thing:hover circle { fill: var(--gum-hi); } .pt-thing.seen circle { stroke: var(--skin); } .pt-thing.on circle { fill: var(--gum-hi); stroke: var(--tongue); } .pt-map .pt-icon { font-size: 46px; font-family: var(--read), 'Noto Color Emoji', sans-serif; } .pt-thing:focus-visible { outline: none; } .pt-thing:focus-visible circle { stroke: var(--tongue-hi); stroke-width: 9; }
+.pt-flash { min-height: 170px; align-content: center; text-align: center; } .pt section.pt-flash p { text-align: center; } .pt-back { font: 700 1.35rem/1.3 var(--read); color: var(--skin-hi); overflow-wrap: anywhere; } .pt-trick { color: var(--tongue-hi); }
+.pt-picks { display: grid; gap: 10px; } .pt-pick.btn { width: 100%; text-align: left; justify-content: flex-start; white-space: normal; } .pt-pick.yes { background: var(--skin); color: var(--dark); opacity: 1; }
+@media (max-width: 560px) { .pt-tile { padding: 8px 10px; font-size: .88rem; } .pt-tile .pt-num { font-size: 1rem; } }

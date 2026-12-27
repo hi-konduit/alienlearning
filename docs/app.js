@@ -4,12 +4,12 @@ const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const pickOne = a => a[Math.floor(Math.random() * a.length)];
 
 // ---------- saved on this computer ----------
-const store = Object.assign({ sound: true, myVoice: false, progress: {}, mine: [], me: Learner.fresh() }, (() => { try { return JSON.parse(localStorage.alien || '{}'); } catch { return {}; } })());
+const store = Object.assign({ sound: true, myVoice: false, style: '', progress: {}, mine: [], me: Learner.fresh() }, (() => { try { return JSON.parse(localStorage.alien || '{}'); } catch { return {}; } })());
 const save = () => { try { localStorage.alien = JSON.stringify(store); } catch { /* full or blocked: the lesson still works */ } };
 const prog = id => (store.progress[id] ??= { step: 0, done: false, missed: [] });
-const lessonsAll = () => [...Roux.lessons, ...store.mine];
+const lessonsAll = () => [...Roux.lessons, ...Ready.lessons, ...store.mine];
 let hasKey = false, voice = {};
-const aboutMe = () => Learner.summary(store.me, lessonsAll().filter(l => store.progress[l.id]?.done).map(l => l.title));
+const aboutMe = () => Learner.summary(store.me, [...new Set(lessonsAll().filter(l => store.progress[l.id]?.done).map(l => l.title))]);
 const dueIn = l => Learner.due(prog(l.id), Date.now()).filter(i => l.steps[i]);
 
 // The server says when; the page says it on the student's own clock.
@@ -56,9 +56,10 @@ const audio = new Audio(); let turn = 0;
 let tongue;   // the foreign words of the lesson on screen, so Alien says them right
 const sayIt = (text, mine) => api('say', { text, mine, tongue });
 function hush() { turn++; audio.pause(); window.speechSynthesis?.cancel(); document.body.classList.remove('talking'); }
+// Gives true when it was said to the end, false when there was no sound, and nothing when something else came in between.
 async function speak(text) {
-  hush(); if (!store.sound) return;
-  const me = turn, stop = () => { if (me === turn) document.body.classList.remove('talking'); };
+  hush(); if (!store.sound) return false;
+  let heard = true; const me = turn, stop = () => { if (me === turn) document.body.classList.remove('talking'); };
   try {
     // The first sentence starts at once. The rest is made while it plays.
     const cut = store.myVoice || !voice.alien ? null : text.match(/^(.{12,}?[.!?]+)\s+(\S[^]*)$/);
@@ -71,15 +72,18 @@ async function speak(text) {
       audio.src = URL.createObjectURL(blob);
       await new Promise((ok, no) => {
         audio.onended = ok; audio.onpause = () => { if (!audio.ended) ok(); }; audio.onerror = no;
-        audio.play().then(() => { if (me === turn) document.body.classList.add('talking'); }, e => e.name === 'NotAllowedError' ? ok() : no(e));
+        audio.play().then(() => { if (me === turn) document.body.classList.add('talking'); }, e => { if (e.name !== 'NotAllowedError') return no(e); heard = false; ok(); });
       });
       if (me !== turn) return;
     }
   } catch {
-    if (me !== turn || !window.speechSynthesis) return;
-    await new Promise(ok => { const u = new SpeechSynthesisUtterance(text); u.rate = 1.15; u.pitch = 1.2; u.onend = u.onerror = ok; u.onstart = () => me === turn && document.body.classList.add('talking'); speechSynthesis.speak(u); setTimeout(ok, 20000); });
+    if (me !== turn) return;
+    if (!window.speechSynthesis) return false;
+    heard = false;
+    await new Promise(ok => { const u = new SpeechSynthesisUtterance(text); u.rate = 1.15; u.pitch = 1.2; u.onend = () => { heard = true; ok(); }; u.onerror = ok; u.onstart = () => me === turn && document.body.classList.add('talking'); speechSynthesis.speak(u); setTimeout(ok, 20000); });
+    if (me !== turn) return;
   }
-  stop();
+  stop(); return heard;
 }
 // Your own voice takes a few seconds per line, so the likely next lines start early. The space alien needs no head start.
 const warm = (...lines) => { if (store.sound && store.myVoice && voice.mine) lines.filter(Boolean).forEach(text => sayIt(text, true).catch(() => {})); };
@@ -279,7 +283,7 @@ let tab = 'learn';
 function home() {
   onScreen = null; hush(); setBar(0); tongue = undefined;
   // Any topic comes first. The cube is one starter course, in the last tab.
-  const next = store.mine.find(l => prog(l.id).step && !prog(l.id).done);
+  const next = [...store.mine, ...Ready.lessons].find(l => prog(l.id).step && !prog(l.id).done);
   const missed = lessonsAll().reduce((n, l) => n + dueIn(l).length, 0), known = Learner.best(store.me);
   const card = l => { const p = prog(l.id); return `<button class="lesson${p.done ? ' done' : ''}" data-l="${esc(l.id)}"><b>${esc(l.title)}</b><span>${p.done ? 'Done. Play it again?' : p.step ? `Step ${p.step + 1} of ${l.steps.length}` : esc(l.blurb || `${l.steps.length} steps`)}</span></button>`; };
   const course = (id, body) => `<section class="kit" data-pane="${id}">${body}</section>`;
@@ -288,16 +292,18 @@ function home() {
   show(`${course('learn', `${talk(Object.values(store.progress).some(p => p.done) ? HELLO[2] : HELLO[0], '', true)}
       <form class="askbox" id="go"><input name="t" aria-label="Topic" placeholder="Type any topic" autocomplete="off" maxlength="100"><button class="btn go">Teach me</button></form>
       <p class="err mid-text" id="goerr" role="alert"></p>
-      ${window.Pages && !hasKey  // the web copy starts without a key: only offer what works
-        ? `<h3 class="mid-text">Ready now, no key needed</h3><div class="row mid">${Recipes.slice(0, 3).map(r => `<button class="chip" data-ready="${esc(r.id)}">${esc(r.title)}</button>`).join('')}<button class="chip" data-ready="">Rubik’s cube</button></div>`
+      ${styleRow()}
+      ${window.Pages && !hasKey ? ''  // the web copy starts without a key: only offer what works
         : `<div class="row mid">${['Fractions', 'Guitar chords', 'World War 1', 'Spanish greetings'].map(t => `<button class="chip" data-t="${t}">${t}</button>`).join('')}</div>`}
+      <h3 class="mid-text">Ready now, no key needed</h3><div class="row mid">${Object.entries(Ready.topics).map(([id, t]) => `<button class="chip" data-now="${id}">${esc(t.name)}</button>`).join('')}${Recipes.slice(0, 3).map(r => `<button class="chip" data-ready="${esc(r.id)}">${esc(r.title)}</button>`).join('')}<button class="chip" data-ready="">Rubik’s cube</button></div>
       ${missed ? `<section class="panel why"><p><b>Rematch!</b> ${missed === 1 ? 'One question got you' : `${missed} questions got you`} last time. Get them back.</p><button class="btn" id="re">Rematch</button></section>` : ''}`)}
     ${course('lab', '')}
     ${course('roux', `<div class="course">${Cube.svg(Cube.solved(), { keep: 'blocks' })}<div><h2>Roux: solve the cube in blocks</h2><div class="lessons">${Roux.lessons.map(card).join('')}</div></div></div>`)}
     ${course('mine', `<h2>Your lessons</h2><ul class="mine">${store.mine.map(l => `<li>${card(l)}<button class="chip" data-del="${esc(l.id)}" aria-label="Remove ${esc(l.title)}">Remove</button></li>`).join('')}</ul>`)}
     ${course('me', `<h2>What Alien knows about you</h2>
-      <p>${known ? `<b>${Learner.NAMES[known]}</b> works best for you: ${store.me.ways[known].won} of ${store.me.ways[known].shown} right on the first try. I start with it now.` : 'Not much yet. Answer a few questions and I work out which way of teaching clicks for you.'}</p>
+      <p>${known ? `<b>${Learner.NAMES[known]}</b> works best for you: ${store.me.ways[known].won} of ${store.me.ways[known].shown} right on the first try. I start with it now.` : 'You tell me how you learn best, and I teach that way.'}</p>
       <label>Things you like. I use them in examples.<input class="field" id="likes" maxlength="200" placeholder="Minecraft, basketball, drawing" value="${esc(store.me.likes)}"></label><p class="note" id="saved" role="status"></p>
+      <p id="bestline">${styleLine()}</p>
       <div class="row">${store.me.misses.length >= 2 ? '<button class="btn" id="weak">Practice my weak spots</button>' : ''}<button class="btn line" id="forget">Forget what you know about me</button></div>`)}
     <section class="tongue">${next ? `<button class="btn big" data-l="${esc(next.id)}">Keep going: ${esc(next.title)}</button>` : ''}<button class="btn big" data-t="">Use my homework, notes or a link</button></section>`, true,
     `<nav class="teeth" aria-label="Sections">${Object.entries(PANES).map(([k, n]) => `<button class="tooth" data-tab="${k}">${n}</button>`).join('')}</nav>`);
@@ -306,8 +312,9 @@ function home() {
   open(tab);
   // Saved at every key, so leaving the page can't lose it. "Saved" shows once the typing stops.
   let shown; $('#likes').oninput = e => { store.me.likes = e.target.value; save(); $('#saved').textContent = ''; clearTimeout(shown); shown = setTimeout(() => { const s = $('#saved'); if (s) s.textContent = 'Saved'; }, 500); };
+  $('#bestline').onclick = e => { if (e.target.closest('button')) styleDialog(); };
   $('#forget').onclick = () => { store.me = Learner.fresh(); save(); home(); };
-  if ($('#weak')) $('#weak').onclick = () => { const go = () => cook({ mode: 'practice', topic: 'The ideas this learner got wrong', level: 'They had a first lesson on each idea' }); hasKey ? go() : settings(go); };
+  if ($('#weak')) $('#weak').onclick = () => { const go = () => cook({ mode: 'practice', topic: 'The ideas this learner got wrong', level: 'They had a first lesson on each idea' }); hasKey ? askStyle(go) : settings(() => askStyle(go)); };
   $('#go').onsubmit = e => { e.preventDefault(); const t = e.target.t.value.trim(); if (t) return setup(t); $('#goerr').textContent = 'Type a topic first'; e.target.t.focus(); };
   $('#go').oninput = e => { $('#goerr').textContent = e.target.value.length < TOPIC ? '' : 'That is as long as a topic can be.'; };
   topicBox($('#go input'), m => { $('#goerr').textContent = m; });
@@ -318,6 +325,7 @@ function home() {
     if (t) setup(t.dataset.t);
     const r = e.target.closest('[data-ready]'); if (r && !r.dataset.ready) return open('roux');
     if (r) { const x = Recipes.find(x => x.id === r.dataset.ready); open('lab'); return Coach.setup(x.plan, x.title); }
+    const n = e.target.closest('[data-now]'); if (n) return openReady(n.dataset.now);
     if (l) { const L = lessonsAll().find(x => x.id === l.dataset.l), p = prog(L.id); teach(L, p.step); }
     if (d) { store.mine = store.mine.filter(x => x.id !== d.dataset.del); delete store.progress[d.dataset.del]; save(); home(); }
   };
@@ -325,11 +333,13 @@ function home() {
 
 // ---------- new lesson ----------
 function setup(topic, kept = {}, problem) {
+  const ready = Ready.find(topic); if (ready && !hasKey) return openReady(ready);
   if (!hasKey) return settings(() => setup(topic, kept, problem));
+  if (!styleNow()) return askStyle(() => setup(topic, kept, problem));
   hush(); setBar(0); tongue = undefined; app.onclick = null;
   const things = kept.things || []; let level = kept.level || '';
   const line = topic ? `${topic}? YES. Great pick! What can you do already, and what do you want to learn?` : 'Show me your stuff! Homework, notes, a video. I turn it into a lesson!';
-  show(`${talk(line)}<form class="kit" id="f">
+  show(`${talk(line)}${ready ? `<section class="panel why"><p><b>This one is ready now.</b> No waiting, and it costs nothing.</p><button class="btn go" id="readynow">Start ${esc(Ready.topics[ready].name)}</button></section>` : ''}${styleRow()}<form class="kit" id="f">
     ${topic ? '' : '<label>Topic, if you want one<input class="field" name="topic" maxlength="100"></label><p class="note" id="cut" role="status"></p>'}
     <label>Tell Alien in your own words<textarea class="field tell" name="notes" maxlength="60000" placeholder="I can already ...  I want to learn ..."></textarea></label>
     <p class="note">Say what you can do already, so I skip it. You can paste notes here too.</p>
@@ -340,6 +350,7 @@ function setup(topic, kept = {}, problem) {
     <label>YouTube link<input class="field" name="link" inputmode="url" placeholder="https://www.youtube.com/watch?v="></label><p class="err" id="linkerr" role="alert"></p>
     <p class="err" id="err" role="alert"></p></form><section class="tongue"><button class="btn go big" form="f">Make my lesson</button></section>`, true);
   if (!problem) speak(line);
+  if (ready) $('#readynow').onclick = () => openReady(ready);
   if (!topic) topicBox($('#f [name=topic]'), m => { $('#cut').textContent = m; });
   const list = () => { $('#list').innerHTML = things.map((t, i) => `<span>${esc(t.name)}<button type="button" data-x="${i}" aria-label="Remove ${esc(t.name)}">Remove</button></span>`).join(''); };
   const err = m => { $('#err').textContent = m || ''; };
@@ -367,6 +378,7 @@ function setup(topic, kept = {}, problem) {
 // back: shows the form again, still filled in, with the reason.
 const CAN = { beginner: 'New to this', intermediate: 'You know the basics', advanced: 'You are advanced' };
 async function cook(body, back) {
+  body = { ...body, style: body.style ?? takeStyle() };
   tongue = undefined; setBar(0); app.onclick = null;
   const line = pickOne(['On it! I read what you wrote first.', 'Loading my brain. All three of them!', 'Okay! Let me see what you need.']);
   show(`<div id="talk">${talk(line)}</div><div class="load" role="progressbar" aria-label="Making your lesson"><i></i></div><ol class="stages" id="stages" aria-live="polite"></ol><div class="row mid"><span class="note" id="clock">0 seconds</span><button class="btn line" id="no">Cancel</button></div>`, true); face('thinking');
@@ -374,7 +386,7 @@ async function cook(body, back) {
   const tick = setInterval(() => { if (!here.isConnected) return clearInterval(tick); const n = Math.round((Date.now() - begin) / 1000); $('#clock').textContent = `${n} second${n === 1 ? '' : 's'}`; }, 500);
   $('#no').onclick = () => { stop.abort(); if (back) back({ message: '' }); else home(); }; speak(line);
   const stage = (words, more = '') => { if (!here.isConnected) return; $('#stages').lastElementChild?.classList.add('done'); $('#stages').insertAdjacentHTML('beforeend', `<li>${esc(words)}${more ? `<span>${esc(more)}</span>` : ''}</li>`); };
-  const extra = {};
+  const extra = body.style && !body.images?.length && !body.files?.length && !body.link && (body.notes || '').length < 3000 && body.mode !== 'practice' ? { asked: { topic: body.topic, level: body.level, notes: body.notes, how: body.how, style: body.style } } : {};
   const on = (name, d) => {
     if (name === 'stage') {
       if (d.now === 'read') stage('Reading what you wrote');
@@ -389,10 +401,10 @@ async function cook(body, back) {
     }
     if (name === 'facts') {
       if (d.video) extra.video = { ...d.video, used: d.used };
-      if (d.state === 'none') { extra.unknown = d.named; extra.asked = { topic: body.topic, level: body.level, notes: body.notes }; extra.instead = d.skill; stage(`I found no real tutorial for “${d.named}”`, d.skill ? `I will not make its moves up. First we train: ${d.skill}` : 'I will not make its moves up.'); }
+      if (d.state === 'none') { extra.unknown = d.named; extra.asked = { topic: body.topic, level: body.level, notes: body.notes, style: body.style }; extra.instead = d.skill; stage(`I found no real tutorial for “${d.named}”`, d.skill ? `I will not make its moves up. First we train: ${d.skill}` : 'I will not make its moves up.'); }
     }
     if (name === 'title') {
-      lesson = { id: 'mine-' + Date.now(), title: d.title, kind: d.kind, level: d.level, goal: plan?.goal, named: plan?.named, can: [plan?.goal || d.title], steps: [], ...extra };
+      lesson = { id: 'mine-' + Date.now(), title: d.title, kind: d.kind, level: d.level, goal: plan?.goal, named: plan?.named, can: [plan?.goal || d.title], steps: [], ...extra, ...(d.style && { style: d.style }) };
       if (d.tongue) lesson.tongue = d.tongue;
       making.set(lesson, {});
       store.mine.unshift(lesson); store.mine.splice(30).forEach(o => delete store.progress[o.id]);
@@ -403,7 +415,7 @@ async function cook(body, back) {
       if (!d.i && here.isConnected) teach(lesson, 0);
       making.get(lesson)?.wake?.();
     }
-    if (name === 'done' && lesson) { lesson.can = d.can; if (d.tongue) lesson.tongue = d.tongue; finished(); }
+    if (name === 'done' && lesson) { lesson.can = d.can; if (d.rules) { lesson.rules = d.rules; if (onScreen === lesson && $('#rules')) $('#rules').innerHTML = rulesOf(lesson, prog(lesson.id).step); } if (d.tongue) lesson.tongue = d.tongue; finished(); }
     if (name === 'fix' && lesson?.steps[d.i]) {
       if (d.step.tool && window.Practice) toolOf(d.step, lesson);
       lesson.steps[d.i] = d.step;
@@ -439,6 +451,7 @@ const cubeFacts = s => s.cube || s.helper ? `Learner's cube, yellow always up an
 // instead: a new step could not be made, so say why and show another ready-made way.
 function teach(lesson, i, detour, instead) {
   if (!detour && !lesson.steps[i]) return soon(lesson, i);
+  if (lesson.style) return teachStyled(lesson, i, detour);
   // Only the ways this step has. "Draw it" is there when a drawing helps, and a lesson never starts with it.
   const s = detour || lesson.steps[i], p = prog(lesson.id), seen = new Set(), ways = Learner.order(store.me).filter(w => s[w]), start = detour ? 'say' : ways.find(w => w !== 'draw'); let way = start, picked = false;
   p.step = i; onScreen = lesson; save(); setBar(stepsOf(lesson), i); app.onclick = null; tongue = lesson.tongue;
@@ -562,7 +575,7 @@ const toolOf = (s, lesson) => {
     let why = ''; const tool = await Practice.ready(s.tool, w => { why = w; });
     if (tool || !why || !lesson || !hasKey || s.mended) return tool;
     try {
-      const { step } = await api('mend', { step: { ...s, pic: undefined }, why, lesson: lesson.title, plan: { kind: lesson.kind, level: lesson.level, goal: lesson.goal || lesson.title, named: lesson.named } });
+      const { step } = await api('mend', { step: { ...s, pic: undefined }, why, lesson: lesson.title, plan: { kind: lesson.kind, level: lesson.level, goal: lesson.goal || lesson.title, named: lesson.named, style: lesson.style } });
       step.mended = true; const i = lesson.steps.indexOf(s); if (i < 0) return null;
       const good = await toolOf(step, lesson); if (!good) return null;
       lesson.steps[i] = step; save(); return { now: step };
@@ -574,7 +587,7 @@ const toolOf = (s, lesson) => {
 // ---------- a lesson that is still being written ----------
 let onScreen = null;        // the lesson the learner is in
 const making = new Map();   // lesson -> { wake } while more steps are on their way
-const stepsOf = lesson => Math.max(lesson.steps.length, making.has(lesson) ? 4 : 0);
+const stepsOf = lesson => Math.max(lesson.steps.length, making.has(lesson) ? Styles.ALL[lesson.style]?.steps || 4 : 0);
 // The learner was faster than the AI.
 function soon(lesson, i) {
   if (!making.has(lesson)) return lesson.steps.length ? win(lesson) : home();
@@ -602,22 +615,24 @@ function extras(lesson, i, detour) {
 }
 
 async function mixUp(lesson, i, s, picked, way) {
-  const back = () => { teach(lesson, i); $('#stuck').click(); }, sorry = why => teach(lesson, i, undefined, { way, why });
+  if (lesson.style && !hasKey) return teach(lesson, i);   // a ready lesson has nothing newer than the step itself
+  const back = () => { teach(lesson, i); if (!lesson.style) $('#stuck').click(); }, sorry = why => { teach(lesson, i, undefined, { way, why }); if (lesson.style) $('#askerr').textContent = why; };
   if (!hasKey) return sorry('I need an AI key to build a new step. Paste one in Settings.');
   const line = 'I see what happened there! Building you a new angle!';
   show(`${talk(line)}<div class="load" role="progressbar" aria-label="Making a new step"><i></i></div><div class="row mid"><button class="btn line" id="no">Show me the old one again</button></div>`, true); face('thinking');
   const here = $('.load'); $('#no').onclick = back; app.onclick = null; speak(line);
   try {
-    const d = await api('fix', { lesson: lesson.title, step: { ...s, kind: lesson.kind, pic: undefined }, extra: cubeFacts(s), picked, right: s.check.options[s.check.answer], learner: aboutMe() });
+    const d = await api('fix', { lesson: lesson.title, step: { ...s, say: s.say || s.lines?.join(' '), kind: lesson.kind, style: lesson.style, pic: undefined }, extra: cubeFacts(s), picked, right: s.check.options[s.check.answer], learner: aboutMe() });
     if (here.isConnected) teach(lesson, i, { ...d, cube: s.cube, ...(s.art && { art: s.art, draw: s.draw }) });
   } catch (e) { if (here.isConnected) sorry(e.message); }
 }
 
 // One question. Calls right() after a correct answer. missed() runs once on the first wrong one.
-function question(c, { missed, right, after, retry, lead }) {
+// aloud: also read the choices, for a lesson that is only heard.
+function question(c, { missed, right, after, retry, lead, aloud }) {
   let wrong = false;
   show(`${talk(c.q, lead)}<section class="answers${c.options.every(o => o.length <= 14) ? ' short' : ''}">${c.options.map((o, k) => `<button class="btn" data-o="${k}">${esc(o)}</button>`).join('')}</section><div id="fb" hidden></div>`, true);
-  speak(c.q); const tell = html => { const f = $('#fb'); f.hidden = false; f.className = 'tongue'; f.innerHTML = html; };
+  speak(aloud ? `${c.q} ${c.options.map((o, k) => `${'ABCD'[k] || k + 1}: ${o.replace(/[.!?]$/, '')}.`).join(' ')}` : c.q); const tell = html => { const f = $('#fb'); f.hidden = false; f.className = 'tongue'; f.innerHTML = html; };
   app.onclick = e => {
     const b = e.target.closest('[data-o]'); if (!b || b.disabled) return;
     if (+b.dataset.o === c.answer) {
@@ -641,11 +656,11 @@ function check(lesson, i, way = 'say', detour) {
   const p = prog(lesson.id), last = i + 1 >= stepsOf(lesson), s = detour || lesson.steps[i], c = s.check; setBar(stepsOf(lesson), i); tongue = lesson.tongue;
   question(c, {
     missed: picked => {
-      streak = 0; if (Learner.first(p, c.q)) Learner.record(store.me, way, false); Learner.miss(store.me, { lesson: lesson.title, q: c.q, picked, right: c.options[c.answer] });
+      streak = 0; if (Learner.first(p, c.q) && !lesson.style) Learner.record(store.me, way, false); Learner.miss(store.me, { lesson: lesson.title, q: c.q, picked, right: c.options[c.answer] });
       if (!p.missed.includes(i)) p.missed.push(i); save();
     },
     right: wrong => {
-      if (Learner.first(p, c.q) && !wrong) { streak++; Learner.record(store.me, way, true); }
+      if (Learner.first(p, c.q) && !wrong) { streak++; if (!lesson.style) Learner.record(store.me, way, true); }
       if (!detour) p.step = last ? i : i + 1;
       save();
       // Three in a row: offer to prove the next step without the talking.
@@ -653,7 +668,7 @@ function check(lesson, i, way = 'say', detour) {
     },
     after: detour ? 'Back to the one that got me' : last ? 'Finish!' : 'Next step',
     retry: picked => mixUp(lesson, i, s, picked, way),
-    lead: 'One quick question before you move on.',
+    lead: 'One quick question before you move on.', aloud: lesson.style === 'audio',
   })(() => detour ? check(lesson, i, way) : last ? win(lesson) : teach(lesson, i + 1));
 }
 function rematch() {
@@ -666,14 +681,17 @@ function rematch() {
 }
 async function win(lesson) {
   const p = prog(lesson.id); p.done = true; p.step = 0; p.seen = []; save(); setBar(0); tongue = lesson.tongue;
-  const at = Roux.lessons.indexOf(lesson), next = at >= 0 ? Roux.lessons[at + 1] : null, line = 'YOU DID THAT!';
+  const at = Roux.lessons.indexOf(lesson), next = at >= 0 ? Roux.lessons[at + 1] : null, line = 'YOU DID THAT!', clips = !lesson.style;   // a lesson in a style ends with only what it needs
   // The app can not see the real cube, so it asks instead of claiming.
-  show(`${talk(line, `${lesson.title}: lesson finished.`, true)}<section class="tv" id="tv"></section>
-    <section><h2>${at >= 0 ? 'Can your real cube do this now?' : 'What you can do now'}</h2><ul class="can">${lesson.can.map(c => `<li>${esc(c)}</li>`).join('')}</ul></section>
+  show(`${talk(line, `${lesson.title}: lesson finished.`, true)}${clips ? '<section class="tv" id="tv"></section>' : ''}
+    <section><h2>${at >= 0 ? 'Can your real cube do this now?' : 'What you can do now'}</h2><ul class="can">${lesson.can.map(c => `<li>${esc(c)}</li>`).join('')}</ul></section>${lesson.rules?.length ? rulesOf(lesson, lesson.steps.length - 1) : ''}
+    ${lesson.style && otherStyles(lesson).length ? `<section><h3 class="mid-text">Want it another way?</h3>${styleSwitch(lesson)}</section>` : ''}
     <section class="tongue">${dueIn(lesson).length ? '<button class="btn" id="re">Rematch what got you</button>' : ''}${next ? `<button class="btn go big" id="nx">Next: ${esc(next.title)}</button>` : ''}<button class="btn" id="h">Learn something else</button></section>`, true);
   face('party'); app.onclick = null;
   if (dueIn(lesson).length) $('#re').onclick = rematch;
   if (next) $('#nx').onclick = () => teach(next, prog(next.id).step); $('#h').onclick = home;
+  if ($('#switch')) $('#switch').onclick = e => { const id = e.target.closest('[data-to]')?.dataset.to; if (id) switchTo(lesson, id); };
+  if (!clips) return speak('You did that! That was all you! I am so proud I could explode!');
   const tv = $('#tv'); tv.innerHTML = `<h3>A victory clip from Witty Alien’s channel</h3><div class="screen">${LOADING}</div>`;
   loadYT().catch(() => tv.remove());   // known to fail: take the whole block away, do not wait for Alien to finish
   await speak('You did that! That was all you! I am so proud I could explode!');
@@ -808,6 +826,6 @@ function voicePart(problem = '') {
 }
 const soundLabel = () => { $('#sound').textContent = store.sound ? 'Sound on' : 'Sound off'; $('#sound').setAttribute('aria-pressed', store.sound); };
 $('#sound').onclick = () => { store.sound = !store.sound; save(); soundLabel(); if (!store.sound) { hush(); window.Sound?.stop(); } };
-$('#settings').onclick = () => settings(); $('#home').onclick = home;
+$('#settings').onclick = () => settings(); $('#style').onclick = styleDialog; $('#home').onclick = home;
 soundLabel(); home();
 (window.Pages ? Pages.status() : fetch('/api/status').then(r => r.json())).then(d => { hasKey = d.key; voice = d.voice; }).catch(() => {});
