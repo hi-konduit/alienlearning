@@ -151,7 +151,8 @@ def clean_tool(tool, allowed=lesson.TOOLS):
 
 def headline(v):
     """A step's title. The bar already says which step it is."""
-    return words(re.sub(r"^\s*step \d+\s*[:.–-]\s*(?=\S)", "", words(v), flags=re.I), 60)
+    v = re.sub(r"^\s*step \d+\s*[:.–-]\s*(?=\S)", "", words(v), flags=re.I)
+    return words(v.split(": ")[0] if len(v) > 60 else v, 60)  # "Em: middle finger on string 5 at fret 2, ring finger on ..." is the whole stage
 
 
 def clean_step(s, style="", show=None, later=False):

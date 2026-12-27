@@ -46,7 +46,7 @@ function makePages(P, win = {}) {
   // A practice tool is only data. The page checks it with the tool's own code (PRACTICE.md) and leaves out what does not work.
   const cleanTool = (tool, allowed) => (isObj(tool) && allowed.includes(tool.type) && jd(tool).length <= 9000 ? tool : null);
   // One step, tidy. With a style: only the parts that style shows, whatever else the AI wrote.
-  const headline = v => words(words(v).replace(/^\s*step \d+\s*[:.–-]\s*(?=\S)/i, ''), 60);  // the bar already says which step it is
+  const headline = v => { const s = words(v).replace(/^\s*step \d+\s*[:.–-]\s*(?=\S)/i, ''); return words(Array.from(s).length > 60 ? s.split(': ')[0] : s, 60); };  // the bar already says which step it is, and a whole stage keeps only its name
   function cleanStep(s, style = '', show = null) {
     obj(s);
     if (style) return cleanStyled(s, style, show || {});

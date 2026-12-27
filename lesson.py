@@ -822,6 +822,7 @@ This step: @@stage@@.
              "creative": "The learner makes something real.\n", "knowledge": "Say what really happens and what causes it, one level below what everybody sees.\n"},
     "heat": "Right for sure: only heat flows, never cold. Fast particles of the hot thing hit slow ones of the cold thing and share their speed at random. There are far more ways to spread energy out than to gather it, so it practically never goes back.\n",
     "chess": "\"say\" is a puzzle: it names the idea to look for, never the move that solves it.\n",
+    "puzzle": "This is a puzzle for a strong player, who wants to find it alone. \"title\" is \"Puzzle {n}: White to move\". \"say\" only asks what White can win here. \"do\" tells them to set it up, find the whole line, and only then press Next move. \"title\", \"say\" and \"do\" never name the trick, a move, or a piece that is given up.\n",
 }
 
 
@@ -847,10 +848,10 @@ def small_prompt(w, route, facts, had=()):
     before = "; ".join(f"{s['title']}: {s.get('say') or ' '.join(s.get('lines') or [])}"[:220] for s in had)
     about = " ".join(plain(f"{w['topic']} {route['goal']}"))
     tip = SMALL["heat"] if kind == "knowledge" and re.search(r"\b(heat|thermodynamics|entropy)\b", about) else ""
-    chess = SMALL["chess"] if (facts or {}).get("state") == "project" and '"fen": ' in facts["project"]["facts"] else ""
+    chess = (SMALL["puzzle"].replace("{n}", str(i + 1)) if route["level"] == "advanced" else SMALL["chess"]) if (facts or {}).get("state") == "project" and '"fen": ' in facts["project"]["facts"] else ""
     end = ', "can": ["3 things the learner can do now, each starts with a verb"]' + (RULES_FIELD if style == "hands" else "") if i + 1 == n else ""
     known = stage_facts(route, facts, i).strip()
-    step = step_shape(kind, style, route.get("bare"), True).rsplit(" (every step", 1)[0]
+    step = step_shape(kind, style, route.get("bare"), True).rsplit(" (every step", 1)[0].replace(", as a dare", "")  # it started every step with "Dare you:"
     if chess and (row := re.search(r'"fen": "([^"]+)", line: (.+?)\. Why', known)) and known.count('"fen": ') == 1:  # the position is copied here, not by the AI
         line = ", ".join(f'{{"move": "{m}", "why": "one short reason"}}' for m in row[2].split())
         step = re.sub(r'"tool": .*', lambda _: f'"tool": {{"type": "chess", "side": "white", "fen": "{row[1]}", "line": [{line}]}}}}', step, flags=re.S)

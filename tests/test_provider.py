@@ -185,6 +185,7 @@ class DeepAI(Clean):
             tool = json.loads(re.search(r'"tool": (.*)\}\](?:, "can".*)?\}$', chess, re.S)[1])
             self.assertEqual([tool["fen"], " ".join(m["move"] for m in tool["line"])], [row[2], row[3]])
             self.assertEqual(chess.count(row[2]), 2)
+            self.assertIn(f"Puzzle {n + 1}: White to move", chess); self.assertNotIn("as a dare", chess)
 
     def test_a_wrong_question_is_made_again_and_the_step_stays(self):
         from test_styles import everything, full

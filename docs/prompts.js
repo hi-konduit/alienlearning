@@ -1053,7 +1053,7 @@ window.PROMPTS = {
     "stages": [
      "beginner"
     ],
-    "facts": "Piano chords for a pop song, stage by stage, right for sure. Right hand only, always fingers 1, 3 and 5: thumb, middle finger and little finger. All white keys, with one white key skipped between two fingers. The page draws the keys, their names and the finger numbers, so \"say\" is one short dare about the new thing of its stage and never a list of all this.\n1. C: C, E and G, thumb on middle C, pressed together.\n2. C to G: the G chord is G, B and D, thumb on the G below middle C. The hand keeps its shape and moves to the left.\n3. Am: A, C and E, thumb on the A below middle C. It is a minor chord, and it sounds sadder.\n4. F: F, A and C, thumb on the F above middle C.\n5. The loop: C, G, Am, F, four slow beats on each, then again from C. Many pop songs use it. Nothing new to learn: only the changes.\n",
+    "facts": "Piano chords for a pop song, stage by stage, right for sure. Right hand only, always fingers 1, 3 and 5: thumb, middle finger and little finger. All white keys, with one white key skipped between two fingers. The page draws the keys, their names and the finger numbers, so \"say\" is one short sentence about the new thing of its stage and never a list of all this.\n1. C: C, E and G, thumb on middle C, pressed together.\n2. C to G: the G chord is G, B and D, thumb on the G below middle C. The hand keeps its shape and moves to the left.\n3. Am: A, C and E, thumb on the A below middle C. It is a minor chord, and it sounds sadder.\n4. F: F, A and C, thumb on the F below middle C, two white keys left of the A.\n5. The loop: C, G, Am, F, four slow beats on each, then again from C. Many pop songs use it. Nothing new to learn: only the changes.\n",
     "parts": [
      "C",
      "From C to G",
@@ -1166,9 +1166,9 @@ window.PROMPTS = {
       "tool": {
        "type": "piano",
        "notes": [
-        "F4",
-        "A4",
-        "C5"
+        "F3",
+        "A3",
+        "C4"
        ],
        "how": "together",
        "fingers": [
@@ -1215,9 +1215,9 @@ window.PROMPTS = {
          "E4"
         ],
         [
-         "F4",
-         "A4",
-         "C5"
+         "F3",
+         "A3",
+         "C4"
         ]
        ]
       },

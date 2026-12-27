@@ -262,6 +262,10 @@ class Server(unittest.TestCase):
             self.assertEqual(c["options"][c["answer"]], "c"); spots.add(c["answer"])
         self.assertEqual(spots, {0, 1, 2, 3})
 
+    def test_a_title_is_the_name_of_its_stage(self):
+        for title, want in (("Em: middle finger on string 5 at fret 2, ring finger on string 4 at fret 2", "Em"), ("The loop: G, D, Em, C", "The loop: G, D, Em, C"), ("Step 2: Fold it", "Fold it")):
+            self.assertEqual(server.clean_step({**STEP, "title": title})["title"], want)
+
     def test_a_long_text_ends_after_a_whole_part(self):
         for say, want in (("Short one", "Short one"), ("Take it. Turn it. " + "word " * 80, "Take it. Turn it."), ("Join the pair - then put it in, " + "where U means " * 30, "Join the pair - then put it in.")):
             self.assertEqual(server.clean_step({**STEP, "say": say}, "hands")["say"], want)

@@ -141,11 +141,11 @@ GUITAR = """First guitar chords, stage by stage, right for sure. String 1 is the
 4. D: index finger on string 3 at fret 2, middle finger on string 1 at fret 2, ring finger on string 2 at fret 3. Strum from string 4, strings 5 and 6 stay silent.
 5. The loop: G, D, Em, C, four slow strums on each, then again from G. Nothing new to learn: only the changes.
 """
-PIANO = """Piano chords for a pop song, stage by stage, right for sure. Right hand only, always fingers 1, 3 and 5: thumb, middle finger and little finger. All white keys, with one white key skipped between two fingers. The page draws the keys, their names and the finger numbers, so "say" is one short dare about the new thing of its stage and never a list of all this.
+PIANO = """Piano chords for a pop song, stage by stage, right for sure. Right hand only, always fingers 1, 3 and 5: thumb, middle finger and little finger. All white keys, with one white key skipped between two fingers. The page draws the keys, their names and the finger numbers, so "say" is one short sentence about the new thing of its stage and never a list of all this.
 1. C: C, E and G, thumb on middle C, pressed together.
 2. C to G: the G chord is G, B and D, thumb on the G below middle C. The hand keeps its shape and moves to the left.
 3. Am: A, C and E, thumb on the A below middle C. It is a minor chord, and it sounds sadder.
-4. F: F, A and C, thumb on the F above middle C.
+4. F: F, A and C, thumb on the F below middle C, two white keys left of the A.
 5. The loop: C, G, Am, F, four slow beats on each, then again from C. Many pop songs use it. Nothing new to learn: only the changes.
 """
 GUITAR_ASKS = [
@@ -202,7 +202,7 @@ def frets(*chords):
     return {"tool": {"type": "fretboard", "instrument": "guitar", "chords": list(chords)}}
 
 
-HAND = {"C": ["C4", "E4", "G4"], "G": ["G3", "B3", "D4"], "Am": ["A3", "C4", "E4"], "F": ["F4", "A4", "C5"]}
+HAND = {"C": ["C4", "E4", "G4"], "G": ["G3", "B3", "D4"], "Am": ["A3", "C4", "E4"], "F": ["F3", "A3", "C4"]}
 
 
 def keys(*names):
