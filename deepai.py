@@ -36,7 +36,7 @@ SIZES = [(8, "a few words"), (14, "a short phrase"), (30, "one short sentence"),
 
 
 # These words make a model without a switch for thinking think for minutes.
-DROP = re.compile(r"Work things out before you write them down\. | Check each one before you write it\.|Think first: what does a person .*? Change the plan where it is weak\. ")
+DROP = re.compile(r"Work things out before you write them down\. | Check each one before you write it\.| Work out each answer twice\.|Think first: what does a person .*? Change the plan where it is weak\. ")
 
 
 def loose(s):

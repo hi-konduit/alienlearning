@@ -30,12 +30,13 @@ function makePages(P, win = {}) {
     const found = [...new Set(t.words.filter(w => typeof w === 'string').map(w => w.trim()).filter(w => w && w.length <= 80))].slice(0, 80);
     return found.length && /^[a-z]{2,3}(-[a-z0-9]{2,4})?$/.test(lang) && lang.split('-')[0] !== 'en' ? { lang, words: found } : null;
   }
+  const sentence = s => (/^([a-z]{2}|a )/.test(s) ? s[0].toUpperCase() + s.slice(1) : s) + (/[A-Za-z0-9]$/.test(s) ? '.' : '');  // "r" and "e4" keep their small letter
   // A question with its options mixed, and the reason against each wrong one.
   function cleanCheck(check) {
     const c = obj(check), options = arr(c.options).map(o => words(String(o), 160)), right = options[c.answer];
     if (!Number.isInteger(c.answer) || right === undefined || options.length < 3 || new Set(options).size !== options.length) throw bad();
     // One line per wrong option that names the mistake. A step without them is still good.
-    const nope = new Map(Array.isArray(c.nope) && c.nope.length === options.length ? options.map((o, i) => [o, cut(str(c.nope[i]), 200)]) : []);
+    const nope = new Map(Array.isArray(c.nope) && c.nope.length === options.length ? options.map((o, i) => [o, sentence(cut(str(c.nope[i]), 200))]) : []);
     // The AI likes to put the right answer first. Mix them, so the spot gives nothing away.
     for (let i = options.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [options[i], options[j]] = [options[j], options[i]]; }
     const out = { q: words(c.q, 300), options, answer: options.indexOf(right), why: words(c.why, 400) };
@@ -45,20 +46,42 @@ function makePages(P, win = {}) {
   // A practice tool is only data. The page checks it with the tool's own code (PRACTICE.md) and leaves out what does not work.
   const cleanTool = (tool, allowed) => (isObj(tool) && allowed.includes(tool.type) && jd(tool).length <= 9000 ? tool : null);
   // One step, tidy. With a style: only the parts that style shows, whatever else the AI wrote.
+  const headline = v => words(words(v).replace(/^\s*step \d+\s*[:.–-]\s*(?=\S)/i, ''), 60);  // the bar already says which step it is
   function cleanStep(s, style = '', show = null) {
     obj(s);
     if (style) return cleanStyled(s, style, show || {});
-    const out = { title: words(s.title, 60), say: words(s.say), do: words(s.do), ...Object.fromEntries(WAYS.filter(w => w !== 'draw' || s.draw).map(w => [w, words(s[w])])), check: cleanCheck(s.check) };
+    const out = { title: headline(s.title), say: words(s.say), do: words(s.do), ...Object.fromEntries(WAYS.filter(w => w !== 'draw' || s.draw).map(w => [w, words(s[w])])), check: cleanCheck(s.check) };
     const moves = cleanMoves(s.moves), tool = cleanTool(s.tool, P.LESSON.TOOLS);
     if (moves) out.moves = moves;
     if (tool) out.tool = tool;
     return out;
   }
+  // At most so many letters, and never half a sentence: it ends after the last whole one, or else after the last whole part.
+  function whole(v, most) {
+    const s = words(v, 5000), a = Array.from(s); if (a.length <= most) return s;
+    const head = n => a.slice(0, n).join(''), ends = [...head(most + 1).matchAll(/[.!?](?=\s)/g)].map(m => m.index + 1), all = ends.length ? ends : [...head(most).matchAll(/[,;:]? [-–] |[,;:] /g)].map(m => m.index);
+    return all.length ? sentence(head(most + 1).slice(0, all.at(-1)).trim()) : head(most);
+  }
   const SAY = { hands: 300, visual: 240, memorize: 300 };
+  function pitch(n) { const m = typeof n === 'string' && n.match(/^([A-G])([#b]*)(\d)$/); return m ? { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + m[2].split('#').length - m[2].split('b').length + 12 * m[3] : null; }
+  // A chord with finger numbers that no hand can reach (C3 E4 G4) gets its low note up to the others, in the tool and in the words.
+  function oneHand(step) {
+    const tool = step.tool || {}, chords = tool.chords || (tool.how === 'together' ? [tool.notes] : []), up = {};
+    if (tool.type !== 'piano' || !Array.isArray(chords) || !(tool.fingers || /\bfingers?\b/.test(step.do || ''))) return;
+    for (const c of chords) if (Array.isArray(c) && c.length >= 3 && c.length <= 4 && c.every(n => pitch(n) !== null)) {
+      const gap = pitch(c[1]) - pitch(c[0]);
+      if (gap > 12 && gap < 20 && pitch(c.at(-1)) - pitch(c[1]) < 12) { const old = c[0]; up[old] = c[0] = old.slice(0, -1) + (Number(old.at(-1)) + 1); }
+    }
+    for (const k of Object.keys(up)) if (chords.some(c => Array.isArray(c) && c.includes(k))) delete up[k];
+    if (!Object.keys(up).length) return;
+    const now = s => s.replace(/(?<![A-Za-z#])[A-G][#b]?\d(?!\d)/g, n => up[n] || n);
+    for (const f of ['say', 'do']) if (f in step) step[f] = now(step[f]);
+    if (step.check) step.check = { ...step.check, q: now(step.check.q), why: now(step.check.why) };
+  }
   // show: what the page draws in this step (projects.py).
   function cleanStyled(s, style, show) {
-    const S = P.LESSON.STYLES[style], has = f => S.fields.includes(f), out = { title: words(s.title, 60) };
-    if (has('say')) out.say = words(s.say, SAY[style]);
+    const S = P.LESSON.STYLES[style], has = f => S.fields.includes(f), out = { title: headline(s.title) };
+    if (has('say')) out.say = whole(s.say, SAY[style]);
     if (has('do')) out.do = words(s.do, 600);
     if (has('lines')) {
       out.lines = arr(s.lines).map(x => words(x, 320));
@@ -72,6 +95,7 @@ function makePages(P, win = {}) {
     const drawn = Object.keys(show).length > 0;
     if ('cube' in show || drawn && style === 'visual') { delete out.tool; delete out.moves; }  // one picture is enough, and this one is right
     for (const k of Object.keys(show)) if (k !== 'check') out[k] = show[k];
+    oneHand(out);
     if (['visual', 'memorize'].includes(style) && !drawn && !out.tool && !out.moves) throw bad();  // this style is nothing without its tool
     return out;
   }
@@ -383,7 +407,7 @@ function makePages(P, win = {}) {
     let parts = own ? [] : route.parts, shows = [];
     if (project?.parts.length && !own && project.stages.includes(route.level) && !project.but.some(b => said.includes(b))) { ({ parts } = project); shows = ['hands', 'visual'].includes(style) ? project.show : []; }
     const total = Math.max(base, Math.min(parts.length, project?.most ?? L.MOST, style === 'memorize' ? 5 : L.MOST));
-    return { ...route, total, parts: parts.length > base ? parts : [], shows, bare: shows.length > 0 && ('cube' in shows[0] || style === 'visual') };
+    return { ...route, total, parts: parts.length > base ? parts : [], shows, bare: shows.length > 0 && ('cube' in shows[0] || style === 'visual'), asked: shows.length > 0 && 'check' in shows[0] };
   }
   const strategyFacts = (route, ...said) => {
     const o = route.kind === 'strategy' && openingOf(route.named, ...said); if (o) return { state: 'opening', opening: o };
@@ -501,11 +525,11 @@ function makePages(P, win = {}) {
   }
   // The plan of a thing that projects.py knows from start to end.
   const readyPlan = route => route.parts.slice(1).map((p, i) => { const { alg } = route.shows[i + 1].cube || {}; return `Step ${i + 2}: ${p}.${alg ? ` The page turns a cube there and plays ${alg}.` : ''}`; });
-  const styleRules = style => (style ? '\n' + L.STYLES[style].rules : ''), shapeOf = (kind, style, bare) => L.SHAPES[style ? `${kind}:${style}${bare ? ':bare' : ''}` : kind];
+  const styleRules = style => (style ? '\n' + L.STYLES[style].rules : ''), shapeOf = (kind, style, bare, asked) => L.SHAPES[style ? `${kind}:${style}${bare ? ':bare' : ''}${asked ? ':asked' : ''}` : kind];
   // The same rules without the sentences about fields or tools that this style does not have.
-  function trim(words, kind, style, bare = false) {
+  function trim(words, kind, style, bare = false, asked = false) {
     if (!style) return words;
-    const gone = new Set(L.STYLES[style][bare ? 'bare' : 'gone'][kind]), out = [];
+    const gone = new Set(L.STYLES[style][bare ? 'bare' : 'gone'][kind].concat(asked ? ['check'] : [])), out = [];
     for (const line of words.replaceAll('Fill in only its data:', 'Fill in only the data of "tool":').split('\n')) {
       if (line.startsWith('- A language:') && gone.has('speak') || line.startsWith('- The wrong options') && gone.has('check')) continue;
       const kept = line.split(/(?<=[.!?]) (?=[A-Z"])/).filter(s => ![...s.matchAll(/"(\w+)"/g)].some(m => gone.has(m[1])) && !(gone.has('tool') && /\btools?\b/.test(s)));
@@ -515,17 +539,17 @@ function makePages(P, win = {}) {
   }
   // had: the steps the learner already has. Then this asks for the others.
   function lessonPrompt(w, route, facts, source, pics, had = [], steps = [], most = 0) {
-    const B = L.LESSON, talk = route.kind === 'knowledge', style = route.style || '', { bare } = route;
+    const B = L.LESSON, talk = route.kind === 'knowledge', style = route.style || '', { bare, asked } = route;
     return fill(trim(B.head + (route.knows.length ? B.knows : '') + (w.notes && ['about_me', 'both'].includes(route.notes_are) ? B.notes : '') + (w.learner ? B.learner : '') + (w.practice ? B.practice : '')
-      + (source || pics ? B.material : '') + '@@facts@@' + B.tail.replace('@@part@@', () => B[had.length ? 'rest' : route.shows?.length ? 'known' : 'first']), route.kind, style, bare), { ...countWords(route), style_rules: styleRules(style), rules_field: style === 'hands' ? L.RULES_FIELD : '', topic: w.topic || 'whatever the material below is about', goal: route.goal, level: route.level, level_rule: L.LEVEL_RULES[route.level],
-      knows: route.knows.join('; '), notes: cut(w.notes, 3000), learner: w.learner, material: cut(source, 120000), facts: factsPart(route, facts), kind_rules: trim(L.KINDS[route.kind].rules, route.kind, style, bare),
-      tongue: talk ? L.TONGUE : '', tongue_field: talk ? '"tongue": {"lang": "...", "words": ["..."]}, ' : '', step: shapeOf(route.kind, style, bare), had: jd(had), missing: had.length ? missing(had.length, most || totalOf(route)) : '', plan: steps.join(' / ') || 'none' });
+      + (source || pics ? B.material : '') + '@@facts@@' + B.tail.replace('@@part@@', () => B[had.length ? 'rest' : route.shows?.length ? 'known' : 'first']), route.kind, style, bare, asked), { ...countWords(route), style_rules: trim(styleRules(style), route.kind, style, bare, asked), rules_field: style === 'hands' ? L.RULES_FIELD : '', topic: w.topic || 'whatever the material below is about', goal: route.goal, level: route.level, level_rule: L.LEVEL_RULES[route.level],
+      knows: route.knows.join('; '), notes: cut(w.notes, 3000), learner: w.learner, material: cut(source, 120000), facts: factsPart(route, facts), kind_rules: asked ? '' : trim(L.KINDS[route.kind].rules, route.kind, style, bare),
+      tongue: talk ? L.TONGUE : '', tongue_field: talk ? '"tongue": {"lang": "...", "words": ["..."]}, ' : '', step: shapeOf(route.kind, style, bare, asked), had: jd(had), missing: had.length ? missing(had.length, most || totalOf(route)) : '', plan: steps.join(' / ') || 'none' });
   }
   const checkPrompt = (route, facts, steps, i, known) => lookPrompt(L.CHECK, route, facts, steps, i, known), findPrompt = (route, facts, steps, i) => lookPrompt(L.FIND, route, facts, steps, i);
   // The mistakes of an answer to findPrompt, in words for the one who repairs them, or ''.
   const found = d => (Array.isArray(d.mistakes) ? d.mistakes : []).filter(isObj).slice(0, 4).map(m => [m.quote, m.truth].map(x => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim())).filter(m => m[1]).map(([q, truth]) => `"${cut(q, 200)}": ${cut(truth, 300)}`).join(' / ');
   const planPrompt = (route, facts, notes, had) => fill(L.PLAN, { ...countWords(route), style_rules: styleRules(route.style), hobby: route.hobby || route.goal, goal: route.goal, level: route.level, level_rule: L.LEVEL_RULES[route.level], knows: route.knows.join('; ') || 'nothing said',
-    notes: cut(notes, 3000) || 'none', facts: factsPart(route, facts), had: jd(had), kind_rules: trim(L.KINDS[route.kind].rules, route.kind, route.style, route.bare) });
+    notes: cut(notes, 3000) || 'none', facts: factsPart(route, facts), had: jd(had), kind_rules: trim(L.KINDS[route.kind].rules, route.kind, route.style, route.bare, route.asked) });
   // The rows of an answer to planPrompt, one for each step that is still to come, in words for the writer, or [].
   function planned(d, need = 3) {
     const word = (v, most) => cut((typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim(), most);
@@ -534,7 +558,7 @@ function makePages(P, win = {}) {
   }
   function lookPrompt(prompt, route, facts, steps, i, known) {
     return fill(prompt, { goal: route.goal, level: route.level, level_rule: L.LEVEL_RULES[route.level], facts: factsPart(route, facts), before: jd(steps.slice(0, i).map(s => Object.fromEntries(['title', 'do'].filter(k => k in s).map(k => [k, s[k]])))),
-      step: jd(steps[i]), known: known ? `Surely wrong: ${known.replace(/\.+$/, '')}. Repair that.` : '', board: board(steps[i])[1] ? `The rules of chess, by a computer, so this is true: ${board(steps[i])[1]}\n` : '', knows: `${route.knows.length ? ` Also wrong: teaching something they can already do: ${route.knows.join('; ')}.` : ''}${route.level === 'beginner' ? '' : L.TOO_EASY}`, shape: shapeOf(route.kind, route.style, route.bare) });
+      step: jd(steps[i]), known: known ? `Surely wrong: ${known.replace(/\.+$/, '')}. Repair that.` : '', board: board(steps[i])[1] ? `The rules of chess, by a computer, so this is true: ${board(steps[i])[1]}\n` : '', knows: `${route.knows.length ? ` Also wrong: teaching something they can already do: ${route.knows.join('; ')}.` : ''}${route.level === 'beginner' ? '' : L.TOO_EASY}`, shape: shapeOf(route.kind, route.style, route.bare, route.asked) });
   }
   // What is surely wrong with a step, or ''. The page checks the tool itself more closely.
   function problem(step, kind, style = '') {
@@ -673,7 +697,7 @@ function makePages(P, win = {}) {
     const can = (Array.isArray(whole.can) ? whole.can : []).filter(c => typeof c === 'string' && c.trim()).map(c => cut(c.trim(), 140)).slice(0, 3), also = cleanTongue(whole.tongue);
     tongue = tongue && also ? cleanTongue({ lang: tongue.lang, words: [...tongue.words, ...also.words] }) : tongue || also;
     const rules = (style === 'hands' && Array.isArray(whole.rules) ? whole.rules : []).filter(x => typeof x === 'string' && x.trim()).map(x => cut(x.trim(), 140)).slice(0, 3);
-    tell('done', { can: can.length ? can : [cut(route.goal, 140)], ...(rules.length && { rules }), ...(tongue && { tongue }), seconds: secs() });
+    tell('done', { can: can.length ? can : [cut(route.goal.replace(/^(to )?be able to /i, ''), 140)], ...(rules.length && { rules }), ...(tongue && { tongue }), seconds: secs() });
     await Promise.all(checks.map(c => c.then(f => f && tell('fix', f))));
   }
   // The whole lesson at once.

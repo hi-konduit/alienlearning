@@ -21,7 +21,7 @@ CRANE = """The classic origami crane, stage by stage. This is right for sure: us
 Paper of about 15 cm (6 inches) is easy to fold. Sharp creases and corners that meet exactly matter most in stages 1 and 2.
 """
 
-GRIP = """Hold it with yellow on top, green in front, red on the left, orange on the right, blue behind and white below. The page draws the cube for each step itself, so do not write "moves". The page also has its own question for each step, so keep "check" very short. Do not describe other colours. Never turn the whole cube over in a task or a question, and never ask where things are when somebody holds it another way."""
+GRIP = """Hold it with yellow on top, green in front, red on the left, orange on the right, blue behind and white below. Say how to hold it in step 1 only, and explain each new move letter in a few words. The page draws the cube for each step itself, so do not write "moves". Do not describe other colours. Never turn the whole cube over in a task or a question, and never ask where things are when somebody holds it another way."""
 
 BLOCK = """The first block of the Roux method, right for sure. """ + GRIP + """
 The first block is 1 wide, 2 tall and 3 long: the bottom two rows of the red (left) side. It has the red centre and 5 pieces: the red-white edge, the white-red-blue corner with the red-blue edge (the back pair), and the white-red-green corner with the red-green edge (the front pair). The top layer does not matter yet.
@@ -79,10 +79,28 @@ LEFT = {"view": "left"}
 
 
 def ask(q, right, why, *wrong):
-    """A question for a cube step, written by hand: an AI that can not see the cube makes up a wrong answer. wrong: (option, what is wrong with it)."""
+    """A question for a step, written by hand: an AI that can not see the cube or the paper makes up a wrong answer. wrong: (option, what is wrong with it)."""
     return {"check": {"q": q, "options": [right, *(w for w, _ in wrong)], "answer": 0, "why": why, "nope": ["", *(n for _, n in wrong)]}}
 
 
+CRANE_ASKS = [
+    ask("Both kinds of folds are done and opened again. How many creases run through the middle?", "4", "Two run from corner to corner and two from edge to edge.",
+        ("1", "One fold is only the start."), ("2", "That counts only one kind of fold."), ("8", "Each crease runs right through the middle, so its two halves are one crease.")),
+    ask("The square base is flat. Where is the middle of the sheet now?", "At the closed corner on top", "The three corners came down, and the middle stayed behind as the closed tip.",
+        ("At the open corner at the bottom", "The loose corners of the sheet meet there."), ("In the centre of the small square", "Look for the spot where all the creases meet."), ("At the left corner", "That is only a folded edge.")),
+    ask("You creased the three kite folds hard. What now?", "Open them again", "They are only guide lines: the petal fold needs the paper free.",
+        ("Leave them closed", "Then there is nothing free to lift next."), ("Fold all the layers the same way at once", "Only the top layer has these folds here."), ("Cut along them", "A crane needs no cuts.")),
+    ask("What do you lift in the petal fold?", "Only the top layer at the open corner", "It goes all the way up while its two sides come in. That leaves a long thin diamond.",
+        ("All the layers at once", "The other layers are for the back side."), ("The closed corner on top", "It is closed, so there is nothing to lift."), ("The left and the right corner", "Those come in by themselves.")),
+    ask("How do you know that the bird base is right?", "It is a long diamond with a slit at the bottom", "The slit makes two legs. They become the neck and the tail.",
+        ("It is a kite with a flat top", "It looks like that before the petal fold."), ("It is a small square", "That was the square base."), ("It is a long diamond that is closed at both ends", "Then nothing can become the neck and the tail.")),
+    ask("Where do the lower edges go to make the legs thin?", "In to the middle line, along the slit", "On the front and on the back. Then both legs are thin.",
+        ("Up to the top point", "That folds the legs away."), ("Out to the sides", "That makes the shape wider."), ("Across the slit, onto the other leg", "Then the two legs are stuck together.")),
+    ask("Where does a leg go when it becomes the neck?", "Up between its own two layers", "This is an inside reverse fold: the paper around the neck holds it in place.",
+        ("Up in front of the body", "Then it lies on top and falls down again."), ("Up behind the body", "Then nothing holds it."), ("Straight down", "It points down already.")),
+    ask("The wings are down. How does the body open?", "Hold it under the neck and at the tail, and pull gently apart", "The body opens a little, and the crane is done.",
+        ("Pull the head", "The head is thin and loses its shape."), ("Pull both wings down hard", "That can tear the paper."), ("Open the folds again, one by one", "Then you have a flat sheet again.")),
+]
 BLOCK_ASKS = [
     ask("Which piece belongs in the first block?", "The white-red-blue corner", "The block is the bottom two rows of the red side, so its corners have white and red.",
         ("The white-orange-blue corner", "Orange is on the other side."), ("The yellow-red-green corner", "Yellow pieces live in the top layer."), ("The red-yellow edge", "Yellow pieces live in the top layer.")),
@@ -123,7 +141,7 @@ def asked(shows, asks):
 PROJECTS = [
     {"name": "Origami crane", "kinds": ["physical", "creative"], "but": [], "names": [["origami", "crane"], ["origami", "cranes"], ["paper crane"], ["paper cranes"], ["fold a crane"]], "levels": None, "stages": NEW, "facts": CRANE,
      "parts": ["Crease the square", "Square base", "Kite folds", "Petal fold", "The other side: bird base", "Thin legs", "Neck, tail and head", "Wings, and the crane is done"],
-     "show": [{"fold": f"crane-{n}"} for n in range(1, 9)]},
+     "show": asked([{"fold": f"crane-{n}"} for n in range(1, 9)], CRANE_ASKS)},
     {"name": "Roux first block", "kinds": ["strategy"], "but": [], "names": [["roux", "first block"], ["roux", "1st block"], ["roux", "block building"]], "levels": None, "stages": ["beginner"], "facts": BLOCK,
      "parts": ["Hold the cube and see the brick", "The red-white edge", "The back pair", "The front pair", "The whole first block from a scramble"],
      "show": asked([cube("left", **LEFT), cube("spineL", "L2", **LEFT), cube("backL", "U2 L U L'", **LEFT), cube("left", "U' L' U L", **LEFT), cube("left", **LEFT)], BLOCK_ASKS)},

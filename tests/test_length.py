@@ -52,6 +52,7 @@ class Projects(unittest.TestCase):
             self.assertEqual([s["fold"] for s in steps], [f"crane-{n}" for n in range(1, 9)])
             self.assertEqual({"tool" in s for s in steps}, {style == "hands"})
             self.assertTrue(all(projects.CRANE in p for p in said["lesson"]))
+            self.assertEqual([s["check"]["q"] for s in steps], [x["check"]["q"] for x in projects.CRANE_ASKS])
             self.assertFalse(any("Plan steps" in c for c in said["check"]))  # nothing is left to plan
 
     def test_a_cube_step_shows_the_real_cube_and_nothing_else(self):
@@ -64,6 +65,7 @@ class Projects(unittest.TestCase):
                 self.assertEqual([s["check"]["q"], s["check"]["options"][s["check"]["answer"]], s["check"]["why"]], [mine["q"], mine["options"][0], mine["why"]])
                 self.assertEqual(sorted(s["check"]["nope"]), sorted(mine["nope"]))
             self.assertNotIn('"tool": ', said["lesson"][0].split("JSON shape:")[1])
+            self.assertFalse(any('"check"' in p.split("JSON shape:")[1] for p in said["lesson"]))  # the page has the question, so the AI writes none
         self.assertFalse(any("cube" in s for s in run("audio", "Roux first block", route=ROUX)[2]))
 
     def test_who_wants_a_piece_or_knows_it_gets_the_facts_but_not_the_whole_course(self):

@@ -262,11 +262,27 @@ class Server(unittest.TestCase):
             self.assertEqual(c["options"][c["answer"]], "c"); spots.add(c["answer"])
         self.assertEqual(spots, {0, 1, 2, 3})
 
+    def test_a_long_text_ends_after_a_whole_part(self):
+        for say, want in (("Short one", "Short one"), ("Take it. Turn it. " + "word " * 80, "Take it. Turn it."), ("Join the pair - then put it in, " + "where U means " * 30, "Join the pair - then put it in.")):
+            self.assertEqual(server.clean_step({**STEP, "say": say}, "hands")["say"], want)
+
+    def test_a_chord_for_one_hand_can_be_reached(self):
+        base = {**STEP, "do": "Play C3, E4, G4 with fingers 1 3 5, then F3, A4, C5."}
+        made = server.clean_step({**base, "tool": {"type": "piano", "chords": [["C3", "E4", "G4"], ["F3", "A4", "C5"]]}}, "hands")
+        self.assertEqual((made["tool"]["chords"], made["do"]), ([["C4", "E4", "G4"], ["F4", "A4", "C5"]], "Play C4, E4, G4 with fingers 1 3 5, then F4, A4, C5."))
+        for notes, do in ((["C2", "C4", "E4", "G4"], base["do"]), (["C3", "E4", "G4"], "The left hand plays C3."), (["C4", "E4", "G4"], base["do"])):  # two hands, or fine already
+            made = server.clean_step({**base, "do": do, "tool": {"type": "piano", "how": "together", "notes": list(notes)}}, "hands")
+            self.assertEqual((made["tool"]["notes"], made["do"]), (notes, do))
+
+    def test_a_title_does_not_say_its_number_again(self):
+        for a, b in (("Step 2: the compressor", "the compressor"), ("Step 5 is hard", "Step 5 is hard"), ("Step 4:", "Step 4:")):
+            self.assertEqual(server.clean_step({**STEP, "title": a})["title"], b)
+
     def test_wrong_options_keep_their_reason_after_the_mix(self):
         check = {**STEP["check"], "nope": ["not a", "not b", "should be dropped", "not d"]}
         for _ in range(20):
             c = server.clean_step({**STEP, "check": check})["check"]
-            self.assertEqual(dict(zip(c["options"], c["nope"])), {"a": "not a", "b": "not b", "c": "", "d": "not d"})
+            self.assertEqual(dict(zip(c["options"], c["nope"])), {"a": "Not a.", "b": "Not b.", "c": "", "d": "Not d."})
         for bad in (None, "x", ["only one"], [""] * 4):
             self.assertNotIn("nope", server.clean_step({**STEP, "check": {**STEP["check"], "nope": bad}})["check"])
 

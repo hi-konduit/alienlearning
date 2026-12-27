@@ -425,7 +425,7 @@ async function cook(body, back) {
       save();
     }
   };
-  const finished = () => { const m = making.get(lesson); making.delete(lesson); if (onScreen === lesson && !bar.hidden) setBar(lesson.steps.length, prog(lesson.id).step); save(); m?.wake?.(); };
+  const finished = () => { const m = making.get(lesson); making.delete(lesson); if (m?.count > lesson.steps.length) lesson.short = m.count; if (onScreen === lesson && !bar.hidden) setBar(lesson.steps.length, prog(lesson.id).step); save(); m?.wake?.(); };
   try {
     await lessonLive({ ...body, learner: aboutMe() }, on, stop.signal);
     if (stop.signal.aborted) return;
@@ -588,13 +588,20 @@ const toolOf = (s, lesson) => {
 // ---------- a lesson that is still being written ----------
 let onScreen = null;        // the lesson the learner is in
 const making = new Map();   // lesson -> { wake } while more steps are on their way
-const stepsOf = lesson => Math.max(lesson.steps.length, making.has(lesson) ? making.get(lesson).count || Styles.ALL[lesson.style]?.steps || 4 : 0);
+const stepsOf = lesson => Math.max(lesson.steps.length, making.has(lesson) ? making.get(lesson).count || Styles.ALL[lesson.style]?.steps || 4 : lesson.short || 0);
 // The learner was faster than the AI.
 function soon(lesson, i) {
-  if (!making.has(lesson)) return lesson.steps.length ? win(lesson) : home();
+  if (!making.has(lesson)) return lesson.short && lesson.steps.length ? cutShort(lesson, i) : lesson.steps.length ? win(lesson) : home();
   const line = 'Whoa, you are FAST! I am still writing the next step.';
   setBar(stepsOf(lesson), i); show(`${talk(line)}<div class="load" role="progressbar" aria-label="Writing the next step"><i></i></div>`, true); face('thinking'); speak(line);
   const here = $('.load'); making.get(lesson).wake = () => { if (here.isConnected) teach(lesson, i); };
+}
+// The AI stopped in the middle, so this is not the end of the lesson and nobody gets a party.
+function cutShort(lesson, i) {
+  const line = 'My AI stopped before the next step.', n = lesson.steps.length; prog(lesson.id).step = i; save(); setBar(stepsOf(lesson), i);
+  show(`${talk(line, `You did ${n} of ${lesson.short} steps, and they are saved. The rest did not come.`)}<section class="tongue">${lesson.asked ? '<button class="btn go big" id="again">Make the lesson again</button>' : ''}<button class="btn" id="one">Go through my ${n === 1 ? 'step' : `${n} steps`} again</button><button class="btn" id="h">Home</button></section>`, true);
+  face('thinking'); app.onclick = null; speak(line);
+  if (lesson.asked) $('#again').onclick = () => cook(lesson.asked); $('#one').onclick = () => teach(lesson, 0); $('#h').onclick = home;
 }
 // What belongs beside the first words of a step: a repaired step, the tutorial behind the lesson, or a trick Alien does not know.
 function extras(lesson, i, detour) {

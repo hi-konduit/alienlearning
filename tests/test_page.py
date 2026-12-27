@@ -69,6 +69,17 @@ class Page(unittest.TestCase):
         self.assertRegex(p.inner_text("#err"), r"comes back (today|tomorrow) at 5:30\sAM")
         self.assertEqual(p.input_value("[name=topic]"), "Knots")
 
+    def test_a_lesson_that_stopped_half_way_is_not_finished(self):
+        step = {"title": "One", "say": "Hi.", "do": "Clap.", "check": {"q": "Which?", "options": ["a", "b", "c"], "answer": 0, "why": "It is a."}}
+        for phone in (False, True):
+            p = self.open(phone=phone)
+            p.evaluate("""s => { const l = { id: 'x', title: 'T', kind: 'physical', style: 'hands', can: ['c'], steps: [s], short: 3, asked: { topic: 'T', level: '', notes: '', style: 'hands' } }; store.mine.unshift(l); teach(l, 0); }""", step)
+            self.assertIn("1/3", p.inner_text("#bar"))
+            p.click("#did"); p.click("[data-o='0']"); p.click("#n:has-text('Next step')")
+            p.wait_for_selector("text=You did 1 of 3 steps")
+            self.assertNotIn("YOU DID THAT", p.inner_text("body")); self.assertFalse(p.evaluate("!!prog('x').done"))
+            p.click("#one"); p.wait_for_selector("#did")
+
     def test_a_failed_question_keeps_the_question_and_the_step(self):
         p = self.open(); self.step(p, 0, 0)
         words = p.inner_text("#talk")

@@ -120,6 +120,12 @@ def clean_moves(m):
     return " ".join(toks) if 1 <= len(toks) <= 16 and all(CUBE_MOVE.fullmatch(t) for t in toks) else None
 
 
+def sentence(s):
+    """A big letter first and a full stop last, as the page shows more words behind it. "r" and "e4" keep their small letter: there it means something."""
+    s = s[0].upper() + s[1:] if re.match("[a-z]{2}|a ", s) else s
+    return s + "." if re.search("[A-Za-z0-9]$", s) else s
+
+
 def clean_check(c):
     """A question with its options mixed, and the reason against each wrong one."""
     options = [words(str(o), 160) for o in c["options"]]
@@ -130,7 +136,7 @@ def clean_check(c):
     right = options[answer]
     # One line per wrong option that names the mistake. A step without them is still good.
     nope = c.get("nope")
-    nope = dict(zip(options, (str(n or "").strip()[:200] for n in nope))) if isinstance(nope, list) and len(nope) == len(options) else {}
+    nope = dict(zip(options, (sentence(str(n or "").strip()[:200]) for n in nope))) if isinstance(nope, list) and len(nope) == len(options) else {}
     random.shuffle(options)
     out = {"q": words(c["q"], 300), "options": options, "answer": options.index(right), "why": words(c["why"], 400)}
     if any(nope.values()):
@@ -143,11 +149,16 @@ def clean_tool(tool, allowed=lesson.TOOLS):
     return tool if isinstance(tool, dict) and isinstance(tool.get("type"), str) and tool["type"] in allowed and len(json.dumps(tool)) <= 9000 else None
 
 
+def headline(v):
+    """A step's title. The bar already says which step it is."""
+    return words(re.sub(r"^\s*step \d+\s*[:.–-]\s*(?=\S)", "", words(v), flags=re.I), 60)
+
+
 def clean_step(s, style="", show=None):
     """One step, tidy. With a style: only the parts that style shows, whatever else the AI wrote. show: what the page draws in it (projects.py)."""
     if style:
         return clean_styled(s, style, show or {})
-    out = {"title": words(s["title"], 60), "say": words(s["say"]), "do": words(s["do"]),
+    out = {"title": headline(s["title"]), "say": words(s["say"]), "do": words(s["do"]),
             **{w: words(s[w]) for w in WAYS if w != "draw" or s.get("draw")}, "check": clean_check(s["check"])}
     if moves := clean_moves(s.get("moves")):
         out["moves"] = moves
@@ -156,13 +167,47 @@ def clean_step(s, style="", show=None):
     return out
 
 
+def pitch(n):
+    m = re.fullmatch(r"([A-G])([#b]*)(\d)", n) if isinstance(n, str) else None
+    return m and {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}[m[1]] + m[2].count("#") - m[2].count("b") + 12 * int(m[3])
+
+
+def one_hand(step):
+    """A chord with finger numbers that no hand can reach (C3 E4 G4) gets its low note up to the others, in the tool and in the words."""
+    tool = step.get("tool") or {}
+    chords = tool.get("chords") or ([tool["notes"]] if tool.get("how") == "together" else [])
+    if tool.get("type") != "piano" or not isinstance(chords, list) or not (tool.get("fingers") or re.search(r"\bfingers?\b", str(step.get("do")))):
+        return
+    up = {}
+    for c in chords:
+        if isinstance(c, list) and 3 <= len(c) <= 4 and all(pitch(n) is not None for n in c) and 12 < pitch(c[1]) - pitch(c[0]) < 20 and pitch(c[-1]) - pitch(c[1]) < 12:
+            up[c[0]] = c[0] = c[0][:-1] + str(int(c[0][-1]) + 1)
+    up = {a: b for a, b in up.items() if not any(a in c for c in chords if isinstance(c, list))}
+    if up:
+        new = lambda s: re.sub(r"(?<![A-Za-z#])[A-G][#b]?\d(?!\d)", lambda m: up.get(m[0], m[0]), s)
+        for f in ("say", "do"):
+            if f in step:
+                step[f] = new(step[f])
+        if "check" in step:
+            step["check"] = {**step["check"], "q": new(step["check"]["q"]), "why": new(step["check"]["why"])}
+
+
+def whole(v, most):
+    """At most so many letters, and never half a sentence: it ends after the last whole one, or else after the last whole part."""
+    v = words(v, 5000)
+    if len(v) <= most:
+        return v
+    ends = [m.end() for m in re.finditer(r"[.!?](?=\s)", v[:most + 1])] or [m.start() for m in re.finditer(r"[,;:]? [-–] |[,;:] ", v[:most])]
+    return sentence(v[:ends[-1]].strip()) if ends else v[:most]
+
+
 SAY = {"hands": 300, "visual": 240, "memorize": 300}
 
 
 def clean_styled(s, style, show):
-    have, out = lesson.STYLES[style]["fields"], {"title": words(s["title"], 60)}
+    have, out = lesson.STYLES[style]["fields"], {"title": headline(s["title"])}
     if "say" in have:
-        out["say"] = words(s["say"], SAY[style])
+        out["say"] = whole(s["say"], SAY[style])
     if "do" in have:
         out["do"] = words(s["do"], 600)
     if "lines" in have:
@@ -181,6 +226,7 @@ def clean_styled(s, style, show):
     if "cube" in show or show and style == "visual":
         out.pop("tool", 0), out.pop("moves", 0)  # one picture is enough, and this one is right
     out.update({k: v for k, v in show.items() if k != "check"})
+    one_hand(out)
     if style in ("visual", "memorize") and not (show or out.get("tool") or out.get("moves")):
         raise ValueError("this style is nothing without its tool")
     return out
@@ -379,7 +425,7 @@ def lesson_parts(b):
         try:
             for _ in range(2):
                 known = lesson.problem(step, route["kind"], style) or lesson.stranger(step, facts) or (not why and lesson.repeated(step, steps[:i])) or ""
-                if not known and not why:
+                if not known and not why and not (route["asked"] and provider.active()["preset"] == "deepai"):  # nothing to doubt: that question is from projects.py
                     known = doubt(step) if provider.active()["preset"] == "deepai" else mistakes(lesson.find_prompt(route, facts, [*steps[:i], step], i))
                 if not known:
                     break
@@ -452,7 +498,7 @@ def lesson_parts(b):
     more = clean_tongue(whole.get("tongue"))
     tongue = clean_tongue({"lang": tongue["lang"], "words": [*tongue["words"], *more["words"]]}) if tongue and more else tongue or more
     rules = [x.strip()[:140] for x in whole["rules"] if isinstance(x, str) and x.strip()][:3] if style == "hands" and isinstance(whole.get("rules"), list) else []
-    yield "done", {"can": can or [route["goal"][:140]], **({"rules": rules} if rules else {}), **({"tongue": tongue} if tongue else {}), "seconds": round(time.monotonic() - begin, 1)}
+    yield "done", {"can": can or [re.sub("^(to )?be able to ", "", route["goal"], flags=re.I)[:140]], **({"rules": rules} if rules else {}), **({"tongue": tongue} if tongue else {}), "seconds": round(time.monotonic() - begin, 1)}
     pool.shutdown(wait=False)
     for f in as_completed(checks.values()):
         if f.result():

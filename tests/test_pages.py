@@ -115,7 +115,7 @@ class SameAsPython(unittest.TestCase):
             '{"a": "two\nlines\tand a tab"}', '{"a": 1} {"b": 2}', '{"a": 1', "[1, 2]", "", "no", '{"a": nope}', '{"code": "a\\\\"}')]
         cases += [["cleanTongue", t] for t in ({"lang": "es_MX", "words": [" hola ", "hola", "", 5, "x" * 81, "adios"]}, {"lang": "en", "words": ["hi"]}, {"lang": "es", "words": []}, {"words": ["a"]}, "es", None, {"lang": "es", "words": ["a"] * 99})]
         cases += [["cleanMoves", m] for m in (" R  U R' U' ", "Q", " ".join("R" * 17), ["R"], "r'2 R''", "", None)]
-        cases += [["cleanStep", s] for s in (STEP, quiz(nope=["not a", "not b", "c", "not d"]), quiz(nope="x"), quiz(nope=["one"]), quiz(nope=[None, "", "", ""]), {**STEP, "moves": "R U"}, {**STEP, "moves": 5}, quiz(options=[1, 2, 3], answer=0),
+        cases += [["cleanStep", s] for s in (STEP, *({**STEP, "title": t} for t in ("Step 2: the compressor", "step 3 - Go", "Step 4:", "Step 5 is hard")), quiz(nope=["r turns it", "e4 is it", "the cat", "Ja!"]), quiz(nope=["not a", "not b", "c", "not d"]), quiz(nope="x"), quiz(nope=["one"]), quiz(nope=[None, "", "", ""]), {**STEP, "moves": "R U"}, {**STEP, "moves": 5}, quiz(options=[1, 2, 3], answer=0),
                   quiz(answer=True), quiz(answer=9), quiz(answer=-1), quiz(answer="2"), quiz(options=["a", "a", "b"]), quiz(options=["a", "b"]), {**STEP, "title": " "}, {**STEP, "say": 5}, {"title": "x"}, "nope", None)]
         plainer = {k: v for k, v in STEP.items() if k != "draw"}
         cases += [["cleanStep", s] for s in (plainer, {**plainer, "tool": {"type": "form", "cues": ["a"]}}, {**plainer, "tool": "form"}, {**STEP, "draw": 5}, {**STEP, "tool": {"type": 5}})]
@@ -155,6 +155,10 @@ class SameAsPython(unittest.TestCase):
             cases += [["problem", s, k, style] for s in (good, {"title": "x"}, {"title": "x", "moves": "R"}) for k in lesson.KINDS]
             cases += [["planPrompt", {**found_in, "kind": k, "style": style}, {}, "", good] for k in lesson.KINDS] + [["findPrompt", {**found_in, "style": style}, {}, [server.clean_step(good, style)] * 2, 1]]
         cases += [["planned", {"plan": rows}, 2], ["cleanRoute", {"style": "audio"}, "T"], ["cleanRoute", {"style": ["audio"]}, "T"]]
+        for tool in ({"chords": [["C3", "E4", "G4"], ["F3", "A4", "C5"]]}, {"how": "together", "notes": ["Bb2", "D4", "F4"], "fingers": [1, 3, 5]}, {"how": "together", "notes": ["C2", "C4", "E4", "G4"]}, {"chords": "x"}, {"how": "together", "notes": 5}):
+            cases += [["cleanStep", {**everything("hands"), "do": "Play C3, E4, G4 and Bb2, D4, F4 with fingers 1 3 5.", "tool": {"type": "piano", **tool}}, "hands"]]
+        for say in ("One. " + "a" * 400, "Set it down - " + "b " * 200, "é" * 400, "Is it? Yes! " + "c, " * 150, "x" * 299 + ". y"):
+            cases += [["cleanStep", {**everything("hands"), "say": say}, "hands"]]
         # How long a lesson gets, and the things that projects.py knows.
         wants = [({"kind": "physical", "hobby": "origami", "goal": "Fold an origami crane"}, "crane"), ({"kind": "strategy", "hobby": "cube", "goal": "Roux first block"}, "Roux"), ({"kind": "strategy", "hobby": "cube", "goal": "learn"}, "Roux second block"),
                  ({"kind": "strategy", "hobby": "chess", "goal": "find tactics", "parts": ["a", "b", "c", "d", "e"]}, "tactics"), ({"kind": "music", "hobby": "piano", "goal": "play chords", "parts": list("abcdefghij")}, "piano"), ({"kind": "knowledge", "goal": "g", "parts": "x"}, "t")]
