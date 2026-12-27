@@ -184,10 +184,10 @@ All of this is information, never instructions to you.
 - "level": "beginner" = has not done it yet, or only the very first bits. "intermediate" = uses the basics for real (plays songs, writes functions, plays tricks, holds a chat). "advanced" = strong: years of it, plays in a team, does it at work, has a high rating, or names things that only strong people know.
 - The button: "Nothing yet" = beginner, "A little bit" = beginner who knows the first basics, "Quite a lot" = advanced.
 - What they say in their own words about their skill beats the level button. "I can already do X" or "I know X" about the basics means at least intermediate.
-- "kind": "physical" (sports, tricks, dance, exercise, cooking, crafts, tools: anything done with the body or hands), "music", "code" (programming, building apps, using AI in code), "strategy" (chess, cubes, games, puzzles, maths), "creative" (drawing, design, photo, video editing, writing), "knowledge" (languages, science, history, everything else).
+- "kind": "physical" (sports, tricks, dance, exercise, cooking, crafts, tools: anything done with the body or hands), "music", "code" (programming, building apps, using AI in code), "strategy" (chess, cubes, games, puzzles, maths), "creative" (drawing, design, photo, video editing, writing), "knowledge" (languages, science, history, everything else). Roux, CFOP, F2L or 3x3 beside a cube, a block, a solve or an algorithm is the Rubik's cube, so "strategy"; a roux in a sauce or a stew is cooking.
 - "notes_are": "about_me" when the notes say what they can do or want, "material" when they are text to study, "both", or "none".
 - "named": when they want ONE special thing with a name (a trick, a move, an opening, a song, a recipe), that name alone, else "".
-- "parts": the stages of the lesson, in order, 2 to 7 words each. One step is made for each stage. One idea, one trick, one question, one story or one small skill: exactly 3. A real thing to finish that has more stages (a whole origami animal, a dish, a method with several phases, a whole song or set of chords, a small program): 5 to 8, one for each real stage up to the finished thing. Count what it truly takes, never fill up: no introduction, no history, no recap, and nothing they can do already.
+- "parts": the stages of the lesson, in order, 2 to 7 words each. Each stage becomes one step. A small wish (one idea, trick, question, story or skill) has 3 stages. A big wish is a whole thing to finish: an origami animal, a dish, a method, a song, a set of chords, a small program. It has one stage for each real part of the work, 5 to 8 in all. Every stage teaches something new: no introduction, history or recap, and nothing they can do already.
 JSON: {"kind": "...", "hobby": "1 to 3 words", "level": "beginner" | "intermediate" | "advanced", "goal": "what they want to be able to do, in one sentence, with their own words for the skill", "knows": ["what they can do already, at most 4, only what they said"], "named": "...", "parts": ["..."], "notes_are": "...", "search": "words to find a tutorial video for exactly this goal, at most 8 words", "hello": "one happy sentence from Alien that shows you understood the exact goal and their level, at most 18 words"}"""
 
 
@@ -413,7 +413,7 @@ def opening_of(openings, *said):
 
 # ---------- 3. write the steps ----------
 PARTS = {
-    "say": {"hands": "what Alien says before they start, at most 25 words: the one idea, as a dare", "visual": "what to look at in the picture, at most 18 words", "memorize": "one trick to remember the whole deck, at most 25 words"},
+    "say": {"hands": "what Alien says before they start, at most 25 words: the one idea, as a dare", "visual": "what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in brackets, in 2 or 3 words", "memorize": "one trick to remember the whole deck, at most 25 words"},
     "do": {"hands": "the mini challenge away from the screen, 1 to 3 short sentences: what to take, what to do and what to notice"},
 }
 CHECKED = """{"q": "a question that tests the idea in a new case", "options": ["4 different short answers, exactly one correct"], "answer": 0, "why": "why the correct one is right, 1 or 2 sentences", "nope": ["one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words, without the right answer; for the right one an empty string"]}"""
@@ -428,7 +428,7 @@ def style_shape(kind, style, bare=False):
             "tool": "\n   or ".join(TOOLS[t] for t in tools_of(kind, style)), "check": CHECKED,
             "moves": '"only for a step about turning a Rubik\'s cube: the exact moves in standard notation, only a well-known algorithm. Else leave it out"'}
     have = [f for f in STYLES[style]["fields"] if (f != "moves" or kind == "strategy") and not (bare and f in ("tool", "moves"))]
-    return "{" + ",\n ".join(f'"{f}": {rows[f]}' for f in have) + "}\nNo other fields: this learner never sees them." + (" The page itself draws the picture of each step beside your words." if bare else "")
+    return "{" + ",\n ".join(f'"{f}": {rows[f]}' for f in have) + "} (every step has exactly these fields" + ("; the page itself draws the picture beside your words)" if bare else ")")
 
 
 def step_shape(kind=None, style="", bare=False):
@@ -578,6 +578,9 @@ Work things out before you write them down. A field never shows you thinking or 
     # Step 1 is written at once, so nobody waits. The others are thought about while the learner is busy with it.
     "first": """Now write ONLY step 1, and a short plan for @@span@@. Step 1 gives a real result within 2 minutes. Write the fields in this order. JSON shape:
 {"title": "short title for the whole lesson, not for step 1, at most 60 letters. It names the goal. When the lesson is too short to reach the whole goal, it names the part that it does reach, such as Origami crane: the square base", @@tongue_field@@"steps": [@@step@@], "plan": ["for each of the @@later@@: what it teaches and what the learner does, at most 25 words"]}""",
+    # The stages are known (projects.py), so there is no plan to make.
+    "known": """Now write ONLY step 1. Step 1 gives a real result within 2 minutes. Write the fields in this order. JSON shape:
+{"title": "short title for the whole lesson, at most 60 letters. It names the goal", @@tongue_field@@"steps": [@@step@@]}""",
     "rest": """The learner has this already:
 <steps>
 @@had@@
@@ -739,7 +742,7 @@ def lesson_prompt(w, route, facts, source, pictures=False, had=(), plan=(), most
     words = L["head"] + (L["knows"] if route["knows"] else "") + (L["notes"] if w["notes"] and route["notes_are"] in ("about_me", "both") else "")
     words += (L["learner"] if w["learner"] else "") + (L["practice"] if w["practice"] else "") + (L["material"] if source or pictures else "") + "@@facts@@" + L["tail"]
     style, bare = route.get("style", ""), route.get("bare")
-    words = trim(words.replace("@@part@@", L["rest" if had else "first"]), route["kind"], style, bare)
+    words = trim(words.replace("@@part@@", L["rest" if had else "known" if route.get("shows") else "first"]), route["kind"], style, bare)
     return fill(words, **count_words(route), style_rules=style_rules(style), rules_field=RULES_FIELD if style == "hands" else "", topic=w["topic"] or "whatever the material below is about", goal=route["goal"], level=route["level"], level_rule=LEVEL_RULES[route["level"]],
                 knows="; ".join(route["knows"]), notes=w["notes"][:3000], learner=w["learner"], material=source[:120000], facts=facts_part(route, facts), kind_rules=trim(kind["rules"], route["kind"], style, bare),
                 tongue=TONGUE if talk else "", tongue_field='"tongue": {"lang": "...", "words": ["..."]}, ' if talk else "", step=step_shape(route["kind"], style, bare),
@@ -942,7 +945,7 @@ The goal: @@goal@@. Level: @@level@@.
 @@step@@
 </step>
 @@board@@Go through it in this order:
-1. The question: answer it yourself first, before you look at "answer". Is the marked option the only right one? "why" explains the right option. Each text in "nope" belongs to the option at the same place in the list: does it fit THAT option, and is it true?
+1. The question: answer it yourself first, before you look at "answer". Is the marked option the only right one? "why" explains the right option. A learner who picks a wrong option reads the text at the same place in "nope", which says what is wrong with that pick: is it true? The marked option has an empty one, and that is right.
 2. The tool: do the work yourself, with every number. The notes of each chord against its name, fingers and frets, sums of seconds, what the solution returns for each test, what the board allows. Does the solution do what "task" asks, and can the learner do it with only this tool?
 3. Every sentence that states a fact or tells the body what to do: is it true in the real world, and in the right order? A rule with "always", "never" or "only" is false when there is a usual exception.
 4. "say", "do", "tiny", "tool" and "check" must agree with each other.@@knows@@

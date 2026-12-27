@@ -517,7 +517,7 @@ function makePages(P, win = {}) {
   function lessonPrompt(w, route, facts, source, pics, had = [], steps = [], most = 0) {
     const B = L.LESSON, talk = route.kind === 'knowledge', style = route.style || '', { bare } = route;
     return fill(trim(B.head + (route.knows.length ? B.knows : '') + (w.notes && ['about_me', 'both'].includes(route.notes_are) ? B.notes : '') + (w.learner ? B.learner : '') + (w.practice ? B.practice : '')
-      + (source || pics ? B.material : '') + '@@facts@@' + B.tail.replace('@@part@@', () => B[had.length ? 'rest' : 'first']), route.kind, style, bare), { ...countWords(route), style_rules: styleRules(style), rules_field: style === 'hands' ? L.RULES_FIELD : '', topic: w.topic || 'whatever the material below is about', goal: route.goal, level: route.level, level_rule: L.LEVEL_RULES[route.level],
+      + (source || pics ? B.material : '') + '@@facts@@' + B.tail.replace('@@part@@', () => B[had.length ? 'rest' : route.shows?.length ? 'known' : 'first']), route.kind, style, bare), { ...countWords(route), style_rules: styleRules(style), rules_field: style === 'hands' ? L.RULES_FIELD : '', topic: w.topic || 'whatever the material below is about', goal: route.goal, level: route.level, level_rule: L.LEVEL_RULES[route.level],
       knows: route.knows.join('; '), notes: cut(w.notes, 3000), learner: w.learner, material: cut(source, 120000), facts: factsPart(route, facts), kind_rules: trim(L.KINDS[route.kind].rules, route.kind, style, bare),
       tongue: talk ? L.TONGUE : '', tongue_field: talk ? '"tongue": {"lang": "...", "words": ["..."]}, ' : '', step: shapeOf(route.kind, style, bare), had: jd(had), missing: had.length ? missing(had.length, most || totalOf(route)) : '', plan: steps.join(' / ') || 'none' });
   }

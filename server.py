@@ -278,6 +278,19 @@ def mistakes(prompt):
     return lesson.found(ask(prompt, think=False, tokens=2000, timeout=40, job="checker"))
 
 
+def doubt(step):
+    """The check for DeepAI Code, where the big one above thinks for 20 minutes and never answers: the question alone, without the marked answer."""
+    c = step.get("check")
+    if not c:
+        return ""
+    d = ask("A learner just read this:\n" + "\n".join(str(step[f]) for f in ("say", "do") if step.get(f)) + f"\n\nQuestion: {c['q']}\n" + "\n".join(f"{i}: {o}" for i, o in enumerate(c["options"]))
+            + '\n\nJSON: {"right": the number of the right option, "also": the number of another option that is just as right, or -1}', think=False, tokens=2000, timeout=60)
+    right, also = d.get("right"), d.get("also")
+    if right != c["answer"] and right in range(len(c["options"])):
+        return f'"check": the marked answer is "{c["options"][c["answer"]]}", but "{c["options"][right]}" looks right'
+    return f'"check": "{c["options"][also]}" looks just as right as the marked answer' if also in range(len(c["options"])) and also != c["answer"] else ""
+
+
 def outline(prompt, need=3):
     """A better plan for the steps after the first, or [] when none came: then the writer has its own."""
     try:
@@ -367,7 +380,7 @@ def lesson_parts(b):
             for _ in range(2):
                 known = lesson.problem(step, route["kind"], style) or lesson.stranger(step, facts) or (not why and lesson.repeated(step, steps[:i])) or ""
                 if not known and not why:
-                    known = mistakes(lesson.find_prompt(route, facts, [*steps[:i], step], i))
+                    known = doubt(step) if provider.active()["preset"] == "deepai" else mistakes(lesson.find_prompt(route, facts, [*steps[:i], step], i))
                 if not known:
                     break
                 d = look_again(lesson.check_prompt(route, facts, [*steps[:i], step], i, known))
@@ -423,9 +436,9 @@ def lesson_parts(b):
         plan = lesson.ready_plan(route)
     elif not w["practice"] and not source and not parts and (not style or lesson.STYLES[style]["plan"]):  # with their own material the plan is the material
         plan = outline(lesson.plan_prompt(route, facts, w["notes"], steps[0]), total - 1) or plan
-    failed = 0
+    failed, batch = 0, 1 if provider.active()["preset"] == "deepai" else BATCH  # Haiku there loses itself in thoughts about three steps, never about one
     while len(steps) < total and failed < 3:  # the others, a few at a time, with time to think, unless every stage is known. What is still missing is asked for again without it
-        upto = min(total, len(steps) + BATCH)
+        upto = min(total, len(steps) + batch)
         try:
             for got in write(False if failed or route["shows"] else THINK, upto, had=list(steps), plan=plan):
                 yield added()

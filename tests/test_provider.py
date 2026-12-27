@@ -1,5 +1,5 @@
 """Any AI: where the key may go, what a provider may answer, and what the learner is told. No internet, no real key."""
-import io, json, os, socket, subprocess, sys, unittest, urllib.error
+import io, json, os, socket, subprocess, sys, time, unittest, urllib.error
 from contextlib import redirect_stderr
 from pathlib import Path
 from unittest import mock
@@ -56,21 +56,26 @@ class Clean(unittest.TestCase):
 
 
 FAKE_DEEPAI = """#!/usr/bin/env python3
+import time
 import json, os, sys, time
 from pathlib import Path
 here = Path(__file__).parent
+def line(**k): print(json.dumps(k), flush=True)
+if "-p" not in sys.argv:  # opened by hand, to stop a call
+    import tty; tty.setcbreak(0)
+    print("Thinking 3s esc to stop", flush=True)
+    if os.read(0, 1) == b"\\x1b": (here / "stopped").write_text(sys.argv[-1]); print("Stopped.", flush=True); time.sleep(30)
 said = sys.stdin.read()
 with open(here / "calls", "a") as f:
     f.write(json.dumps({"args": sys.argv[1:], "said": said, "cwd": os.getcwd()}) + "\\n")
 n = len((here / "calls").read_text().splitlines())
-def line(**k): print(json.dumps(k), flush=True)
 line(type="start")
-line(type="tool_start", id="x:workspace-preparation:1", tool="command_execution")
+line(type="tool_start", id="workspace-preparation%3Arun%3Athread%3Ab79d85f8-33c0-4d7c-b41f-4f749b556a88%3Aordinal", tool="command_execution")
 mode = (here / "mode").read_text().split()
 mode = mode[min(n, len(mode)) - 1]
 if mode == "ok":
     line(type="message_delta", text='{"ok": '); line(type="message_delta", text="true}")
-    line(type="result", status="completed", result='{"ok": true}')
+    line(type="result", status="completed", result='{"ok": true}', threadId=f"chat{n}")
 elif mode == "tool":
     line(type="tool_start", id="t1", tool="dynamic_tool", subject="read"); time.sleep(30)
 elif mode == "slow": time.sleep(30)
@@ -85,9 +90,9 @@ class DeepAI(Clean):
         super().setUp()
         import tempfile
         d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
-        self.dir = Path(d.name)
+        self.dir, self.halted, self.halt = Path(d.name), [], provider.deepai.halt
         program = self.dir / "deepai-code"; program.write_text(FAKE_DEEPAI); program.chmod(0o755)
-        for patch in (mock.patch.dict(os.environ, ALIEN_DEEPAI_CODE=str(program)), mock.patch.object(provider.deepai, "ROOM", self.dir / "room")):
+        for patch in (mock.patch.dict(os.environ, ALIEN_DEEPAI_CODE=str(program)), mock.patch.object(provider.deepai, "ROOM", self.dir / "room"), mock.patch.object(provider.deepai, "chats", []), mock.patch.object(provider.deepai, "halt", self.halted.append)):
             patch.start(); self.addCleanup(patch.stop)
 
     def mode(self, *m):
@@ -109,10 +114,37 @@ class DeepAI(Clean):
             self.assertEqual(c["args"][c["args"].index("--mode") + 1], "ask")  # "plan" and the others can read this PC
             self.assertEqual(c["args"][c["args"].index("--model") + 1], "Claude Haiku 5.5")
             self.assertEqual(c["cwd"], str((self.dir / "room").resolve()))
-        self.assertIn("do not think first", self.calls()[2]["args"][2])  # ask_live does not think, ask does
-        self.assertNotIn("do not think first", self.calls()[1]["args"][2])
+        said = [c["args"][c["args"].index("-p") + 1] for c in self.calls()]
+        self.assertIn("do not think first", said[2])  # ask_live does not think, ask does
+        self.assertNotIn("do not think first", said[1])
         self.assertIn("Teach me <b>", self.calls()[1]["said"])
         self.assertNotIn("Teach me", " ".join(self.calls()[1]["args"]))  # other programs can see the arguments
+
+    def test_a_chat_is_used_again_but_not_for_ever_and_not_after_trouble(self):
+        """Every new chat makes DeepAI Code write a title, and on a slow day four titles stop its whole queue."""
+        self.mode("ok"); self.pick(); self.mode("ok"); provider.deepai.chats.clear()
+        for _ in range(provider.deepai.USES + 1):
+            server.ask("hi")
+        again = [c["args"][c["args"].index("--resume") + 1] if "--resume" in c["args"] else "" for c in self.calls()]
+        self.assertEqual([bool(x) for x in again], [False] + [True] * (provider.deepai.USES - 1) + [False])
+        self.assertIn("new task", self.calls()[1]["args"][self.calls()[1]["args"].index("-p") + 1])
+        self.mode("tool"); self.refused(server.ask, "read my files")
+        self.assertEqual(provider.deepai.chats, [])
+
+    def test_it_gets_no_number_of_words_to_count(self):
+        for said, now in (("the goal, at most 8 words, no more", "the goal, a few words, no more"), ("says out loud, 20 to 45 words, now", "says out loud, two short sentences, now"), ("max 160 letters", "one short sentence"),
+                          ("At least 5 words", "At least 5 words"), ("learn 500 words", "learn 500 words"), ("8 steps", "8 steps")):
+            self.assertEqual(provider.deepai.loose(said), now)
+        import lesson
+        self.assertNotRegex(provider.deepai.loose(lesson.route_prompt("Chess", "", "", "", False)), r"\d words")
+
+    def test_the_small_check_doubts_only_a_wrong_answer(self):
+        step = {"say": "Two and two is four.", "check": {"q": "2 + 2?", "options": ["4", "5", "four", "6"], "answer": 0}}
+        for said, doubts in (({"right": 0, "also": -1}, ""), ({"right": 1, "also": -1}, '"5" looks right'), ({"right": 0, "also": 2}, "just as right"), ({"right": 9}, ""), ({}, "")):
+            with mock.patch.object(server, "ask", return_value=said) as asked:
+                self.assertIn(doubts, server.doubt(step)) if doubts else self.assertEqual(server.doubt(step), "")
+            self.assertNotIn("answer", asked.call_args[0][0])
+        self.assertEqual(server.doubt({"say": "x"}), "")
 
     def test_a_tool_stops_the_call(self):
         self.mode("ok"); self.pick(); self.mode("tool")
@@ -125,9 +157,21 @@ class DeepAI(Clean):
         for mode, words in (("signin", "not signed in"), ("model", "does not know that model"), ("broken", "stopped in the middle")):
             self.mode(mode)
             self.assertIn(words, self.refused(server.ask, "hi"))
-        self.mode("slow")
+        self.mode("slow"); time.sleep(0.2); self.halted.clear()
         with mock.patch.object(provider.deepai, "START", 0):
             self.assertIn("too long", self.refused(lambda: server.ask("hi", timeout=1)))
+        self.mode("slow", "ok"); provider.deepai.chats.clear()
+        with mock.patch.object(provider.deepai, "QUIET", 0.7):  # it says nothing: the call is stopped and asked again
+            self.assertEqual(server.ask("hi"), {"ok": True})
+        self.assertEqual(len(self.calls()), 2)
+        chat = "b79d85f8-33c0-4d7c-b41f-4f749b556a88"
+        for _ in range(100):  # the call would run on in DeepAI Code: it is stopped there too
+            if self.halted:
+                break
+            time.sleep(0.02)
+        self.assertEqual(set(self.halted), {chat})
+        self.assertTrue(self.halt(chat))
+        self.assertEqual((self.dir / "stopped").read_text(), chat)
         self.assertIn("can't look at pictures", self.refused(server.ask, [{"type": "text", "text": "x"}, {"type": "image_url", "image_url": {"url": PIC}}]))
 
     def test_it_is_not_offered_when_it_is_not_there(self):
