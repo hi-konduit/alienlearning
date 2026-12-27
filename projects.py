@@ -134,14 +134,14 @@ ROUX_ASKS = [
 ]
 
 # The four chords most first songs use. Finger places: SHAPES in app/practice/music.js; tests/test_length.py compares them.
-GUITAR = """First guitar chords, stage by stage, right for sure. String 1 is the thinnest string, string 6 the thickest. Frets are counted from the head of the guitar. Press just behind the metal fret, with the tip of the finger.
+GUITAR = """First guitar chords, stage by stage, right for sure. String 1 is the thinnest string, string 6 the thickest. Frets are counted from the head of the guitar. Press just behind the metal fret, with the tip of the finger. The page shows the finger places, so "say" is about the one new thing of its stage and never a list of all this.
 1. Em: middle finger on string 5 at fret 2, ring finger on string 4 at fret 2. Strum all six strings.
 2. C: index finger on string 2 at fret 1, middle finger on string 4 at fret 2, ring finger on string 5 at fret 3. Strum from string 5, string 6 stays silent. From Em, the middle finger moves from string 5 to string 4.
 3. G: index finger on string 5 at fret 2, middle finger on string 6 at fret 3, ring finger on string 1 at fret 3. Strum all six strings.
 4. D: index finger on string 3 at fret 2, middle finger on string 1 at fret 2, ring finger on string 2 at fret 3. Strum from string 4, strings 5 and 6 stay silent.
 5. The loop: G, D, Em, C, four slow strums on each, then again from G. Nothing new to learn: only the changes.
 """
-PIANO = """Piano chords for a pop song, stage by stage, right for sure. Right hand only. Fingers are numbered from the thumb: 1 thumb, 2 index, 3 middle, 4 ring, 5 little finger. Every chord here uses fingers 1, 3 and 5, all white keys, with one white key skipped between two fingers. Middle C is the white key left of the two black keys, nearest to the middle of the piano. The page draws the keys.
+PIANO = """Piano chords for a pop song, stage by stage, right for sure. Right hand only, always fingers 1, 3 and 5: thumb, middle finger and little finger. All white keys, with one white key skipped between two fingers. The page draws the keys, their names and the finger numbers, so "say" is one short dare about the new thing of its stage and never a list of all this.
 1. C: C, E and G, thumb on middle C, pressed together.
 2. C to G: the G chord is G, B and D, thumb on the G below middle C. The hand keeps its shape and moves to the left.
 3. Am: A, C and E, thumb on the A below middle C. It is a minor chord, and it sounds sadder.

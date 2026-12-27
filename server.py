@@ -193,12 +193,12 @@ def one_hand(step):
 
 
 def whole(v, most):
-    """At most so many letters, and never half a sentence: it ends after the last whole one, or else after the last whole part."""
+    """At most so many letters, and never half a sentence: it ends after the last whole one, or else before the last "but", "then" or dash. Cut at a comma in a list, "the keys C, E and G" would become "the keys C"."""
     v = words(v, 5000)
     if len(v) <= most:
         return v
-    ends = [m.end() for m in re.finditer(r"[.!?](?=\s)", v[:most + 1])] or [m.start() for m in re.finditer(r"[,;:]? [-–] |[,;:] ", v[:most])]
-    return sentence(v[:ends[-1]].strip()) if ends else v[:most]
+    ends = [m.end() for m in re.finditer(r"[.!?](?=\s)", v[:most + 1])] or [m.start() for m in re.finditer(r"[,;:]? [-–] |; |, (?=(?:but|so|then|because|which|while|when) )", v[:most])]
+    return sentence(v[:ends[-1]].strip()) if ends else v[:most + 200]
 
 
 SAY = {"hands": 300, "visual": 240, "memorize": 300}

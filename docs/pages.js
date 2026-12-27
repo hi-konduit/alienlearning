@@ -59,8 +59,8 @@ function makePages(P, win = {}) {
   // At most so many letters, and never half a sentence: it ends after the last whole one, or else after the last whole part.
   function whole(v, most) {
     const s = words(v, 5000), a = Array.from(s); if (a.length <= most) return s;
-    const head = n => a.slice(0, n).join(''), ends = [...head(most + 1).matchAll(/[.!?](?=\s)/g)].map(m => m.index + 1), all = ends.length ? ends : [...head(most).matchAll(/[,;:]? [-–] |[,;:] /g)].map(m => m.index);
-    return all.length ? sentence(head(most + 1).slice(0, all.at(-1)).trim()) : head(most);
+    const head = n => a.slice(0, n).join(''), ends = [...head(most + 1).matchAll(/[.!?](?=\s)/g)].map(m => m.index + 1), all = ends.length ? ends : [...head(most).matchAll(/[,;:]? [-–] |; |, (?=(?:but|so|then|because|which|while|when) )/g)].map(m => m.index);
+    return all.length ? sentence(head(most + 1).slice(0, all.at(-1)).trim()) : head(most + 200);
   }
   const SAY = { hands: 300, visual: 240, memorize: 300 };
   function pitch(n) { const m = typeof n === 'string' && n.match(/^([A-G])([#b]*)(\d)$/); return m ? { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + m[2].split('#').length - m[2].split('b').length + 12 * m[3] : null; }

@@ -69,6 +69,10 @@ class Projects(unittest.TestCase):
             for other, more in (("Jazz " + topic, {}), (topic, {"named": "Let It Be"}), (topic, {"level": "advanced"})):
                 self.assertNotIn(row["facts"], run("hands", other, route={**route, **more})[1]["lesson"][0])
 
+    def test_a_long_text_is_never_cut_inside_a_list(self):
+        self.assertEqual(server.whole("Skip one white key each time, " * 9 + "so the chord is the white keys C, E and G", 290), "Skip one white key each time, " * 8 + "Skip one white key each time.")
+        self.assertTrue(server.whole("Press this and that " * 15 + "for the white keys C, E and G", 300).endswith("C, E and G"))
+
     def test_the_first_chords_are_the_ones_the_page_draws(self):
         guitar, piano = [next(p for p in projects.PROJECTS if n in p["name"]) for n in ("guitar", "Piano")]
         for chord, line in zip("Em C G D".split(), guitar["facts"].split("\n")[1:]):
