@@ -60,11 +60,11 @@ function teachStyled(lesson, i, detour) {
       ${has('do') ? `<div class="left"><div class="todo"><h3>Now for real</h3><p>${esc(s.do)}</p></div><div id="rules">${rulesOf(lesson, i)}</div></div>` : ''}</section>
     <div id="extra"></div><p class="err mid-text" id="askerr" role="alert"></p>
     ${hasKey && lesson.style !== 'memorize' ? '<form class="askbox small" id="ask"><input name="q" aria-label="Ask Alien a question" placeholder="Ask Alien anything" autocomplete="off" maxlength="1500"><button class="btn">Ask</button></form>' : ''}
-    <section class="tongue"><button class="btn go big" id="did">${!has('check') && last ? 'Finish!' : S.done}</button>${otherStyles(lesson).length ? '<button class="btn big" id="stuck">Teach it another way</button>' : ''}</section>`, wide);
+    <section class="tongue"><button class="btn go big" id="did">${!s.check && last ? 'Finish!' : S.done}</button>${otherStyles(lesson).length ? '<button class="btn big" id="stuck">Teach it another way</button>' : ''}</section>`, wide);
   const here = $('#talk'), see = $('#demo'), say = (line, sub) => { face(); here.innerHTML = talk(line, sub); return speak(line); };
   extras(lesson, i, detour);
   $('#did').onclick = () => {
-    if (has('check')) return check(lesson, i, 'say', detour);
+    if (s.check) return check(lesson, i, 'say', detour);
     p.step = last ? i : i + 1; save(); if (last) win(lesson); else teach(lesson, i + 1);
   };
   if ($('#stuck')) $('#stuck').onclick = e => {

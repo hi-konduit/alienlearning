@@ -1,5 +1,5 @@
 """Alien Learning server. Runs on this PC only (127.0.0.1) and keeps the AI key away from the page."""
-import asyncio, base64, hashlib, io, json, os, random, re, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, wave
+import asyncio, base64, copy, hashlib, io, json, os, random, re, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, wave
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -154,10 +154,10 @@ def headline(v):
     return words(re.sub(r"^\s*step \d+\s*[:.–-]\s*(?=\S)", "", words(v), flags=re.I), 60)
 
 
-def clean_step(s, style="", show=None):
-    """One step, tidy. With a style: only the parts that style shows, whatever else the AI wrote. show: what the page draws in it (projects.py)."""
+def clean_step(s, style="", show=None, later=False):
+    """One step, tidy. With a style: only the parts that style shows, whatever else the AI wrote. show: what the page draws in it (projects.py). later: its question may still be missing."""
     if style:
-        return clean_styled(s, style, show or {})
+        return clean_styled(s, style, show or {}, later)
     out = {"title": headline(s["title"]), "say": words(s["say"]), "do": words(s["do"]),
             **{w: words(s[w]) for w in WAYS if w != "draw" or s.get("draw")}, "check": clean_check(s["check"])}
     if moves := clean_moves(s.get("moves")):
@@ -204,7 +204,7 @@ def whole(v, most):
 SAY = {"hands": 300, "visual": 240, "memorize": 300}
 
 
-def clean_styled(s, style, show):
+def clean_styled(s, style, show, later=False):
     have, out = lesson.STYLES[style]["fields"], {"title": headline(s["title"])}
     if "say" in have:
         out["say"] = whole(s["say"], SAY[style])
@@ -217,7 +217,7 @@ def clean_styled(s, style, show):
         out["lines"] = lines
     if "talk" in have:
         out["talk"] = {"ask": words(s["talk"]["ask"], 240), "good": words(s["talk"]["good"], 400)}
-    if "check" in have:
+    if "check" in have and not (later and not s.get("check") and not show.get("check")):
         out["check"] = clean_check(show.get("check") or s["check"])
     if "moves" in have and (moves := clean_moves(s.get("moves"))):
         out["moves"] = moves
@@ -225,7 +225,7 @@ def clean_styled(s, style, show):
         out["tool"] = tool
     if "cube" in show or show and style == "visual":
         out.pop("tool", 0), out.pop("moves", 0)  # one picture is enough, and this one is right
-    out.update({k: v for k, v in show.items() if k != "check"})
+    out.update(copy.deepcopy({k: v for k, v in show.items() if k != "check"}))
     one_hand(out)
     if style in ("visual", "memorize") and not (show or out.get("tool") or out.get("moves")):
         raise ValueError("this style is nothing without its tool")
@@ -337,6 +337,27 @@ def doubt(step):
     return f'"check": "{c["options"][also]}" looks just as right as the marked answer' if also in range(len(c["options"])) and also != c["answer"] else ""
 
 
+def quiz(step, route, wrong=""):
+    """The question for a step that came without one, in its own small call: Claude Haiku in DeepAI Code loses itself when it writes both at once. None when no good one came."""
+    said = "\n".join([step["title"], *(step[f] for f in ("say", "do") if step.get(f)), *step.get("lines", [])])
+    if step.get("tool"):
+        said += "\nOn the screen: " + json.dumps(step["tool"], ensure_ascii=False)[:1500]
+    prompt = f"""Write one question for a learner ({route["level"]}) who just did this step of a lesson:
+<step>
+{said}
+</step>
+It asks what happens, what to do or what goes wrong in one small new case that the step does not mention, so they have to use the idea and not repeat a sentence. The words above, or plain common knowledge, make exactly one answer right. All the case needs is in the question: they see no picture now. The three wrong answers are mistakes that learners really make, about as long as the right one. Take the first good question.{" An earlier try was wrong: " + wrong if wrong else ""}
+JSON: {{"q": "the question, 1 or 2 short sentences", "right": "the right answer, a few words", "why": "why it is right, one short sentence", "wrong": [{{"answer": "a wrong answer, a few words", "because": "what is wrong with it, one short sentence that does not give the right answer away"}}, and two more]}}"""
+    for _ in range(2):
+        try:
+            d = ask(prompt, think=False, tokens=2000, timeout=60)
+            bad = d["wrong"][:3]
+            return clean_check({"q": d["q"], "options": [d["right"], *(w["answer"] for w in bad)], "answer": 0, "why": d["why"], "nope": ["", *(w.get("because") for w in bad)]})
+        except (Oops, KeyError, TypeError, ValueError, AttributeError) as e:
+            print("no question came:", type(e).__name__, e, file=sys.stderr, flush=True)
+    return None
+
+
 def outline(prompt, need=3):
     """A better plan for the steps after the first, or [] when none came: then the writer has its own."""
     try:
@@ -362,14 +383,14 @@ def mend(b):
     """The page ran the practice tool of a step for real and it did not hold up: the step comes back repaired. {step, why, plan}"""
     route = lesson.clean_route(b.get("plan") if isinstance(b.get("plan"), dict) else {}, str(b.get("lesson") or "")[:100])
     try:
-        step = clean_step(b["step"], route["style"])
+        step = clean_step(b["step"], route["style"], later=True)
     except (KeyError, TypeError, ValueError, AttributeError):
         raise Oops("I need a whole step to repair.", 400) from None
     why = words(b.get("why"), 600)
     facts = lesson.strategy_facts(route, OPENINGS, route["goal"])
     known = f"the page ran the practice tool and it failed: {why}"
     try:
-        new = clean_step(look_again(lesson.check_prompt(route, facts, [step], 0, known))["new"], route["style"])
+        new = clean_step(look_again(lesson.check_prompt(route, facts, [step], 0, known))["new"], route["style"], later="check" not in step)
     except (KeyError, TypeError, ValueError, AttributeError):
         raise Oops("I could not repair that step.") from None
     if wrong := lesson.problem(new, route["kind"], route["style"]):
@@ -400,7 +421,8 @@ def lesson_parts(b):
     facts = None if w["how"] else lesson.strategy_facts(route, OPENINGS, w["topic"], w["notes"][:3000])
     project = facts.get("project") if facts else None
     route = lesson.settle(route, project, w["topic"], own=bool(w["practice"] or w["how"] or source or parts))
-    total = route["total"]
+    total, deepai = route["total"], provider.active()["preset"] == "deepai"
+    route["later"] = deepai and bool(style) and "check" in lesson.STYLES[style]["fields"] and not route["asked"]
     yield "plan", {k: route[k] for k in ("kind", "level", "goal", "knows", "named", "hello")}
     if w["how"]:  # the learner told Alien how the trick goes
         facts = {"state": "told", "words": w["how"]}
@@ -425,14 +447,21 @@ def lesson_parts(b):
         try:
             for _ in range(2):
                 known = lesson.problem(step, route["kind"], style) or lesson.stranger(step, facts) or (not why and lesson.repeated(step, steps[:i])) or ""
-                if not known and not why and not (route["asked"] and provider.active()["preset"] == "deepai"):  # nothing to doubt: that question is from projects.py
-                    known = doubt(step) if provider.active()["preset"] == "deepai" else mistakes(lesson.find_prompt(route, facts, [*steps[:i], step], i))
+                if not known and not why and not (route["asked"] and deepai):  # nothing to doubt: that question is from projects.py
+                    known = doubt(step) if deepai else mistakes(lesson.find_prompt(route, facts, [*steps[:i], step], i))
                 if not known:
                     break
+                if route["later"] and known.startswith('"check"'):  # only the question is wrong
+                    if new := quiz(step, route, known):
+                        step, why = {**step, "check": new}, "The question of this step had a mistake."
+                    continue
                 d = look_again(lesson.check_prompt(route, facts, [*steps[:i], step], i, known))
                 if not d.get("wrong"):
                     break
-                step, why = lesson.set_board(clean_step(d["new"], style, shown(i)), facts), why or words(d.get("why"), 200)
+                new = clean_step(d["new"], style, shown(i), route["later"])
+                if step.get("check"):
+                    new.setdefault("check", step["check"])
+                step, why = lesson.set_board(new, facts), why or words(d.get("why"), 200)
             return {"i": i, "step": step, "why": why} if why and not lesson.problem(step, route["kind"], style) else None
         except (Oops, KeyError, TypeError, ValueError, AttributeError) as e:
             print(f"step {i} was not checked: {type(e).__name__} {e}", file=sys.stderr, flush=True)
@@ -447,7 +476,9 @@ def lesson_parts(b):
         for piece in ask_live([{"type": "text", "text": prompt}, *parts] if parts else prompt, think, 9000 if think else 6000, 50 if think else 60):
             for s in got.feed(piece):
                 try:
-                    s = lesson.set_board(clean_step(s, style, shown(len(steps))), facts)
+                    s = lesson.set_board(clean_step(s, style, shown(len(steps)), route["later"]), facts)
+                    if route["later"] and (c := quiz(s, route)):
+                        s["check"] = c
                 except (KeyError, TypeError, ValueError) as e:
                     print("a step was left out:", type(e).__name__, e, "| fields:", list(s) if isinstance(s, dict) else type(s).__name__, file=sys.stderr, flush=True)
                     continue
@@ -482,7 +513,7 @@ def lesson_parts(b):
         plan = lesson.ready_plan(route)
     elif not w["practice"] and not source and not parts and (not style or lesson.STYLES[style]["plan"]):  # with their own material the plan is the material
         plan = outline(lesson.plan_prompt(route, facts, w["notes"], steps[0]), total - 1) or plan
-    failed, batch = 0, 1 if provider.active()["preset"] == "deepai" else BATCH  # Haiku there loses itself in thoughts about three steps, never about one
+    failed, batch = 0, 1 if deepai else BATCH  # Haiku there loses itself in thoughts about three steps, never about one
     while len(steps) < total and failed < 3:  # the others, a few at a time, with time to think, unless every stage is known. What is still missing is asked for again without it
         upto = min(total, len(steps) + batch)
         try:

@@ -1,6 +1,7 @@
 """Things people really want to finish, worked out once and checked, so the AI never has to guess them. app/pages.js uses the same list.
 
 names: the topic is meant when every phrase of one row is in the learner's words. kinds: the same word can mean something else (a roux is also a sauce). levels: who gets this row (no levels: everybody).
+whole: the row is only for the general wish: with a named song or one of the words in "but" it is not used at all. cards: the ready cards for the memorize style.
 but: with one of these words they want only a piece of it, so the AI picks the stages. most: the most steps, when there are only so many checked positions.
 parts: the stages, one step each, for a learner of one of the levels in "stages". show: what the page itself draws for each stage.
 The cube moves are the ones of app/roux.js, which tests/cube.test.js proves. The chess rows were checked with tools/tactics_check.mjs."""
@@ -132,6 +133,84 @@ ROUX_ASKS = [
         ("The last four edges", "The corners come before the edges."), ("The white cross", "Roux has no cross."), ("All edges of the top", "Those are part of the last six, after the corners.")),
 ]
 
+# The four chords most first songs use. Finger places: SHAPES in app/practice/music.js; tests/test_length.py compares them.
+GUITAR = """First guitar chords, stage by stage, right for sure. String 1 is the thinnest string, string 6 the thickest. Frets are counted from the head of the guitar. Press just behind the metal fret, with the tip of the finger.
+1. Em: middle finger on string 5 at fret 2, ring finger on string 4 at fret 2. Strum all six strings.
+2. C: index finger on string 2 at fret 1, middle finger on string 4 at fret 2, ring finger on string 5 at fret 3. Strum from string 5, string 6 stays silent. From Em, the middle finger moves from string 5 to string 4.
+3. G: index finger on string 5 at fret 2, middle finger on string 6 at fret 3, ring finger on string 1 at fret 3. Strum all six strings.
+4. D: index finger on string 3 at fret 2, middle finger on string 1 at fret 2, ring finger on string 2 at fret 3. Strum from string 4, strings 5 and 6 stay silent.
+5. The loop: G, D, Em, C, four slow strums on each, then again from G. Nothing new to learn: only the changes.
+"""
+PIANO = """Piano chords for a pop song, stage by stage, right for sure. Right hand only. Fingers are numbered from the thumb: 1 thumb, 2 index, 3 middle, 4 ring, 5 little finger. Every chord here uses fingers 1, 3 and 5, all white keys, with one white key skipped between two fingers. Middle C is the white key left of the two black keys, nearest to the middle of the piano. The page draws the keys.
+1. C: C, E and G, thumb on middle C, pressed together.
+2. C to G: the G chord is G, B and D, thumb on the G below middle C. The hand keeps its shape and moves to the left.
+3. Am: A, C and E, thumb on the A below middle C. It is a minor chord, and it sounds sadder.
+4. F: F, A and C, thumb on the F above middle C.
+5. The loop: C, G, Am, F, four slow beats on each, then again from C. Many pop songs use it. Nothing new to learn: only the changes.
+"""
+GUITAR_ASKS = [
+    ask("Em sounds dull on one string. What do you try first?", "Press closer to the fret, with the fingertip", "Near the metal fret a light press is enough, and the tip leaves the other strings free.",
+        ("Lay the finger down flat", "A flat finger touches the strings beside it."), ("Move the finger to the next fret", "That is another note."), ("Strum harder", "A string that is not pressed well stays dull.")),
+    ask("You go from Em to C. Where does the middle finger go?", "From string 5 to string 4", "It stays at fret 2 and moves over by one string.",
+        ("It stays where it is", "In C the ring finger presses string 5."), ("From string 5 to string 6", "String 6 is silent in C."), ("Up to fret 3", "In C fret 3 belongs to another finger.")),
+    ask("Your G has a wrong note on the thickest string. Which finger do you check?", "The middle finger", "It presses string 6, the thickest one, at fret 3.",
+        ("The index finger", "It is on string 5."), ("The ring finger", "It is on the thinnest string."), ("None, that string is open", "It is open in Em, not in G.")),
+    ask("You strum D and hear a deep boom that does not fit. What went wrong?", "You hit string 5 or 6", "D starts at string 4. The two thick strings stay silent.",
+        ("You strummed too slowly", "Slow strums do not add a deep note."), ("You missed string 1", "Then a high note is missing, not a deep one."), ("The ring finger is on string 2", "That is where it belongs.")),
+    ask("You play the loop, and the change to C always comes late. What helps most?", "Loop only Em to C, slowly", "Practise the one change that fails, slowly, until it is on time. Then put it back.",
+        ("Play the whole loop faster", "Then that change comes even later."), ("Leave C out", "Then you never learn the change."), ("Strum louder", "The fingers are late, not the strum.")),
+]
+PIANO_ASKS = [
+    ask("You play C, E and G. Which key do you skip between C and E?", "D", "A chord like this takes a white key, skips one, and takes the next.",
+        ("B", "It lies to the left of C."), ("F", "It lies between E and G."), ("None, they touch each other", "One white key lies between them.")),
+    ask("Your hand plays C and goes to G. What stays the same?", "The shape of the hand", "Fingers 1, 3 and 5 keep their distance. Only the place on the keys changes.",
+        ("The key under the thumb", "The thumb goes from C to G."), ("All three notes", "Only G is in both chords."), ("Nothing at all", "Look at the space between your fingers.")),
+    ask("C has the notes C, E, G. Am has A, C, E. Which notes do they share?", "C and E", "Two of the three notes are the same, so the change sounds smooth.",
+        ("Only C", "There is one more."), ("E and G", "One of these is not in A minor."), ("A and C", "One of these is not in C major.")),
+    ask("Your thumb is on F. Which keys do the other two fingers of the F chord press?", "A and C", "Skip one white key each time: F, skip G, A, skip B, C.",
+        ("G and A", "They lie side by side. Skip a key."), ("A and B", "The last step skips no key."), ("G and B", "You skipped a key too late.")),
+    ask("In the loop C, G, Am, F your song slows down before every F. What helps most?", "Loop only Am to F, slowly", "Practise the one change that fails, slowly, until it is on time. Then put it back.",
+        ("Play everything faster", "Then that change comes even later."), ("Leave F out", "Then the song misses a chord."), ("Press the keys harder", "The hand is late, not weak.")),
+]
+
+
+def cards(*rows):
+    return {"tool": {"type": "flash", "cards": [dict(zip(("front", "back", "trick"), r)) for r in rows]}}
+
+
+GUITAR_CARDS = [
+    cards(("Em: where is the middle finger?", "String 5, fret 2", "Middle finger, second thickest string."), ("Em: where is the ring finger?", "String 4, fret 2", "Right below the middle finger, same fret."),
+          ("Em: which strings do you strum?", "All six", "E for everything."), ("Which string is string 1?", "The thinnest one", "One is thin, like the number 1.")),
+    cards(("C: where is the index finger?", "String 2, fret 1", "Index is first, so fret 1."), ("C: where is the middle finger?", "String 4, fret 2", "Middle is second, so fret 2."),
+          ("C: where is the ring finger?", "String 5, fret 3", "Ring is third, so fret 3."), ("C: which string stays silent?", "String 6", "C skips the thickest one.")),
+    cards(("G: where is the index finger?", "String 5, fret 2", "Where the middle finger sits in Em."), ("G: where is the middle finger?", "String 6, fret 3", "It reaches for the thickest string."),
+          ("G: where is the ring finger?", "String 1, fret 3", "It reaches for the thinnest string."), ("G: which strings do you strum?", "All six", "G is greedy: it takes them all.")),
+    cards(("D: where is the index finger?", "String 3, fret 2", "Index is on 3, the highest number of the three."), ("D: where is the middle finger?", "String 1, fret 2", "The middle finger gets the thinnest string."),
+          ("D: where is the ring finger?", "String 2, fret 3", "The tip of the little triangle."), ("D: where does the strum start?", "At string 4", "D is the fourth letter: start at 4.")),
+    cards(("The loop: which chord is first?", "G", "G for go."), ("The loop: what comes after G?", "D", "Go Down."), ("The loop: what comes after D?", "Em", "Go Down Every."), ("The loop: what comes after Em?", "C", "Go Down Every Cave.")),
+]
+PIANO_CARDS = [
+    cards(("Which finger is number 1?", "The thumb", "Count from the thumb."), ("The C chord: which three keys?", "C, E and G", "Take one, skip one."), ("Which fingers play the C chord?", "1, 3 and 5", "The odd ones."), ("Where is C?", "Left of two black keys", "Two black keys look like chopsticks: C is left of them.")),
+    cards(("The G chord: which three keys?", "G, B and D", "Good Boys Dance."), ("From C to G: which way does the hand go?", "To the left", "G waits below middle C."), ("Which key is in both C and G?", "G", "It ends one chord and starts the other."), ("What stays the same in the hand?", "Its shape", "Move the hand like a stamp.")),
+    cards(("The Am chord: which three keys?", "A, C and E", "It spells ACE."), ("What does the small m mean?", "Minor", "m for moody."), ("Which two keys are in both C and Am?", "C and E", "Only G and A swap."), ("Where is the thumb in Am?", "On A", "The letter names the thumb key.")),
+    cards(("The F chord: which three keys?", "F, A and C", "The start of FACE, without the E."), ("Where is F?", "Left of three black keys", "Three black keys look like a fork: F is left of it."), ("Which key is in both F and C?", "C", "It is the top of F and the bottom of C."), ("Where is the thumb in F?", "On F", "The letter names the thumb key.")),
+    cards(("The loop: which chord is first?", "C", "C for Can."), ("The loop: what comes after C?", "G", "Can Goats."), ("The loop: what comes after G?", "Am", "Can Goats Always."), ("The loop: what comes after Am?", "F", "Can Goats Always Fly?")),
+]
+
+
+def frets(*chords):
+    return {"tool": {"type": "fretboard", "instrument": "guitar", "chords": list(chords)}}
+
+
+HAND = {"C": ["C4", "E4", "G4"], "G": ["G3", "B3", "D4"], "Am": ["A3", "C4", "E4"], "F": ["F4", "A4", "C5"]}
+
+
+def keys(*names):
+    return {"tool": {"type": "piano", "chords": [HAND[n] for n in names]} if len(names) > 1 else {"type": "piano", "notes": HAND[names[0]], "how": "together", "fingers": [1, 3, 5]}}
+
+
+OTHER = ["minor", "major", "seventh", "sevenths", "7th", "7", "jazz", "blues", "gospel", "barre", "bar", "power", "ukulele", "bass", "sharp", "flat", "inversion", "inversions", "left hand", "em", "dm", "bm", "cm", "gm", "fm", "progression", "theory"]
+
 
 def asked(shows, asks):
     assert len(shows) == len(asks)
@@ -148,6 +227,12 @@ PROJECTS = [
     {"name": "Roux method", "kinds": ["strategy"], "but": ["second block", "2nd block", "sune", "cmll", "coll", "lse", "last six", "last 6", "eolr", "corners", "edges"], "names": [["roux"]], "levels": None, "stages": ["beginner"], "facts": ROUX,
      "parts": ["First block on the left", "Second block on the right", "Yellow corners up with Sune", "Top corners in order", "Good and flipped edges", "Red-yellow and orange-yellow edges", "The last four edges", "A whole solve alone"],
      "show": asked([cube("left", "U' L' U L", **LEFT), cube("blocks", "U' R U R'"), cube("hats", "R U R' U R U2 R'"), cube("corners", "R U R' F' R U R' U' R' F R2 U' R' U'"), cube("corners"), cube("sides", "M2 U'"), cube("all", "M2 U2 M2 U2"), cube("all")], ROUX_ASKS)},
+    {"name": "First guitar chords", "kinds": ["music"], "whole": True, "but": OTHER, "names": [["guitar", "chords"]], "levels": ["beginner"], "stages": ["beginner"], "facts": GUITAR,
+     "parts": ["Em, with two fingers", "C, and the change from Em", "G", "D", "The loop: G, D, Em, C"],
+     "show": asked([frets("Em"), frets("Em", "C"), frets("G"), frets("D"), frets("G", "D", "Em", "C")], GUITAR_ASKS), "cards": GUITAR_CARDS},
+    {"name": "Piano chords for a pop song", "kinds": ["music"], "whole": True, "but": OTHER, "names": [["piano", "chords"], ["keyboard", "chords"]], "levels": ["beginner"], "stages": ["beginner"], "facts": PIANO,
+     "parts": ["C", "From C to G", "Am", "F", "The loop: C, G, Am, F"],
+     "show": asked([keys("C"), keys("C", "G"), keys("Am"), keys("F"), keys("C", "G", "Am", "F")], PIANO_ASKS), "cards": PIANO_CARDS},
     *({"name": "Chess tactics", "kinds": ["strategy"], "but": ["fork", "pin", "skewer", "back rank", "mate"], "most": most, "names": [["chess", w] for w in ("tactic", "tactics", "fork", "forks", "pin", "pins", "skewer", "skewers")], "levels": levels, "stages": levels, "facts": tactics(who), "parts": [r[1][0].upper() + r[1][1:] for r in TACTIC_ROWS if r[0] == who], "show": []}
       for who, levels, most in (("new", ["beginner"], 8), ("strong", ["intermediate", "advanced"], 7))),
 ]

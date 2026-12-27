@@ -672,7 +672,7 @@ function check(lesson, i, way = 'say', detour) {
       if (!detour) p.step = last ? i : i + 1;
       save();
       // Three in a row: offer to prove the next step without the talking.
-      if (!detour && streak >= 3 && i + 2 < lesson.steps.length) return ['Too easy? Go straight to the next question', () => check(lesson, i + 1, way)];
+      if (!detour && streak >= 3 && i + 2 < lesson.steps.length && lesson.steps[i + 1].check) return ['Too easy? Go straight to the next question', () => check(lesson, i + 1, way)];
     },
     after: detour ? 'Back to the one that got me' : last ? 'Finish!' : 'Next step',
     retry: picked => mixUp(lesson, i, s, picked, way),

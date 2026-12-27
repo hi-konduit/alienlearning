@@ -146,6 +146,47 @@ class DeepAI(Clean):
             self.assertNotIn("answer", asked.call_args[0][0])
         self.assertEqual(server.doubt({"say": "x"}), "")
 
+    def test_the_question_gets_its_own_small_call(self):
+        """Haiku there writes the step without a question, and then only the question."""
+        import lesson
+        from test_styles import everything, full
+        from test_server import ROUTE, brains
+        good = {"q": "New case?", "right": "yes", "why": "Because.", "wrong": [{"answer": a, "because": f"not {a}"} for a in ("no", "maybe", "never")]}
+        for style, answer, want in (("hands", good, "New case?"), ("audio", good, "New case?"), ("visual", {"q": "?"}, None)):
+            bare = {**full(style), "steps": [{k: v for k, v in everything(style, n).items() if k != "check"} for n in (1, 2, 3)]}
+            asked = []
+            def check(content):
+                asked.append(content)
+                return answer if content.startswith("Write one question") else {"right": -1, "also": -1}
+            with mock.patch.object(provider, "active", return_value={"preset": "deepai"}), brains(bare, route=ROUTE, check=check) as said:
+                parts = list(server.lesson_parts({"topic": "Heat", "style": style}))
+            steps = [d["step"] for name, d in parts if name == "step"]
+            self.assertEqual([s.get("check", {}).get("q") for s in steps], [want] * 3)  # without a good question the step still comes
+            self.assertFalse(any('"check"' in p.split("JSON shape:")[1] for p in said["lesson"]))
+            self.assertIn(lesson.KINDS[ROUTE["kind"]]["rules"][:60], said["lesson"][0])
+            if want:
+                c = steps[0]["check"]
+                self.assertEqual([c["options"][c["answer"]], sorted(c["nope"])], ["yes", ["", "Not maybe.", "Not never.", "Not no."]])
+
+    def test_a_wrong_question_is_made_again_and_the_step_stays(self):
+        from test_styles import everything, full
+        from test_server import ROUTE, brains
+        n = []
+        def check(content):
+            if content.startswith("Write one question"):
+                n.append(content); again = "earlier try was wrong" in content
+                return {"q": "Better?" if again else "Bad?", "right": "yes", "why": "B.", "wrong": [{"answer": a, "because": "x"} for a in ("no", "maybe", "never")]}
+            if "Question: Bad?" in content:
+                return {"right": next(i for i in range(4) if f"{i}: no" in content.split("\n")), "also": -1}
+            return {"right": -1, "also": -1}
+        with mock.patch.object(provider, "active", return_value={"preset": "deepai"}), brains(full("audio"), route=ROUTE, check=check):
+            parts = list(server.lesson_parts({"topic": "Heat", "style": "audio"}))
+        made = [d["step"] for name, d in parts if name == "step"]; fixed = [d for name, d in parts if name == "fix"]
+        self.assertEqual(len(fixed), 3)
+        for f in fixed:
+            self.assertEqual(f["step"]["check"]["q"], "Better?")
+            self.assertEqual({k: v for k, v in f["step"].items() if k != "check"}, {k: v for k, v in made[f["i"]].items() if k != "check"})
+
     def test_a_tool_stops_the_call(self):
         self.mode("ok"); self.pick(); self.mode("tool")
         self.assertIn("something else than answer", self.refused(server.ask, "read my files"))

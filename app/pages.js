@@ -94,7 +94,7 @@ function makePages(P, win = {}) {
     if (tool) out.tool = tool;
     const drawn = Object.keys(show).length > 0;
     if ('cube' in show || drawn && style === 'visual') { delete out.tool; delete out.moves; }  // one picture is enough, and this one is right
-    for (const k of Object.keys(show)) if (k !== 'check') out[k] = show[k];
+    for (const k of Object.keys(show)) if (k !== 'check') out[k] = structuredClone(show[k]);
     oneHand(out);
     if (['visual', 'memorize'].includes(style) && !drawn && !out.tool && !out.moves) throw bad();  // this style is nothing without its tool
     return out;
@@ -399,15 +399,15 @@ function makePages(P, win = {}) {
   // The row of projects.py that they want, or null.
   function projectOf(route, topic = '') {
     const said = ` ${[topic, route.named, route.hobby, route.goal].map(s => plain(s).join(' ')).join(' ')} `;
-    return L.PROJECTS.find(p => p.kinds.includes(route.kind) && (!p.levels || p.levels.includes(route.level)) && p.names.some(row => row.every(n => said.includes(` ${n} `)))) || null;
+    return L.PROJECTS.find(p => !(p.whole && (route.named || p.but.some(b => said.includes(` ${b} `)))) && p.kinds.includes(route.kind) && (!p.levels || p.levels.includes(route.level)) && p.names.some(row => row.every(n => said.includes(` ${n} `)))) || null;
   }
   // How long the lesson gets: the same as settle in lesson.py.
   function settle(route, project = null, topic = '', own = false) {
     const style = route.style || '', said = plain(`${topic} ${route.named} ${route.goal}`).join(' '), base = style ? L.STYLES[style].steps : 4;
     let parts = own ? [] : route.parts, shows = [];
-    if (project?.parts.length && !own && project.stages.includes(route.level) && !project.but.some(b => said.includes(b))) { ({ parts } = project); shows = ['hands', 'visual'].includes(style) ? project.show : []; }
+    if (project?.parts.length && !own && project.stages.includes(route.level) && !project.but.some(b => said.includes(b))) { ({ parts } = project); shows = ['hands', 'visual'].includes(style) ? project.show : style === 'memorize' ? project.cards || [] : []; }
     const total = Math.max(base, Math.min(parts.length, project?.most ?? L.MOST, style === 'memorize' ? 5 : L.MOST));
-    return { ...route, total, parts: parts.length > base ? parts : [], shows, bare: shows.length > 0 && ('cube' in shows[0] || style === 'visual'), asked: shows.length > 0 && 'check' in shows[0] };
+    return { ...route, total, parts: parts.length > base ? parts : [], shows, bare: shows.length > 0 && ('cube' in shows[0] || 'tool' in shows[0] || style === 'visual'), asked: shows.length > 0 && ('check' in shows[0] || style === 'memorize') };
   }
   const strategyFacts = (route, ...said) => {
     const o = route.kind === 'strategy' && openingOf(route.named, ...said); if (o) return { state: 'opening', opening: o };
@@ -500,7 +500,7 @@ function makePages(P, win = {}) {
     const about = plain(`${route.hobby} ${route.goal} ${route.named}`), any = (...w) => w.some(x => about.includes(x));
     return route.kind === 'music' && any('piano', 'keyboard', 'keys') && any('chord', 'chords', 'song', 'songs', 'accompany') ? fill(L.FACTS.piano, { words: chordRows('piano', route) }) : '';
   }
-  const factsPart = (route, facts) => namedPart(route, facts) + chordsPart(route) + pianoPart(route);
+  const factsPart = (route, facts) => namedPart(route, facts) + (route.shows?.length ? '' : chordsPart(route) + pianoPart(route));
   // The AI copied the moves of a checked position and forgot the position itself: put it back.
   function setBoard(step, facts) {
     const t = isObj(step.tool) ? step.tool : {};

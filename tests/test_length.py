@@ -55,6 +55,33 @@ class Projects(unittest.TestCase):
             self.assertEqual([s["check"]["q"] for s in steps], [x["check"]["q"] for x in projects.CRANE_ASKS])
             self.assertFalse(any("Plan steps" in c for c in said["check"]))  # nothing is left to plan
 
+    def test_first_chords_come_with_their_tools_cards_and_questions(self):
+        for topic, name in (("First guitar chords", "guitar"), ("Piano chords for a pop song", "piano")):
+            row = next(p for p in projects.PROJECTS if p["kinds"] == ["music"] and name in p["name"].lower())
+            route = {"kind": "music", "hobby": name, "goal": topic, "level": "beginner", "named": ""}
+            for style in ("hands", "visual", "memorize"):
+                _, said, steps = run(style, topic, route=route)
+                shows = row["cards" if style == "memorize" else "show"]
+                self.assertEqual([s["tool"] for s in steps], [x["tool"] for x in shows])
+                self.assertEqual([s.get("check", {}).get("q") for s in steps], [x.get("check", {}).get("q") for x in shows])
+                self.assertTrue(all(row["facts"] in p and '"tool": ' not in p.split("JSON shape:")[1] for p in said["lesson"]))
+                self.assertFalse(any("Bbm" in p or "A7" in p for p in said["lesson"]))  # the big table would only distract
+            for other, more in (("Jazz " + topic, {}), (topic, {"named": "Let It Be"}), (topic, {"level": "advanced"})):
+                self.assertNotIn(row["facts"], run("hands", other, route={**route, **more})[1]["lesson"][0])
+
+    def test_the_first_chords_are_the_ones_the_page_draws(self):
+        guitar, piano = [next(p for p in projects.PROJECTS if n in p["name"]) for n in ("guitar", "Piano")]
+        for chord, line in zip("Em C G D".split(), guitar["facts"].split("\n")[1:]):
+            fingers = [x for x in lesson.CHORDS["guitar"][chord].split(", ") if "finger" in x]
+            self.assertTrue(fingers and all(x in line for x in fingers), chord)
+            deck = guitar["cards"]["Em C G D".split().index(chord)]["tool"]["cards"]
+            backs = {c["front"].split(" the ")[1].split(" finger")[0]: c["back"] for c in deck if " finger?" in c["front"]}
+            self.assertEqual({f"{f} finger on {b.replace(', ', ' at ').lower()}" for f, b in backs.items()}, set(fingers))
+        for name, notes in projects.HAND.items():
+            self.assertEqual(" ".join(notes), lesson.CHORDS["piano"][name])
+        for deck in guitar["cards"] + piano["cards"]:
+            self.assertTrue(4 <= len(deck["tool"]["cards"]) <= 6 and len({c["back"] for c in deck["tool"]["cards"]}) == len(deck["tool"]["cards"]))
+
     def test_a_cube_step_shows_the_real_cube_and_nothing_else(self):
         for style in ("hands", "visual"):
             _, said, steps = run(style, "Roux first block", route=ROUX)

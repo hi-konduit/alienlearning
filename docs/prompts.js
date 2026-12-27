@@ -674,6 +674,711 @@ window.PROMPTS = {
     ]
    },
    {
+    "name": "First guitar chords",
+    "kinds": [
+     "music"
+    ],
+    "whole": true,
+    "but": [
+     "minor",
+     "major",
+     "seventh",
+     "sevenths",
+     "7th",
+     "7",
+     "jazz",
+     "blues",
+     "gospel",
+     "barre",
+     "bar",
+     "power",
+     "ukulele",
+     "bass",
+     "sharp",
+     "flat",
+     "inversion",
+     "inversions",
+     "left hand",
+     "em",
+     "dm",
+     "bm",
+     "cm",
+     "gm",
+     "fm",
+     "progression",
+     "theory"
+    ],
+    "names": [
+     [
+      "guitar",
+      "chords"
+     ]
+    ],
+    "levels": [
+     "beginner"
+    ],
+    "stages": [
+     "beginner"
+    ],
+    "facts": "First guitar chords, stage by stage, right for sure. String 1 is the thinnest string, string 6 the thickest. Frets are counted from the head of the guitar. Press just behind the metal fret, with the tip of the finger.\n1. Em: middle finger on string 5 at fret 2, ring finger on string 4 at fret 2. Strum all six strings.\n2. C: index finger on string 2 at fret 1, middle finger on string 4 at fret 2, ring finger on string 5 at fret 3. Strum from string 5, string 6 stays silent. From Em, the middle finger moves from string 5 to string 4.\n3. G: index finger on string 5 at fret 2, middle finger on string 6 at fret 3, ring finger on string 1 at fret 3. Strum all six strings.\n4. D: index finger on string 3 at fret 2, middle finger on string 1 at fret 2, ring finger on string 2 at fret 3. Strum from string 4, strings 5 and 6 stay silent.\n5. The loop: G, D, Em, C, four slow strums on each, then again from G. Nothing new to learn: only the changes.\n",
+    "parts": [
+     "Em, with two fingers",
+     "C, and the change from Em",
+     "G",
+     "D",
+     "The loop: G, D, Em, C"
+    ],
+    "show": [
+     {
+      "tool": {
+       "type": "fretboard",
+       "instrument": "guitar",
+       "chords": [
+        "Em"
+       ]
+      },
+      "check": {
+       "q": "Em sounds dull on one string. What do you try first?",
+       "options": [
+        "Press closer to the fret, with the fingertip",
+        "Lay the finger down flat",
+        "Move the finger to the next fret",
+        "Strum harder"
+       ],
+       "answer": 0,
+       "why": "Near the metal fret a light press is enough, and the tip leaves the other strings free.",
+       "nope": [
+        "",
+        "A flat finger touches the strings beside it.",
+        "That is another note.",
+        "A string that is not pressed well stays dull."
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "fretboard",
+       "instrument": "guitar",
+       "chords": [
+        "Em",
+        "C"
+       ]
+      },
+      "check": {
+       "q": "You go from Em to C. Where does the middle finger go?",
+       "options": [
+        "From string 5 to string 4",
+        "It stays where it is",
+        "From string 5 to string 6",
+        "Up to fret 3"
+       ],
+       "answer": 0,
+       "why": "It stays at fret 2 and moves over by one string.",
+       "nope": [
+        "",
+        "In C the ring finger presses string 5.",
+        "String 6 is silent in C.",
+        "In C fret 3 belongs to another finger."
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "fretboard",
+       "instrument": "guitar",
+       "chords": [
+        "G"
+       ]
+      },
+      "check": {
+       "q": "Your G has a wrong note on the thickest string. Which finger do you check?",
+       "options": [
+        "The middle finger",
+        "The index finger",
+        "The ring finger",
+        "None, that string is open"
+       ],
+       "answer": 0,
+       "why": "It presses string 6, the thickest one, at fret 3.",
+       "nope": [
+        "",
+        "It is on string 5.",
+        "It is on the thinnest string.",
+        "It is open in Em, not in G."
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "fretboard",
+       "instrument": "guitar",
+       "chords": [
+        "D"
+       ]
+      },
+      "check": {
+       "q": "You strum D and hear a deep boom that does not fit. What went wrong?",
+       "options": [
+        "You hit string 5 or 6",
+        "You strummed too slowly",
+        "You missed string 1",
+        "The ring finger is on string 2"
+       ],
+       "answer": 0,
+       "why": "D starts at string 4. The two thick strings stay silent.",
+       "nope": [
+        "",
+        "Slow strums do not add a deep note.",
+        "Then a high note is missing, not a deep one.",
+        "That is where it belongs."
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "fretboard",
+       "instrument": "guitar",
+       "chords": [
+        "G",
+        "D",
+        "Em",
+        "C"
+       ]
+      },
+      "check": {
+       "q": "You play the loop, and the change to C always comes late. What helps most?",
+       "options": [
+        "Loop only Em to C, slowly",
+        "Play the whole loop faster",
+        "Leave C out",
+        "Strum louder"
+       ],
+       "answer": 0,
+       "why": "Practise the one change that fails, slowly, until it is on time. Then put it back.",
+       "nope": [
+        "",
+        "Then that change comes even later.",
+        "Then you never learn the change.",
+        "The fingers are late, not the strum."
+       ]
+      }
+     }
+    ],
+    "cards": [
+     {
+      "tool": {
+       "type": "flash",
+       "cards": [
+        {
+         "front": "Em: where is the middle finger?",
+         "back": "String 5, fret 2",
+         "trick": "Middle finger, second thickest string."
+        },
+        {
+         "front": "Em: where is the ring finger?",
+         "back": "String 4, fret 2",
+         "trick": "Right below the middle finger, same fret."
+        },
+        {
+         "front": "Em: which strings do you strum?",
+         "back": "All six",
+         "trick": "E for everything."
+        },
+        {
+         "front": "Which string is string 1?",
+         "back": "The thinnest one",
+         "trick": "One is thin, like the number 1."
+        }
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "flash",
+       "cards": [
+        {
+         "front": "C: where is the index finger?",
+         "back": "String 2, fret 1",
+         "trick": "Index is first, so fret 1."
+        },
+        {
+         "front": "C: where is the middle finger?",
+         "back": "String 4, fret 2",
+         "trick": "Middle is second, so fret 2."
+        },
+        {
+         "front": "C: where is the ring finger?",
+         "back": "String 5, fret 3",
+         "trick": "Ring is third, so fret 3."
+        },
+        {
+         "front": "C: which string stays silent?",
+         "back": "String 6",
+         "trick": "C skips the thickest one."
+        }
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "flash",
+       "cards": [
+        {
+         "front": "G: where is the index finger?",
+         "back": "String 5, fret 2",
+         "trick": "Where the middle finger sits in Em."
+        },
+        {
+         "front": "G: where is the middle finger?",
+         "back": "String 6, fret 3",
+         "trick": "It reaches for the thickest string."
+        },
+        {
+         "front": "G: where is the ring finger?",
+         "back": "String 1, fret 3",
+         "trick": "It reaches for the thinnest string."
+        },
+        {
+         "front": "G: which strings do you strum?",
+         "back": "All six",
+         "trick": "G is greedy: it takes them all."
+        }
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "flash",
+       "cards": [
+        {
+         "front": "D: where is the index finger?",
+         "back": "String 3, fret 2",
+         "trick": "Index is on 3, the highest number of the three."
+        },
+        {
+         "front": "D: where is the middle finger?",
+         "back": "String 1, fret 2",
+         "trick": "The middle finger gets the thinnest string."
+        },
+        {
+         "front": "D: where is the ring finger?",
+         "back": "String 2, fret 3",
+         "trick": "The tip of the little triangle."
+        },
+        {
+         "front": "D: where does the strum start?",
+         "back": "At string 4",
+         "trick": "D is the fourth letter: start at 4."
+        }
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "flash",
+       "cards": [
+        {
+         "front": "The loop: which chord is first?",
+         "back": "G",
+         "trick": "G for go."
+        },
+        {
+         "front": "The loop: what comes after G?",
+         "back": "D",
+         "trick": "Go Down."
+        },
+        {
+         "front": "The loop: what comes after D?",
+         "back": "Em",
+         "trick": "Go Down Every."
+        },
+        {
+         "front": "The loop: what comes after Em?",
+         "back": "C",
+         "trick": "Go Down Every Cave."
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "name": "Piano chords for a pop song",
+    "kinds": [
+     "music"
+    ],
+    "whole": true,
+    "but": [
+     "minor",
+     "major",
+     "seventh",
+     "sevenths",
+     "7th",
+     "7",
+     "jazz",
+     "blues",
+     "gospel",
+     "barre",
+     "bar",
+     "power",
+     "ukulele",
+     "bass",
+     "sharp",
+     "flat",
+     "inversion",
+     "inversions",
+     "left hand",
+     "em",
+     "dm",
+     "bm",
+     "cm",
+     "gm",
+     "fm",
+     "progression",
+     "theory"
+    ],
+    "names": [
+     [
+      "piano",
+      "chords"
+     ],
+     [
+      "keyboard",
+      "chords"
+     ]
+    ],
+    "levels": [
+     "beginner"
+    ],
+    "stages": [
+     "beginner"
+    ],
+    "facts": "Piano chords for a pop song, stage by stage, right for sure. Right hand only. Fingers are numbered from the thumb: 1 thumb, 2 index, 3 middle, 4 ring, 5 little finger. Every chord here uses fingers 1, 3 and 5, all white keys, with one white key skipped between two fingers. Middle C is the white key left of the two black keys, nearest to the middle of the piano. The page draws the keys.\n1. C: C, E and G, thumb on middle C, pressed together.\n2. C to G: the G chord is G, B and D, thumb on the G below middle C. The hand keeps its shape and moves to the left.\n3. Am: A, C and E, thumb on the A below middle C. It is a minor chord, and it sounds sadder.\n4. F: F, A and C, thumb on the F above middle C.\n5. The loop: C, G, Am, F, four slow beats on each, then again from C. Many pop songs use it. Nothing new to learn: only the changes.\n",
+    "parts": [
+     "C",
+     "From C to G",
+     "Am",
+     "F",
+     "The loop: C, G, Am, F"
+    ],
+    "show": [
+     {
+      "tool": {
+       "type": "piano",
+       "notes": [
+        "C4",
+        "E4",
+        "G4"
+       ],
+       "how": "together",
+       "fingers": [
+        1,
+        3,
+        5
+       ]
+      },
+      "check": {
+       "q": "You play C, E and G. Which key do you skip between C and E?",
+       "options": [
+        "D",
+        "B",
+        "F",
+        "None, they touch each other"
+       ],
+       "answer": 0,
+       "why": "A chord like this takes a white key, skips one, and takes the next.",
+       "nope": [
+        "",
+        "It lies to the left of C.",
+        "It lies between E and G.",
+        "One white key lies between them."
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "piano",
+       "chords": [
+        [
+         "C4",
+         "E4",
+         "G4"
+        ],
+        [
+         "G3",
+         "B3",
+         "D4"
+        ]
+       ]
+      },
+      "check": {
+       "q": "Your hand plays C and goes to G. What stays the same?",
+       "options": [
+        "The shape of the hand",
+        "The key under the thumb",
+        "All three notes",
+        "Nothing at all"
+       ],
+       "answer": 0,
+       "why": "Fingers 1, 3 and 5 keep their distance. Only the place on the keys changes.",
+       "nope": [
+        "",
+        "The thumb goes from C to G.",
+        "Only G is in both chords.",
+        "Look at the space between your fingers."
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "piano",
+       "notes": [
+        "A3",
+        "C4",
+        "E4"
+       ],
+       "how": "together",
+       "fingers": [
+        1,
+        3,
+        5
+       ]
+      },
+      "check": {
+       "q": "C has the notes C, E, G. Am has A, C, E. Which notes do they share?",
+       "options": [
+        "C and E",
+        "Only C",
+        "E and G",
+        "A and C"
+       ],
+       "answer": 0,
+       "why": "Two of the three notes are the same, so the change sounds smooth.",
+       "nope": [
+        "",
+        "There is one more.",
+        "One of these is not in A minor.",
+        "One of these is not in C major."
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "piano",
+       "notes": [
+        "F4",
+        "A4",
+        "C5"
+       ],
+       "how": "together",
+       "fingers": [
+        1,
+        3,
+        5
+       ]
+      },
+      "check": {
+       "q": "Your thumb is on F. Which keys do the other two fingers of the F chord press?",
+       "options": [
+        "A and C",
+        "G and A",
+        "A and B",
+        "G and B"
+       ],
+       "answer": 0,
+       "why": "Skip one white key each time: F, skip G, A, skip B, C.",
+       "nope": [
+        "",
+        "They lie side by side. Skip a key.",
+        "The last step skips no key.",
+        "You skipped a key too late."
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "piano",
+       "chords": [
+        [
+         "C4",
+         "E4",
+         "G4"
+        ],
+        [
+         "G3",
+         "B3",
+         "D4"
+        ],
+        [
+         "A3",
+         "C4",
+         "E4"
+        ],
+        [
+         "F4",
+         "A4",
+         "C5"
+        ]
+       ]
+      },
+      "check": {
+       "q": "In the loop C, G, Am, F your song slows down before every F. What helps most?",
+       "options": [
+        "Loop only Am to F, slowly",
+        "Play everything faster",
+        "Leave F out",
+        "Press the keys harder"
+       ],
+       "answer": 0,
+       "why": "Practise the one change that fails, slowly, until it is on time. Then put it back.",
+       "nope": [
+        "",
+        "Then that change comes even later.",
+        "Then the song misses a chord.",
+        "The hand is late, not weak."
+       ]
+      }
+     }
+    ],
+    "cards": [
+     {
+      "tool": {
+       "type": "flash",
+       "cards": [
+        {
+         "front": "Which finger is number 1?",
+         "back": "The thumb",
+         "trick": "Count from the thumb."
+        },
+        {
+         "front": "The C chord: which three keys?",
+         "back": "C, E and G",
+         "trick": "Take one, skip one."
+        },
+        {
+         "front": "Which fingers play the C chord?",
+         "back": "1, 3 and 5",
+         "trick": "The odd ones."
+        },
+        {
+         "front": "Where is C?",
+         "back": "Left of two black keys",
+         "trick": "Two black keys look like chopsticks: C is left of them."
+        }
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "flash",
+       "cards": [
+        {
+         "front": "The G chord: which three keys?",
+         "back": "G, B and D",
+         "trick": "Good Boys Dance."
+        },
+        {
+         "front": "From C to G: which way does the hand go?",
+         "back": "To the left",
+         "trick": "G waits below middle C."
+        },
+        {
+         "front": "Which key is in both C and G?",
+         "back": "G",
+         "trick": "It ends one chord and starts the other."
+        },
+        {
+         "front": "What stays the same in the hand?",
+         "back": "Its shape",
+         "trick": "Move the hand like a stamp."
+        }
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "flash",
+       "cards": [
+        {
+         "front": "The Am chord: which three keys?",
+         "back": "A, C and E",
+         "trick": "It spells ACE."
+        },
+        {
+         "front": "What does the small m mean?",
+         "back": "Minor",
+         "trick": "m for moody."
+        },
+        {
+         "front": "Which two keys are in both C and Am?",
+         "back": "C and E",
+         "trick": "Only G and A swap."
+        },
+        {
+         "front": "Where is the thumb in Am?",
+         "back": "On A",
+         "trick": "The letter names the thumb key."
+        }
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "flash",
+       "cards": [
+        {
+         "front": "The F chord: which three keys?",
+         "back": "F, A and C",
+         "trick": "The start of FACE, without the E."
+        },
+        {
+         "front": "Where is F?",
+         "back": "Left of three black keys",
+         "trick": "Three black keys look like a fork: F is left of it."
+        },
+        {
+         "front": "Which key is in both F and C?",
+         "back": "C",
+         "trick": "It is the top of F and the bottom of C."
+        },
+        {
+         "front": "Where is the thumb in F?",
+         "back": "On F",
+         "trick": "The letter names the thumb key."
+        }
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "flash",
+       "cards": [
+        {
+         "front": "The loop: which chord is first?",
+         "back": "C",
+         "trick": "C for Can."
+        },
+        {
+         "front": "The loop: what comes after C?",
+         "back": "G",
+         "trick": "Can Goats."
+        },
+        {
+         "front": "The loop: what comes after G?",
+         "back": "Am",
+         "trick": "Can Goats Always."
+        },
+        {
+         "front": "The loop: what comes after Am?",
+         "back": "F",
+         "trick": "Can Goats Always Fly?"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
     "name": "Chess tactics",
     "kinds": [
      "strategy"
@@ -922,40 +1627,58 @@ window.PROMPTS = {
    "knowledge:memorize": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"one trick to remember the whole deck, at most 25 words\",\n \"tool\": {\"type\": \"flash\", \"cards\": [{\"front\": \"a short question\", \"back\": \"the answer, at most 14 words\", \"trick\": \"a rhyme, picture or word trick that brings the answer back, at most 14 words\"}] (4 to 6, every \"back\" is different)}} (every step has exactly these fields)",
    "physical:hands:bare": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what Alien says before they start, at most 25 words: the one idea, as a dare\",\n \"do\": \"the mini challenge with real things in their hands, 1 to 3 short sentences: what to take, what to do and what to notice\",\n \"check\": {\"q\": \"a question that tests the idea in a new case\", \"options\": [\"4 different short answers, exactly one correct, the others are mistakes a learner really makes, never silly\"], \"answer\": 0, \"why\": \"why the correct one is right, 1 or 2 sentences\", \"nope\": [\"one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words, without the right answer or a step number; for the right one an empty string\"]}} (every step has exactly these fields; the page itself draws the picture beside your words)",
    "physical:visual:bare": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in round brackets, in 2 or 3 words\",\n \"check\": {\"q\": \"a question that tests the idea in a new case\", \"options\": [\"4 different short answers, exactly one correct, the others are mistakes a learner really makes, never silly\"], \"answer\": 0, \"why\": \"why the correct one is right, 1 or 2 sentences\", \"nope\": [\"one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words, without the right answer or a step number; for the right one an empty string\"]}} (every step has exactly these fields; the page itself draws the picture beside your words)",
+   "physical:memorize:bare": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"one trick to remember the whole deck, at most 25 words\"} (every step has exactly these fields; the page itself draws the picture beside your words)",
    "music:hands:bare": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what Alien says before they start, at most 25 words: the one idea, as a dare\",\n \"do\": \"the mini challenge with real things in their hands, 1 to 3 short sentences: what to take, what to do and what to notice\",\n \"check\": {\"q\": \"a question that tests the idea in a new case\", \"options\": [\"4 different short answers, exactly one correct, the others are mistakes a learner really makes, never silly\"], \"answer\": 0, \"why\": \"why the correct one is right, 1 or 2 sentences\", \"nope\": [\"one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words, without the right answer or a step number; for the right one an empty string\"]}} (every step has exactly these fields; the page itself draws the picture beside your words)",
    "music:visual:bare": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in round brackets, in 2 or 3 words\",\n \"check\": {\"q\": \"a question that tests the idea in a new case\", \"options\": [\"4 different short answers, exactly one correct, the others are mistakes a learner really makes, never silly\"], \"answer\": 0, \"why\": \"why the correct one is right, 1 or 2 sentences\", \"nope\": [\"one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words, without the right answer or a step number; for the right one an empty string\"]}} (every step has exactly these fields; the page itself draws the picture beside your words)",
+   "music:memorize:bare": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"one trick to remember the whole deck, at most 25 words\"} (every step has exactly these fields; the page itself draws the picture beside your words)",
    "code:hands:bare": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what Alien says before they start, at most 25 words: the one idea, as a dare\",\n \"do\": \"the mini challenge with real things in their hands, 1 to 3 short sentences: what to take, what to do and what to notice\",\n \"check\": {\"q\": \"a question that tests the idea in a new case\", \"options\": [\"4 different short answers, exactly one correct, the others are mistakes a learner really makes, never silly\"], \"answer\": 0, \"why\": \"why the correct one is right, 1 or 2 sentences\", \"nope\": [\"one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words, without the right answer or a step number; for the right one an empty string\"]}} (every step has exactly these fields; the page itself draws the picture beside your words)",
    "code:visual:bare": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in round brackets, in 2 or 3 words\",\n \"check\": {\"q\": \"a question that tests the idea in a new case\", \"options\": [\"4 different short answers, exactly one correct, the others are mistakes a learner really makes, never silly\"], \"answer\": 0, \"why\": \"why the correct one is right, 1 or 2 sentences\", \"nope\": [\"one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words, without the right answer or a step number; for the right one an empty string\"]}} (every step has exactly these fields; the page itself draws the picture beside your words)",
+   "code:memorize:bare": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"one trick to remember the whole deck, at most 25 words\"} (every step has exactly these fields; the page itself draws the picture beside your words)",
    "strategy:hands:bare": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what Alien says before they start, at most 25 words: the one idea, as a dare\",\n \"do\": \"the mini challenge with real things in their hands, 1 to 3 short sentences: what to take, what to do and what to notice\",\n \"check\": {\"q\": \"a question that tests the idea in a new case\", \"options\": [\"4 different short answers, exactly one correct, the others are mistakes a learner really makes, never silly\"], \"answer\": 0, \"why\": \"why the correct one is right, 1 or 2 sentences\", \"nope\": [\"one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words, without the right answer or a step number; for the right one an empty string\"]}} (every step has exactly these fields; the page itself draws the picture beside your words)",
    "strategy:visual:bare": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in round brackets, in 2 or 3 words\",\n \"check\": {\"q\": \"a question that tests the idea in a new case\", \"options\": [\"4 different short answers, exactly one correct, the others are mistakes a learner really makes, never silly\"], \"answer\": 0, \"why\": \"why the correct one is right, 1 or 2 sentences\", \"nope\": [\"one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words, without the right answer or a step number; for the right one an empty string\"]}} (every step has exactly these fields; the page itself draws the picture beside your words)",
+   "strategy:memorize:bare": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"one trick to remember the whole deck, at most 25 words\"} (every step has exactly these fields; the page itself draws the picture beside your words)",
    "creative:hands:bare": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what Alien says before they start, at most 25 words: the one idea, as a dare\",\n \"do\": \"the mini challenge with real things in their hands, 1 to 3 short sentences: what to take, what to do and what to notice\",\n \"check\": {\"q\": \"a question that tests the idea in a new case\", \"options\": [\"4 different short answers, exactly one correct, the others are mistakes a learner really makes, never silly\"], \"answer\": 0, \"why\": \"why the correct one is right, 1 or 2 sentences\", \"nope\": [\"one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words, without the right answer or a step number; for the right one an empty string\"]}} (every step has exactly these fields; the page itself draws the picture beside your words)",
    "creative:visual:bare": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in round brackets, in 2 or 3 words\",\n \"check\": {\"q\": \"a question that tests the idea in a new case\", \"options\": [\"4 different short answers, exactly one correct, the others are mistakes a learner really makes, never silly\"], \"answer\": 0, \"why\": \"why the correct one is right, 1 or 2 sentences\", \"nope\": [\"one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words, without the right answer or a step number; for the right one an empty string\"]}} (every step has exactly these fields; the page itself draws the picture beside your words)",
+   "creative:memorize:bare": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"one trick to remember the whole deck, at most 25 words\"} (every step has exactly these fields; the page itself draws the picture beside your words)",
    "knowledge:hands:bare": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what Alien says before they start, at most 25 words: the one idea, as a dare\",\n \"do\": \"the mini challenge with real things in their hands, 1 to 3 short sentences: what to take, what to do and what to notice\",\n \"check\": {\"q\": \"a question that tests the idea in a new case\", \"options\": [\"4 different short answers, exactly one correct, the others are mistakes a learner really makes, never silly\"], \"answer\": 0, \"why\": \"why the correct one is right, 1 or 2 sentences\", \"nope\": [\"one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words, without the right answer or a step number; for the right one an empty string\"]}} (every step has exactly these fields; the page itself draws the picture beside your words)",
    "knowledge:visual:bare": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in round brackets, in 2 or 3 words\",\n \"check\": {\"q\": \"a question that tests the idea in a new case\", \"options\": [\"4 different short answers, exactly one correct, the others are mistakes a learner really makes, never silly\"], \"answer\": 0, \"why\": \"why the correct one is right, 1 or 2 sentences\", \"nope\": [\"one string per option, same order: for a wrong option only what is wrong with picking it, at most 14 words, without the right answer or a step number; for the right one an empty string\"]}} (every step has exactly these fields; the page itself draws the picture beside your words)",
+   "knowledge:memorize:bare": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"one trick to remember the whole deck, at most 25 words\"} (every step has exactly these fields; the page itself draws the picture beside your words)",
    "physical:hands:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what Alien says before they start, at most 25 words: the one idea, as a dare\",\n \"do\": \"the mini challenge with real things in their hands, 1 to 3 short sentences: what to take, what to do and what to notice\",\n \"tool\": {\"type\": \"form\", \"cues\": [{\"part\": \"body part or object\", \"do\": \"exact position or move, at most 12 words\"}] (3 to 5), \"mistakes\": [{\"see\": \"what the learner sees or feels when it goes wrong\", \"fix\": \"the one change that fixes it\"}] (2 to 3), \"drill\": {\"do\": \"a small drill for this step\", \"reps\": 5, \"goal\": \"what counts as clean\"}, \"film\": \"where to put the phone and what must be in the picture\"}} (every step has exactly these fields; the page asks its own question after it, so write none)",
    "physical:hands:bare:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what Alien says before they start, at most 25 words: the one idea, as a dare\",\n \"do\": \"the mini challenge with real things in their hands, 1 to 3 short sentences: what to take, what to do and what to notice\"} (every step has exactly these fields; the page itself draws the picture beside your words; the page asks its own question after it, so write none)",
    "physical:visual:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in round brackets, in 2 or 3 words\",\n \"tool\": {\"type\": \"diagram\", \"layout\": \"chain\" (a row), \"cycle\" (a ring) or \"hub\" (the first thing in the middle), \"things\": [{\"id\": \"sun\", \"icon\": \"one emoji that really shows it\", \"label\": \"its name, 1 to 3 words\", \"tell\": \"what it does, at most 14 words\"}] (2 to 6), \"flows\": [{\"from\": \"sun\", \"to\": \"leaf\", \"label\": \"0 to 3 words\"}] (1 to 8, moving dots run along each one)}} (every step has exactly these fields; the page asks its own question after it, so write none)",
    "physical:visual:bare:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in round brackets, in 2 or 3 words\"} (every step has exactly these fields; the page itself draws the picture beside your words; the page asks its own question after it, so write none)",
+   "physical:memorize:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"one trick to remember the whole deck, at most 25 words\",\n \"tool\": {\"type\": \"flash\", \"cards\": [{\"front\": \"a short question\", \"back\": \"the answer, at most 14 words\", \"trick\": \"a rhyme, picture or word trick that brings the answer back, at most 14 words\"}] (4 to 6, every \"back\" is different)}} (every step has exactly these fields; the page asks its own question after it, so write none)",
+   "physical:memorize:bare:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"one trick to remember the whole deck, at most 25 words\"} (every step has exactly these fields; the page itself draws the picture beside your words; the page asks its own question after it, so write none)",
    "music:hands:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what Alien says before they start, at most 25 words: the one idea, as a dare\",\n \"do\": \"the mini challenge with real things in their hands, 1 to 3 short sentences: what to take, what to do and what to notice\",\n \"tool\": {\"type\": \"piano\", \"notes\": [\"C4\", \"E4\", \"G4\"] (1 to 12), \"how\": \"together\" or \"in order\", \"fingers\": [1, 3, 5] (optional, one per note)}. To change between chords: {\"type\": \"piano\", \"chords\": [[\"C4\", \"E4\", \"G4\"], [\"F4\", \"A4\", \"C5\"]] (2 to 8, in the order the words name them)}\n   or {\"type\": \"fretboard\", \"instrument\": \"guitar\" or \"ukulele\", \"chords\": [\"Em\", \"C\"] (1 to 4 common chord names; the page knows the finger places, so never write frets or strings yourself)}\n   or {\"type\": \"rhythm\", \"bpm\": 80, \"beats\": 4, \"hits\": [1, 2, 3, 4] (where to clap in the bar, 2.5 is the \"and\" of 2), \"bars\": 2}\n   or {\"type\": \"pitch\", \"notes\": [\"Bb3\"] (1 to 8, for singing or any instrument, the microphone listens), \"long\": 2}\n   or {\"type\": \"form\", \"cues\": [{\"part\": \"body part or object\", \"do\": \"exact position or move, at most 12 words\"}] (3 to 5), \"mistakes\": [{\"see\": \"what the learner sees or feels when it goes wrong\", \"fix\": \"the one change that fixes it\"}] (2 to 3), \"drill\": {\"do\": \"a small drill for this step\", \"reps\": 5, \"goal\": \"what counts as clean\"}, \"film\": \"where to put the phone and what must be in the picture\"}} (every step has exactly these fields; the page asks its own question after it, so write none)",
    "music:hands:bare:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what Alien says before they start, at most 25 words: the one idea, as a dare\",\n \"do\": \"the mini challenge with real things in their hands, 1 to 3 short sentences: what to take, what to do and what to notice\"} (every step has exactly these fields; the page itself draws the picture beside your words; the page asks its own question after it, so write none)",
    "music:visual:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in round brackets, in 2 or 3 words\",\n \"tool\": {\"type\": \"piano\", \"notes\": [\"C4\", \"E4\", \"G4\"] (1 to 12), \"how\": \"together\" or \"in order\", \"fingers\": [1, 3, 5] (optional, one per note)}. To change between chords: {\"type\": \"piano\", \"chords\": [[\"C4\", \"E4\", \"G4\"], [\"F4\", \"A4\", \"C5\"]] (2 to 8, in the order the words name them)}\n   or {\"type\": \"fretboard\", \"instrument\": \"guitar\" or \"ukulele\", \"chords\": [\"Em\", \"C\"] (1 to 4 common chord names; the page knows the finger places, so never write frets or strings yourself)}\n   or {\"type\": \"diagram\", \"layout\": \"chain\" (a row), \"cycle\" (a ring) or \"hub\" (the first thing in the middle), \"things\": [{\"id\": \"sun\", \"icon\": \"one emoji that really shows it\", \"label\": \"its name, 1 to 3 words\", \"tell\": \"what it does, at most 14 words\"}] (2 to 6), \"flows\": [{\"from\": \"sun\", \"to\": \"leaf\", \"label\": \"0 to 3 words\"}] (1 to 8, moving dots run along each one)}} (every step has exactly these fields; the page asks its own question after it, so write none)",
    "music:visual:bare:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in round brackets, in 2 or 3 words\"} (every step has exactly these fields; the page itself draws the picture beside your words; the page asks its own question after it, so write none)",
+   "music:memorize:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"one trick to remember the whole deck, at most 25 words\",\n \"tool\": {\"type\": \"flash\", \"cards\": [{\"front\": \"a short question\", \"back\": \"the answer, at most 14 words\", \"trick\": \"a rhyme, picture or word trick that brings the answer back, at most 14 words\"}] (4 to 6, every \"back\" is different)}} (every step has exactly these fields; the page asks its own question after it, so write none)",
+   "music:memorize:bare:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"one trick to remember the whole deck, at most 25 words\"} (every step has exactly these fields; the page itself draws the picture beside your words; the page asks its own question after it, so write none)",
    "code:hands:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what Alien says before they start, at most 25 words: the one idea, as a dare\",\n \"do\": \"the mini challenge with real things in their hands, 1 to 3 short sentences: what to take, what to do and what to notice\",\n \"tool\": {\"type\": \"code\", \"lang\": \"js\" or \"python\", \"task\": \"what to write\", \"starter\": \"code with a gap to fill, it must not solve the task\", \"solution\": \"full code that passes every test\", \"tests\": [{\"call\": \"an expression, such as add(2, 3)\", \"want\": \"the value as an expression, such as 5\"}] (2 to 4), \"hint\": \"a nudge, not the answer\"}. Every \"call\" calls a function that the learner writes and that RETURNS a value, from the first step on: printing can not be tested, and a value the learner picks (their own name) can not be tested} (every step has exactly these fields; the page asks its own question after it, so write none)",
    "code:hands:bare:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what Alien says before they start, at most 25 words: the one idea, as a dare\",\n \"do\": \"the mini challenge with real things in their hands, 1 to 3 short sentences: what to take, what to do and what to notice\"} (every step has exactly these fields; the page itself draws the picture beside your words; the page asks its own question after it, so write none)",
    "code:visual:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in round brackets, in 2 or 3 words\",\n \"tool\": {\"type\": \"diagram\", \"layout\": \"chain\" (a row), \"cycle\" (a ring) or \"hub\" (the first thing in the middle), \"things\": [{\"id\": \"sun\", \"icon\": \"one emoji that really shows it\", \"label\": \"its name, 1 to 3 words\", \"tell\": \"what it does, at most 14 words\"}] (2 to 6), \"flows\": [{\"from\": \"sun\", \"to\": \"leaf\", \"label\": \"0 to 3 words\"}] (1 to 8, moving dots run along each one)}} (every step has exactly these fields; the page asks its own question after it, so write none)",
    "code:visual:bare:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in round brackets, in 2 or 3 words\"} (every step has exactly these fields; the page itself draws the picture beside your words; the page asks its own question after it, so write none)",
+   "code:memorize:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"one trick to remember the whole deck, at most 25 words\",\n \"tool\": {\"type\": \"flash\", \"cards\": [{\"front\": \"a short question\", \"back\": \"the answer, at most 14 words\", \"trick\": \"a rhyme, picture or word trick that brings the answer back, at most 14 words\"}] (4 to 6, every \"back\" is different)}} (every step has exactly these fields; the page asks its own question after it, so write none)",
+   "code:memorize:bare:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"one trick to remember the whole deck, at most 25 words\"} (every step has exactly these fields; the page itself draws the picture beside your words; the page asks its own question after it, so write none)",
    "strategy:hands:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what Alien says before they start, at most 25 words: the one idea, as a dare\",\n \"do\": \"the mini challenge with real things in their hands, 1 to 3 short sentences: what to take, what to do and what to notice\",\n \"tool\": {\"type\": \"chess\", \"before\": [\"e4\", \"e5\"] (the moves that are on the board already, from the start position, may be empty), \"line\": [{\"move\": \"Nf3\", \"why\": \"one short reason for exactly this move\"}] (1 to 12: what is played from there, BOTH sides in turn; the learner finds the moves of \"side\", the page answers with the others), \"side\": \"white\" or \"black\", \"fen\": \"a start position, ONLY for an endgame or a puzzle that no short game can reach; leave it out for a normal game, else \\\"before\\\" and \\\"line\\\" start from it\"}. Short notation. The page checks every move with the real rules\n   or {\"type\": \"sandbox\", \"inputs\": [{\"id\": \"F\", \"name\": \"Push\", \"min\": 0, \"max\": 50, \"start\": 10, \"unit\": \"N\"}] (1 to 3 sliders), \"outputs\": [{\"id\": \"a\", \"name\": \"Speed-up\", \"is\": \"F / 5\", \"unit\": \"m/s2\"}] (1 to 3; \"is\" is a real formula with the ids, numbers, + - * / ^ ( ) and sqrt, abs, sin, cos, exp, ln, min, max), \"goals\": [{\"say\": \"what to reach, at most 12 words\", \"when\": \"a > 5\"}] (1 to 3; each one can be reached with the sliders and is not true yet at the start)}. Only for things that a true formula describes\n   or {\"type\": \"cards\", \"cards\": [{\"q\": \"...\", \"a\": [\"every accepted answer, each a number or 1 to 4 words. Never a reason or a sentence: ask so that one word or number answers it\"], \"why\": \"...\"}] (3 to 6, the learner types the answer)},\n \"moves\": \"only for a step about turning a Rubik's cube: the exact moves in standard notation, only a well-known algorithm. Else leave it out\"} (every step has exactly these fields; the page asks its own question after it, so write none)",
    "strategy:hands:bare:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what Alien says before they start, at most 25 words: the one idea, as a dare\",\n \"do\": \"the mini challenge with real things in their hands, 1 to 3 short sentences: what to take, what to do and what to notice\"} (every step has exactly these fields; the page itself draws the picture beside your words; the page asks its own question after it, so write none)",
    "strategy:visual:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in round brackets, in 2 or 3 words\",\n \"tool\": {\"type\": \"chess\", \"before\": [\"e4\", \"e5\"] (the moves that are on the board already, from the start position, may be empty), \"line\": [{\"move\": \"Nf3\", \"why\": \"one short reason for exactly this move\"}] (1 to 12: what is played from there, BOTH sides in turn; the learner finds the moves of \"side\", the page answers with the others), \"side\": \"white\" or \"black\", \"fen\": \"a start position, ONLY for an endgame or a puzzle that no short game can reach; leave it out for a normal game, else \\\"before\\\" and \\\"line\\\" start from it\"}. Short notation. The page checks every move with the real rules\n   or {\"type\": \"diagram\", \"layout\": \"chain\" (a row), \"cycle\" (a ring) or \"hub\" (the first thing in the middle), \"things\": [{\"id\": \"sun\", \"icon\": \"one emoji that really shows it\", \"label\": \"its name, 1 to 3 words\", \"tell\": \"what it does, at most 14 words\"}] (2 to 6), \"flows\": [{\"from\": \"sun\", \"to\": \"leaf\", \"label\": \"0 to 3 words\"}] (1 to 8, moving dots run along each one)},\n \"moves\": \"only for a step about turning a Rubik's cube: the exact moves in standard notation, only a well-known algorithm. Else leave it out\"} (every step has exactly these fields; the page asks its own question after it, so write none)",
    "strategy:visual:bare:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in round brackets, in 2 or 3 words\"} (every step has exactly these fields; the page itself draws the picture beside your words; the page asks its own question after it, so write none)",
+   "strategy:memorize:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"one trick to remember the whole deck, at most 25 words\",\n \"tool\": {\"type\": \"flash\", \"cards\": [{\"front\": \"a short question\", \"back\": \"the answer, at most 14 words\", \"trick\": \"a rhyme, picture or word trick that brings the answer back, at most 14 words\"}] (4 to 6, every \"back\" is different)}} (every step has exactly these fields; the page asks its own question after it, so write none)",
+   "strategy:memorize:bare:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"one trick to remember the whole deck, at most 25 words\"} (every step has exactly these fields; the page itself draws the picture beside your words; the page asks its own question after it, so write none)",
    "creative:hands:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what Alien says before they start, at most 25 words: the one idea, as a dare\",\n \"do\": \"the mini challenge with real things in their hands, 1 to 3 short sentences: what to take, what to do and what to notice\",\n \"tool\": {\"type\": \"sketch\", \"task\": \"what to draw\", \"guide\": \"none\", \"thirds\", \"grid\", \"circle\", \"box\" or \"horizon\", \"look_for\": [\"1 to 4 things a teacher would check\"]}\n   or {\"type\": \"timeline\", \"task\": \"what to cut\", \"shots\": [{\"name\": \"Close-up of the ball\", \"secs\": 2.5}] (3 to 8, badly paced on purpose: the learner has to fix it, so its cuts are NOT on the beats yet and it is too long. Do the sum: the number of shots times the longest length you allow has to reach the total), \"total\": 12, \"beats\": [2, 4] (optional, seconds where a cut should land)}\n   or {\"type\": \"form\", \"cues\": [{\"part\": \"body part or object\", \"do\": \"exact position or move, at most 12 words\"}] (3 to 5), \"mistakes\": [{\"see\": \"what the learner sees or feels when it goes wrong\", \"fix\": \"the one change that fixes it\"}] (2 to 3), \"drill\": {\"do\": \"a small drill for this step\", \"reps\": 5, \"goal\": \"what counts as clean\"}, \"film\": \"where to put the phone and what must be in the picture\"}} (every step has exactly these fields; the page asks its own question after it, so write none)",
    "creative:hands:bare:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what Alien says before they start, at most 25 words: the one idea, as a dare\",\n \"do\": \"the mini challenge with real things in their hands, 1 to 3 short sentences: what to take, what to do and what to notice\"} (every step has exactly these fields; the page itself draws the picture beside your words; the page asks its own question after it, so write none)",
    "creative:visual:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in round brackets, in 2 or 3 words\",\n \"tool\": {\"type\": \"diagram\", \"layout\": \"chain\" (a row), \"cycle\" (a ring) or \"hub\" (the first thing in the middle), \"things\": [{\"id\": \"sun\", \"icon\": \"one emoji that really shows it\", \"label\": \"its name, 1 to 3 words\", \"tell\": \"what it does, at most 14 words\"}] (2 to 6), \"flows\": [{\"from\": \"sun\", \"to\": \"leaf\", \"label\": \"0 to 3 words\"}] (1 to 8, moving dots run along each one)}} (every step has exactly these fields; the page asks its own question after it, so write none)",
    "creative:visual:bare:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in round brackets, in 2 or 3 words\"} (every step has exactly these fields; the page itself draws the picture beside your words; the page asks its own question after it, so write none)",
+   "creative:memorize:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"one trick to remember the whole deck, at most 25 words\",\n \"tool\": {\"type\": \"flash\", \"cards\": [{\"front\": \"a short question\", \"back\": \"the answer, at most 14 words\", \"trick\": \"a rhyme, picture or word trick that brings the answer back, at most 14 words\"}] (4 to 6, every \"back\" is different)}} (every step has exactly these fields; the page asks its own question after it, so write none)",
+   "creative:memorize:bare:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"one trick to remember the whole deck, at most 25 words\"} (every step has exactly these fields; the page itself draws the picture beside your words; the page asks its own question after it, so write none)",
    "knowledge:hands:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what Alien says before they start, at most 25 words: the one idea, as a dare\",\n \"do\": \"the mini challenge with real things in their hands, 1 to 3 short sentences: what to take, what to do and what to notice\",\n \"tool\": {\"type\": \"sandbox\", \"inputs\": [{\"id\": \"F\", \"name\": \"Push\", \"min\": 0, \"max\": 50, \"start\": 10, \"unit\": \"N\"}] (1 to 3 sliders), \"outputs\": [{\"id\": \"a\", \"name\": \"Speed-up\", \"is\": \"F / 5\", \"unit\": \"m/s2\"}] (1 to 3; \"is\" is a real formula with the ids, numbers, + - * / ^ ( ) and sqrt, abs, sin, cos, exp, ln, min, max), \"goals\": [{\"say\": \"what to reach, at most 12 words\", \"when\": \"a > 5\"}] (1 to 3; each one can be reached with the sliders and is not true yet at the start)}. Only for things that a true formula describes\n   or {\"type\": \"piston\", \"scene\": \"piston\", \"hold\": \"volume\" (the lid is locked, the learner heats), \"pressure\" (the lid is free, the learner heats), \"temperature\" (the learner pushes slowly) or \"heat\" (nothing gets in or out, the learner pushes fast), \"goals\": [{\"say\": \"what to reach, at most 12 words\", \"when\": \"P > 2\"}] (0 to 3; T is in kelvin from 150 to 900, V in litres from 0.4 to 3, P in bar; it starts at T = 300, V = 1, P = 1)}, or {\"type\": \"piston\", \"scene\": \"contact\"}: a hot and a cold gas touch until they are equal. Only for lessons about heat, gases, pressure or engines\n   or {\"type\": \"speak\", \"lang\": \"es-MX\", \"lines\": [{\"say\": \"the foreign words\", \"means\": \"English\"}] (2 to 6)}\n   or {\"type\": \"cards\", \"cards\": [{\"q\": \"...\", \"a\": [\"every accepted answer, each a number or 1 to 4 words. Never a reason or a sentence: ask so that one word or number answers it\"], \"why\": \"...\"}] (3 to 6, the learner types the answer)}} (every step has exactly these fields; the page asks its own question after it, so write none)",
    "knowledge:hands:bare:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what Alien says before they start, at most 25 words: the one idea, as a dare\",\n \"do\": \"the mini challenge with real things in their hands, 1 to 3 short sentences: what to take, what to do and what to notice\"} (every step has exactly these fields; the page itself draws the picture beside your words; the page asks its own question after it, so write none)",
    "knowledge:visual:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in round brackets, in 2 or 3 words\",\n \"tool\": {\"type\": \"piston\", \"scene\": \"piston\", \"hold\": \"volume\" (the lid is locked, the learner heats), \"pressure\" (the lid is free, the learner heats), \"temperature\" (the learner pushes slowly) or \"heat\" (nothing gets in or out, the learner pushes fast), \"goals\": [{\"say\": \"what to reach, at most 12 words\", \"when\": \"P > 2\"}] (0 to 3; T is in kelvin from 150 to 900, V in litres from 0.4 to 3, P in bar; it starts at T = 300, V = 1, P = 1)}, or {\"type\": \"piston\", \"scene\": \"contact\"}: a hot and a cold gas touch until they are equal. Only for lessons about heat, gases, pressure or engines\n   or {\"type\": \"diagram\", \"layout\": \"chain\" (a row), \"cycle\" (a ring) or \"hub\" (the first thing in the middle), \"things\": [{\"id\": \"sun\", \"icon\": \"one emoji that really shows it\", \"label\": \"its name, 1 to 3 words\", \"tell\": \"what it does, at most 14 words\"}] (2 to 6), \"flows\": [{\"from\": \"sun\", \"to\": \"leaf\", \"label\": \"0 to 3 words\"}] (1 to 8, moving dots run along each one)}} (every step has exactly these fields; the page asks its own question after it, so write none)",
-   "knowledge:visual:bare:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in round brackets, in 2 or 3 words\"} (every step has exactly these fields; the page itself draws the picture beside your words; the page asks its own question after it, so write none)"
+   "knowledge:visual:bare:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"what to look at in the picture, at most 25 words. Only a special word that is new gets its meaning, in round brackets, in 2 or 3 words\"} (every step has exactly these fields; the page itself draws the picture beside your words; the page asks its own question after it, so write none)",
+   "knowledge:memorize:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"one trick to remember the whole deck, at most 25 words\",\n \"tool\": {\"type\": \"flash\", \"cards\": [{\"front\": \"a short question\", \"back\": \"the answer, at most 14 words\", \"trick\": \"a rhyme, picture or word trick that brings the answer back, at most 14 words\"}] (4 to 6, every \"back\" is different)}} (every step has exactly these fields; the page asks its own question after it, so write none)",
+   "knowledge:memorize:bare:asked": "{\"title\": \"2 to 5 words that name THIS step\",\n \"say\": \"one trick to remember the whole deck, at most 25 words\"} (every step has exactly these fields; the page itself draws the picture beside your words; the page asks its own question after it, so write none)"
   },
   "STYLES": {
    "hands": {

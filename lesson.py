@@ -220,7 +220,7 @@ def clean_route(d, topic="", button=""):
 def project_of(route, topic=""):
     """The row of projects.py that they want, or None."""
     said = " " + " ".join(" ".join(plain(x)) for x in (topic, route["named"], route["hobby"], route["goal"])) + " "
-    return next((p for p in projects.PROJECTS if route["kind"] in p["kinds"] and (not p["levels"] or route["level"] in p["levels"]) and any(all(f" {n} " in said for n in row) for row in p["names"])), None)
+    return next((p for p in projects.PROJECTS if not (p.get("whole") and (route["named"] or any(f" {b} " in said for b in p["but"]))) and route["kind"] in p["kinds"] and (not p["levels"] or route["level"] in p["levels"]) and any(all(f" {n} " in said for n in row) for row in p["names"])), None)
 
 
 def settle(route, project=None, topic="", own=False):
@@ -229,9 +229,9 @@ def settle(route, project=None, topic="", own=False):
     style, said = route.get("style", ""), " ".join(plain(f"{topic} {route['named']} {route['goal']}"))
     base, parts, shows = STYLES[style]["steps"] if style else 4, [] if own else route["parts"], []
     if project and project["parts"] and not own and route["level"] in project["stages"] and not any(b in said for b in project["but"]):
-        parts, shows = project["parts"], project["show"] if style in ("hands", "visual") else []
+        parts, shows = project["parts"], project["show"] if style in ("hands", "visual") else project.get("cards", []) if style == "memorize" else []
     total = max(base, min(len(parts), project.get("most", MOST) if project else MOST, 5 if style == "memorize" else MOST))
-    return {**route, "total": total, "parts": parts if len(parts) > base else [], "shows": shows, "bare": bool(shows) and ("cube" in shows[0] or style == "visual"), "asked": bool(shows) and "check" in shows[0]}
+    return {**route, "total": total, "parts": parts if len(parts) > base else [], "shows": shows, "bare": bool(shows) and ("cube" in shows[0] or "tool" in shows[0] or style == "visual"), "asked": bool(shows) and ("check" in shows[0] or style == "memorize")}
 
 
 # ---------- 2. real facts ----------
@@ -716,6 +716,8 @@ def chord_rows(name, route):
 
 
 def facts_part(route, facts):
+    if route.get("shows"):  # what the page shows is all there is to know: a table beside it only makes the AI doubt
+        return named_part(route, facts or {})
     return named_part(route, facts or {}) + chords_part(route) + piano_part(route)
 
 
@@ -779,10 +781,10 @@ def lesson_prompt(w, route, facts, source, pictures=False, had=(), plan=(), most
     kind, L, talk = KINDS[route["kind"]], LESSON, route["kind"] == "knowledge"
     words = L["head"] + (L["knows"] if route["knows"] else "") + (L["notes"] if w["notes"] and route["notes_are"] in ("about_me", "both") else "")
     words += (L["learner"] if w["learner"] else "") + (L["practice"] if w["practice"] else "") + (L["material"] if source or pictures else "") + "@@facts@@" + L["tail"]
-    style, bare, asked = route.get("style", ""), route.get("bare"), route.get("asked")
+    style, bare, asked = route.get("style", ""), route.get("bare"), route.get("asked") or route.get("later")  # later: the question gets its own call (server.py)
     words = trim(words.replace("@@part@@", L["rest" if had else "known" if route.get("shows") else "first"]), route["kind"], style, bare, asked)
     return fill(words, **count_words(route), style_rules=trim(style_rules(style), route["kind"], style, bare, asked), rules_field=RULES_FIELD if style == "hands" else "", topic=w["topic"] or "whatever the material below is about", goal=route["goal"], level=route["level"], level_rule=LEVEL_RULES[route["level"]],
-                knows="; ".join(route["knows"]), notes=w["notes"][:3000], learner=w["learner"], material=source[:120000], facts=facts_part(route, facts), kind_rules="" if asked else trim(kind["rules"], route["kind"], style, bare),
+                knows="; ".join(route["knows"]), notes=w["notes"][:3000], learner=w["learner"], material=source[:120000], facts=facts_part(route, facts), kind_rules="" if route.get("asked") else trim(kind["rules"], route["kind"], style, bare),
                 tongue=TONGUE if talk else "", tongue_field='"tongue": {"lang": "...", "words": ["..."]}, ' if talk else "", step=step_shape(route["kind"], style, bare, asked),
                 had=json.dumps(list(had), ensure_ascii=False), missing=missing(len(had), most or total(route)) if had else "", plan=" / ".join(plan) or "none")
 
@@ -1027,4 +1029,4 @@ def look_prompt(words, route, facts, steps, i, known=""):
     return fill(words, goal=route["goal"], level=route["level"], level_rule=LEVEL_RULES[route["level"]], facts=facts_part(route, facts), before=json.dumps(before, ensure_ascii=False),
                 step=json.dumps(steps[i], ensure_ascii=False), known=f"Surely wrong: {known.rstrip('.')}. Repair that." if known else "",
                 board=f"The rules of chess, by a computer, so this is true: {truth}\n" if (truth := board(steps[i])[1]) else "",
-                knows=knows + ("" if route["level"] == "beginner" else TOO_EASY), shape=step_shape(route["kind"], route.get("style", ""), route.get("bare"), route.get("asked")))
+                knows=knows + ("" if route["level"] == "beginner" else TOO_EASY), shape=step_shape(route["kind"], route.get("style", ""), route.get("bare"), route.get("asked") or route.get("later")))
