@@ -1,5 +1,5 @@
 """The four learning styles, on the server side: what is asked, which parts come through, and that nothing else is made. No real AI is used."""
-import copy, re, unittest
+import copy, json, re, unittest
 from unittest import mock
 
 from test_server import LESSON, ROUTE, STEP, brains, server  # first: it sets the test folders
@@ -104,6 +104,21 @@ class Styles(unittest.TestCase):
                     new = server.fix({"step": {**everything(style), "style": style, "kind": "knowledge"}, "picked": "a", "right": "c"})
                 self.assertEqual([set(got), set(new)], [WANT[style]] * 2)
                 self.assertIn(lesson.step_shape("knowledge", style), asked[0]); self.assertIn(lesson.step_shape("knowledge", style), asked[-1])
+
+
+class EarlyBrace(unittest.TestCase):
+    """Claude Haiku closes the tool one brace too early now and then: the step is still read whole."""
+    STEP = {"title": "A", "say": "b", "do": "c", "tool": {"type": "form", "cues": ["d"], "drill": {"do": "e"}, "film": True}, "check": {"q": "f"}}
+
+    def test_a_tool_closed_too_early(self):
+        good = json.dumps({"steps": [self.STEP, self.STEP], "can": ["x"]})
+        bad = good.replace('["d"], "drill"', '["d"]}, "drill"', 1)
+        self.assertNotEqual(good, bad)
+        for text in (good, bad):
+            parts = server.lesson.Parts()
+            self.assertEqual(parts.feed(text), [self.STEP, self.STEP])
+            self.assertEqual(json.loads(parts.text)["can"], ["x"])
+
 
 
 if __name__ == "__main__":

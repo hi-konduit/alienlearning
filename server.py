@@ -401,7 +401,10 @@ def lesson_parts(b):
     for attempt in range(3):  # step 1, fast
         for got in write(False, 1):
             tongue = clean_tongue(got.tongue())
-            yield "title", {"title": str(got.title() or w["topic"] or route["goal"])[:80], "kind": route["kind"], "level": route["level"], **({"style": style} if style else {}), **({"tongue": tongue} if tongue else {}), "seconds": round(time.monotonic() - begin, 1)}
+            name = got.title()
+            if steps and name.strip().lower() == str(steps[0].get("title") or "").strip().lower():
+                name = ""  # that names only the first step, not the lesson
+            yield "title", {"title": str(name or w["topic"] or route["goal"])[:80], "kind": route["kind"], "level": route["level"], **({"style": style} if style else {}), **({"tongue": tongue} if tongue else {}), "seconds": round(time.monotonic() - begin, 1)}
             yield added()
         if steps:
             break
@@ -578,7 +581,12 @@ def answer(b):
     q = str(b.get("question") or "").strip()[:1500]
     if not q:
         raise Oops("Ask me something first!", 400)
+    try:
+        truth = lesson.board(b.get("step") or {})[1]  # where every piece stands, worked out by the rules and not by the AI
+    except (AttributeError, KeyError, TypeError, ValueError, IndexError):
+        truth = ""
     d = ask(f"""{context(b)}
+{f"The board of this step. The rules of chess, by a computer, so this is true: {truth}" if truth else ""}
 The learner is on this step and asks: {q}
 Answer the actual question first, then give one tiny thing to try. At most 70 words. {CUBE_RULE}
 If you do not know, say so. JSON: {{"say": "..."}}""")

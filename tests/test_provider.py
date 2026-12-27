@@ -55,6 +55,86 @@ class Clean(unittest.TestCase):
         return str(c.exception)
 
 
+FAKE_DEEPAI = """#!/usr/bin/env python3
+import json, os, sys, time
+from pathlib import Path
+here = Path(__file__).parent
+said = sys.stdin.read()
+with open(here / "calls", "a") as f:
+    f.write(json.dumps({"args": sys.argv[1:], "said": said, "cwd": os.getcwd()}) + "\\n")
+n = len((here / "calls").read_text().splitlines())
+def line(**k): print(json.dumps(k), flush=True)
+line(type="start")
+line(type="tool_start", id="x:workspace-preparation:1", tool="command_execution")
+mode = (here / "mode").read_text().split()
+mode = mode[min(n, len(mode)) - 1]
+if mode == "ok":
+    line(type="message_delta", text='{"ok": '); line(type="message_delta", text="true}")
+    line(type="result", status="completed", result='{"ok": true}')
+elif mode == "tool":
+    line(type="tool_start", id="t1", tool="dynamic_tool", subject="read"); time.sleep(30)
+elif mode == "slow": time.sleep(30)
+elif mode == "signin": line(type="result", status="error", error="You are not signed in")
+elif mode == "model": line(type="result", status="usage", error="No model x is ready.")
+"""
+
+
+class DeepAI(Clean):
+    """DeepAI Code is a program, here a make-believe one: nothing is asked for real."""
+    def setUp(self):
+        super().setUp()
+        import tempfile
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
+        self.dir = Path(d.name)
+        program = self.dir / "deepai-code"; program.write_text(FAKE_DEEPAI); program.chmod(0o755)
+        for patch in (mock.patch.dict(os.environ, ALIEN_DEEPAI_CODE=str(program)), mock.patch.object(provider.deepai, "ROOM", self.dir / "room")):
+            patch.start(); self.addCleanup(patch.stop)
+
+    def mode(self, *m):
+        (self.dir / "mode").write_text(" ".join(m)); (self.dir / "calls").unlink(missing_ok=True)
+
+    def calls(self):
+        return [json.loads(x) for x in (self.dir / "calls").read_text().splitlines()]
+
+    def pick(self):
+        return server.set_provider({"preset": "deepai", "model": "Claude Haiku 5.5"})
+
+    def test_it_works_without_a_key_and_may_never_use_a_tool(self):
+        self.mode("ok")
+        state = self.pick()
+        self.assertEqual((state["active"], state["ready"]), ("deepai", True))
+        self.assertEqual(server.ask("Teach me <b>")["ok"], True)
+        self.assertEqual("".join(server.ask_live("Hi")), '{"ok": true}')
+        for c in self.calls():
+            self.assertEqual(c["args"][c["args"].index("--mode") + 1], "ask")  # "plan" and the others can read this PC
+            self.assertEqual(c["args"][c["args"].index("--model") + 1], "Claude Haiku 5.5")
+            self.assertEqual(c["cwd"], str((self.dir / "room").resolve()))
+        self.assertIn("do not think first", self.calls()[2]["args"][2])  # ask_live does not think, ask does
+        self.assertNotIn("do not think first", self.calls()[1]["args"][2])
+        self.assertIn("Teach me <b>", self.calls()[1]["said"])
+        self.assertNotIn("Teach me", " ".join(self.calls()[1]["args"]))  # other programs can see the arguments
+
+    def test_a_tool_stops_the_call(self):
+        self.mode("ok"); self.pick(); self.mode("tool")
+        self.assertIn("something else than answer", self.refused(server.ask, "read my files"))
+        self.mode("tool", "ok")
+        self.assertEqual(server.ask("again"), {"ok": True})
+
+    def test_plain_words_for_what_goes_wrong(self):
+        self.mode("ok"); self.pick()
+        for mode, words in (("signin", "not signed in"), ("model", "does not know that model"), ("broken", "stopped in the middle")):
+            self.mode(mode)
+            self.assertIn(words, self.refused(server.ask, "hi"))
+        self.mode("slow")
+        with mock.patch.object(provider.deepai, "START", 0):
+            self.assertIn("too long", self.refused(lambda: server.ask("hi", timeout=1)))
+        self.assertIn("can't look at pictures", self.refused(server.ask, [{"type": "text", "text": "x"}, {"type": "image_url", "image_url": {"url": PIC}}]))
+
+    def test_it_is_not_offered_when_it_is_not_there(self):
+        with mock.patch.object(provider.deepai, "tool", lambda: None):
+            self.assertNotIn("deepai", [p["id"] for p in provider.state()["presets"]])
+
+
 @mock.patch.object(provider, "addresses", lookup)
 class Addresses(Clean):
     def test_what_may_be_typed(self):

@@ -26,6 +26,7 @@ Alien works with any AI that speaks the OpenAI way. Pick one in **Settings**:
 | Hack Club AI (the one it starts with) | yes, from [ai.hackclub.com](https://ai.hackclub.com/dashboard) | Hack Club |
 | OpenAI | yes | OpenAI |
 | OpenRouter | yes | OpenRouter, then the company that runs the model |
+| DeepAI Code | no, sign in once with `deepai-code connect` | DeepAI, through the `deepai-code` program on this PC |
 | Ollama on this PC | no | they stay on this PC (with an Ollama "cloud" model they go to Ollama) |
 | LM Studio on this PC | no | they stay on this PC |
 | Other | only outside your home | the address you type |
@@ -44,6 +45,8 @@ To try the app with no key and no internet, run the pretend AI and pick **Other*
 ```
 python3 tests/fake_ai.py 8499
 ```
+
+**DeepAI Code** is only in the list when the program is installed. It was tested with Claude Haiku 5.5: step 1 comes after 25 to 40 seconds, the whole lesson after 1 to 2 minutes. It can't look at pictures, so the camera check, drawings and scanned files need another AI. It is a coding agent, so Alien runs it in a mode where nobody can say yes to its tools: when it tries to read a file or run a command, the call stops. Every call shows up as a chat in DeepAI Code, under the folder `~/.cache/alien-learning/deepai`.
 
 ## Live Lab
 Say what you want to learn, and Alien coaches you live with what you have connected: camera, microphone, MIDI keyboard, game controller, Arduino or other serial board, USB controls, Bluetooth sensors, phone motion or the computer keyboard. The AI plans the steps and writes a small live widget for your goal.

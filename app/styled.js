@@ -59,7 +59,7 @@ function teachStyled(lesson, i, detour) {
     <section class="styled ${lesson.style}">${has('lines') ? '<div class="pod" id="pod"></div>' : '<div class="see"><div id="demo"></div></div>'}
       ${has('do') ? `<div class="left"><div class="todo"><h3>Now for real</h3><p>${esc(s.do)}</p></div><div id="rules">${rulesOf(lesson, i)}</div></div>` : ''}</section>
     <div id="extra"></div><p class="err mid-text" id="askerr" role="alert"></p>
-    ${hasKey && lesson.style !== 'memorize' ? '<form class="askbox small" id="ask"><input name="q" aria-label="Ask Alien a question" placeholder="Ask Alien anything about this" autocomplete="off" maxlength="1500"><button class="btn">Ask</button></form>' : ''}
+    ${hasKey && lesson.style !== 'memorize' ? '<form class="askbox small" id="ask"><input name="q" aria-label="Ask Alien a question" placeholder="Ask Alien anything" autocomplete="off" maxlength="1500"><button class="btn">Ask</button></form>' : ''}
     <section class="tongue"><button class="btn go big" id="did">${!has('check') && last ? 'Finish!' : S.done}</button>${otherStyles(lesson).length ? '<button class="btn big" id="stuck">Teach it another way</button>' : ''}</section>`, wide);
   const here = $('#talk'), see = $('#demo'), say = (line, sub) => { face(); here.innerHTML = talk(line, sub); return speak(line); };
   extras(lesson, i, detour);
@@ -74,7 +74,7 @@ function teachStyled(lesson, i, detour) {
   if ($('#ask')) $('#ask').onsubmit = async e => {
     e.preventDefault(); const box = e.target.q, q = box.value.trim(); if (!q) return;
     $('#askerr').textContent = ''; say('Good question! Thinking!'); face('thinking'); const at = $('.bubble', here);
-    try { const d = await api('ask', { lesson: lesson.title, step: { ...s, say: s.say || s.lines?.join(' ') }, question: q }); if (at.isConnected) { say(d.say); box.value = ''; } }
+    try { const d = await api('ask', { lesson: lesson.title, step: { ...s, say: s.say || s.lines?.join(' ') }, question: q }); if (at.isConnected) { say(d.say); box.value = ''; here.scrollIntoView({ block: 'center' }); } }
     catch (x) { if (at.isConnected) { hush(); face(); here.innerHTML = s.say ? talk(s.say) : ''; } if ($('#askerr') && here.isConnected) $('#askerr').textContent = x.message; }
   };
   if (has('lines')) return podcast($('#pod'), s, say, here);

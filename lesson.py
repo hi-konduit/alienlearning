@@ -44,7 +44,7 @@ KINDS = {
 - One step tells them to film themselves and compare with the cues.
 - Where people can get hurt, say how to stay safe in the first step."""},
     "music": {"name": "music", "tools": ("piano", "fretboard", "rhythm", "pitch", "form"), "draw": False, "rules": """This is music. The learner makes sound in every step.
-- Every step has one tool that fits the instrument: piano or keyboard: "piano". Guitar or ukulele chords: "fretboard". Timing or strumming: "rhythm". Singing, wind, brass, strings: "pitch". Posture, breath or lips: "form".
+- Every step has one tool that fits the instrument: piano or keyboard: "piano". Guitar or ukulele chords: "fretboard". It draws whole chords only, so never use it for single notes, intervals or scales: those get "pitch" or "piano". Timing or strumming: "rhythm". Singing, wind, brass, strings: "pitch". Posture, breath or lips: "form".
 - The notes in the words and in the tool are the same notes. Check each one.
 - The tool shows exactly what "do" says: the same chords, the same number of beats, the same order. For speed or changes: a count per minute to beat.
 - If they name two things to learn, each gets its own drill. For a chord change: which finger stays, which leaves first, which lands first.
@@ -113,6 +113,8 @@ STYLES = {
               "tools": {},
               "rules": """The learner picked AUDIO: they listen, maybe with closed eyes, like a short podcast. These rules beat every rule above.
 - "lines" is spoken by one friendly voice. Carry the idea with ONE everyday picture or story from start to end, then say plainly what it stands for and where it stops being true.
+- When the topic is itself a story (a myth, a life, an event), tell that story in order instead. Add no comparison, such as a phone or a game.
+- Never spell a name or word letter by letter, unless spelling is what they want to learn. Explain only words that a listener needs.
 - Nothing to look at: no picture, no board, no table, no "as you can see". Write numbers, signs and formulas the way people say them.
 - "talk" lets them say the idea back out loud. The question works by ear too, so its options are short."""},
     "memorize": {"name": "memorize", "steps": 3, "plan": False, "fields": ("title", "say", "tool"),
@@ -527,7 +529,7 @@ Work things out before you write them down. A field never shows you thinking or 
 @@part@@""",
     # Step 1 is written at once, so nobody waits. The others are thought about while the learner is busy with it.
     "first": """Now write ONLY step 1, and a short plan for @@span@@. Step 1 gives a real result within 2 minutes. Write the fields in this order. JSON shape:
-{"title": "short lesson title that names the goal, at most 60 letters", @@tongue_field@@"steps": [@@step@@], "plan": ["for each of the @@later@@: what it teaches and what the learner does, at most 25 words"]}""",
+{"title": "short title for the whole lesson, not for step 1, at most 60 letters. It names the goal. When the lesson is too short to reach the whole goal, it names the part that it does reach, such as Origami crane: the square base", @@tongue_field@@"steps": [@@step@@], "plan": ["for each of the @@later@@: what it teaches and what the learner does, at most 25 words"]}""",
     "rest": """The learner has this already:
 <steps>
 @@had@@
@@ -657,6 +659,9 @@ def lesson_prompt(w, route, facts, source, pictures=False, had=(), plan=()):
                 had=json.dumps(list(had), ensure_ascii=False), missing=missing(len(had), count_words(style)["count"]) if had else "", plan=" / ".join(plan) or "none")
 
 
+STEP_KEYS = ("title", "say", "do", "nickname", "tiny", "story", "draw", "tool", "moves", "check", "lines", "talk", "kind", "style")
+
+
 class Parts:
     """Reads a lesson while it is still being written. feed(more text) gives the steps that got complete."""
     def __init__(self):
@@ -674,10 +679,17 @@ class Parts:
             m = re.compile(r"[\s,]*(?=\{)").match(self.text, self.at)
             if not m:
                 break
+            start = self.at
             try:
                 step, self.at = reader.raw_decode(self.text, m.end())
             except (ValueError, RecursionError):
                 break
+            # Some models close the tool one brace too early. Then the end of the step stands behind it: take that brace out and read the step again.
+            if re.compile(r'\s*,\s*"\w+"\s*:').match(self.text, self.at):
+                self.text, self.at = self.text[:self.at - 1] + self.text[self.at:], start
+                continue
+            if isinstance(step.get("tool"), dict):  # and what belongs in the tool stands beside it
+                step["tool"].update({k: step.pop(k) for k in list(step) if k not in STEP_KEYS and k not in step["tool"]})
             out.append(step)
         return out
 

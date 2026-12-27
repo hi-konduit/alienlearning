@@ -285,7 +285,7 @@ function home() {
   // Any topic comes first. The cube is one starter course, in the last tab.
   const next = [...store.mine, ...Ready.lessons].find(l => prog(l.id).step && !prog(l.id).done);
   const missed = lessonsAll().reduce((n, l) => n + dueIn(l).length, 0), known = Learner.best(store.me);
-  const card = l => { const p = prog(l.id); return `<button class="lesson${p.done ? ' done' : ''}" data-l="${esc(l.id)}"><b>${esc(l.title)}</b><span>${p.done ? 'Done. Play it again?' : p.step ? `Step ${p.step + 1} of ${l.steps.length}` : esc(l.blurb || `${l.steps.length} steps`)}</span></button>`; };
+  const card = l => { const p = prog(l.id); return `<button class="lesson${p.done ? ' done' : ''}" data-l="${esc(l.id)}"><b>${esc(l.title)}</b><span>${p.done ? 'Done. Play it again?' : p.step ? `Step ${p.step + 1} of ${stepsOf(l)}` : esc(l.blurb || `${stepsOf(l)} step${stepsOf(l) === 1 ? '' : 's'}`)}</span></button>`; };
   const course = (id, body) => `<section class="kit" data-pane="${id}">${body}</section>`;
   const PANES = { learn: 'Learn anything', lab: 'Live Lab', ...(store.mine.length && { mine: 'Your lessons' }), me: 'About you', roux: 'Try a course: Rubik’s cube' };
   if (!PANES[tab]) tab = 'learn';
@@ -464,7 +464,7 @@ function teach(lesson, i, detour, instead) {
       <div class="todo"><h3>${esc(s.title)}: your turn</h3><p>${esc(s.do)}</p>${scr ? `<p class="scr">${esc(scr)}</p>` : ''}</div>
       <div id="extra"></div>
       ${s.pick ? `<div id="pick"><h3>${esc(s.pick.q)}</h3><div class="row" style="margin:12px 0">${s.pick.options.map((o, k) => `<button class="chip" data-p="${k}">${esc(o.label)}</button>`).join('')}</div><p id="ptext"></p></div>` : ''}
-      <form class="askbox small" id="ask"><input name="q" aria-label="Ask Alien a question" placeholder="Ask Alien anything about this" autocomplete="off" maxlength="1500"><button class="btn">Ask</button></form><p class="err" id="askerr" role="alert"></p>
+      <form class="askbox small" id="ask"><input name="q" aria-label="Ask Alien a question" placeholder="Ask Alien anything" autocomplete="off" maxlength="1500"><button class="btn">Ask</button></form><p class="err" id="askerr" role="alert"></p>
       <div class="row"><button class="chip" id="cam">Show Alien with the camera</button><button class="chip" id="live">Do it live</button><button class="chip" id="pep">I need a pep talk</button></div>
       <div class="tv" id="tv" hidden></div>
     </div><div class="see"><div id="art" hidden>${s.art ? Art.svg(s.art, s.draw) : ''}</div><div id="demo"></div></div></section>
@@ -602,7 +602,7 @@ function extras(lesson, i, detour) {
     if (f.i > i) continue;
     const note = document.createElement('section'); note.className = 'panel';
     note.innerHTML = `<p><b>I checked step ${f.i + 1} again and fixed a mistake of mine.</b> ${esc(f.why)}</p><button class="chip">${f.i === i ? 'Show the fixed step' : `Look at step ${f.i + 1} again`}</button>`;
-    $('button', note).onclick = e => { e.stopPropagation(); lesson.fixed = lesson.fixed.filter(x => x !== f); save(); teach(lesson, f.i); };
+    $('button', note).onclick = e => { e.stopPropagation(); lesson.fixed = lesson.fixed.filter(x => x !== f); save(); teach(lesson, f.i); $('#extra')?.insertAdjacentHTML('afterbegin', `<p class="note">This is the fixed step. ${esc(f.why)}</p>`); };
     box.append(note);
   }
   if (detour || i) return;
@@ -703,6 +703,7 @@ async function win(lesson) {
 const GOES = {
   hackclub: 'They go to Hack Club’s AI.', openai: 'They go to OpenAI.', openrouter: 'They go to OpenRouter, and on to the company that runs the model.',
   ollama: 'They stay on this computer when the model runs here. With an Ollama “cloud” model they go to Ollama.', lmstudio: 'They stay on this computer.',
+  deepai: 'They go to DeepAI, through the DeepAI Code program on this computer.',
 };
 const WHERE = { pc: 'They stay on this computer.', home: 'They stay on your home network.' };
 function goes(preset, saved, base) {
@@ -765,7 +766,7 @@ async function brainPart(then, state, said = '') {
     f.base.value = saved?.base || ''; f.key.value = '';
     f.model.value = saved?.model || p.model || ''; f.vision.value = saved && saved.vision !== saved.model ? saved.vision : ''; f.checker.value = saved && saved.checker !== saved.model ? saved.checker || '' : '';
     $('[data-f=base]', f).hidden = p.id !== 'other';
-    $('[data-f=key]', f).hidden = p.where === 'pc';
+    $('[data-f=key]', f).hidden = p.where === 'pc' || p.nokey;
     f.key.placeholder = saved?.hasKey ? 'Saved. Empty keeps it.' : p.id === 'other' ? 'Home AI: leave empty' : 'Paste it here';
     $('#getkey').innerHTML = p.keys ? `Get a key at <a href="${esc(p.keys)}" target="_blank" rel="noopener">${esc(new URL(p.keys).host)}</a>.` : '';
     pickmodel.hidden = true; where();

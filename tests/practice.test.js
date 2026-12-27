@@ -71,6 +71,15 @@ test('diagram: every flow joins two things, and everything stays on the canvas',
     for (const [i, [x, y]] of p.at.entries()) { assert.ok(x >= 50 && x <= p.w - 50 && y >= 46 && y <= p.h - 76, `${layout} ${n} ${tall} ${x} ${y}`); for (const [u, v] of p.at.slice(i + 1)) assert.ok(Math.hypot(u - x, v - y) >= 115, `${layout} ${n} ${tall} too close`); }
   }
 });
+test('diagram: no name or label covers another one or a part', () => {
+  const names = ['Shutter speed', 'Fast 1/1000 s', 'Slow 1/30 s', 'Frozen', 'Blurred', 'Meter centred'], over = (a, b) => Math.min(a.x + a.w / 2, b.x + b.w / 2) - Math.max(a.x - a.w / 2, b.x - b.w / 2) > 1 && Math.min(a.y + a.h / 2, b.y + b.h / 2) - Math.max(a.y - a.h / 2, b.y - b.h / 2) > 1;
+  for (const layout of ['chain', 'cycle', 'hub']) for (const tall of [true, false]) for (let n = 3; n <= 5; n++) {
+    const things = names.slice(0, n).map(label => ({ id: label, label })), pair = (a, b, label) => ({ from: names[a], to: names[b], label });
+    const flows = things.slice(1).map((_, i) => layout === 'hub' ? pair(0, i + 1, 'lets in') : pair(i, i + 1, 'until centred')); if (layout === 'hub' && n === 5) flows.splice(2, 2, pair(1, 3, 'freezes'), pair(2, 4, 'blurs'));
+    const p = diagram.lay({ layout, things, flows }, tall), tags = p.tags.filter(Boolean); assert.ok(tags.length >= flows.length - 1, `${layout} ${n} ${tall}: labels left out`);
+    for (const [i, t] of tags.entries()) { assert.ok(t.x - t.w / 2 >= 0 && t.x + t.w / 2 <= p.w, `${layout} ${n} ${tall}: off the canvas`); for (const o of [...p.names, ...p.round, ...tags.slice(i + 1)]) assert.ok(!over(t, o), `${layout} ${n} ${tall}: covered`); }
+  }
+});
 test('flash: cards that can be told apart', () => {
   const cards = ['a', 'b', 'c'].map(x => ({ front: `${x}?`, back: x })); assert.equal(flash.clean({ cards }).cards[0].trick, '');
   assert.throws(() => flash.clean({ cards: [...cards, { front: 'd?', back: 'A' }] }), /same back/); assert.throws(() => flash.clean({ cards: cards.slice(1) }), /cards/);

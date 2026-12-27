@@ -8,6 +8,8 @@ from functools import partial
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
+import deepai
+
 CONFIG = Path(os.environ.get("ALIEN_CONFIG", Path.home() / ".config/alien-learning"))
 KEY_FILE = CONFIG / "hackclub.key"  # the old place, still the home of the Hack Club key
 FILE = CONFIG / "provider.json"
@@ -23,6 +25,7 @@ PRESETS = {
     "openrouter": {"name": "OpenRouter", "base": "https://openrouter.ai/api/v1", "where": "internet", "keys": "https://openrouter.ai/keys"},
     "ollama": {"name": "Ollama on this PC", "short": "Ollama", "base": "http://127.0.0.1:11434/v1", "where": "pc"},
     "lmstudio": {"name": "LM Studio on this PC", "short": "LM Studio", "base": "http://127.0.0.1:1234/v1", "where": "pc"},
+    "deepai": {"name": "DeepAI Code", "base": deepai.BASE, "where": "internet", "model": deepai.MODELS[0], "nokey": True},  # a program on this PC that has its own sign-in
     "other": {"name": "Other", "base": None},
 }
 lock = threading.RLock()
@@ -238,6 +241,8 @@ def active():
 
 def ready(p):
     """Can it be called? A home AI may work without a key."""
+    if p["preset"] == "deepai":
+        return bool(deepai.tool())
     return bool(p["key"]) or (p["preset"] != "hackclub" and p["where"] != "internet")
 
 
@@ -251,7 +256,7 @@ def state():
     if read_key():
         ids.insert(0, "hackclub")
     return {"active": a["id"], "ready": ready(a), "list": [public(find(d, i)) for i in ids],
-            "presets": [{"id": k, "name": v["name"], "base": v["base"], "where": v.get("where"), "model": v.get("model", ""), "keys": v.get("keys", "")} for k, v in PRESETS.items()]}
+            "presets": [{"id": k, "name": v["name"], "base": v["base"], "where": v.get("where"), "model": v.get("model", ""), "keys": v.get("keys", ""), "nokey": bool(v.get("nokey"))} for k, v in PRESETS.items() if k != "deepai" or deepai.tool()]}
 
 
 def use(pid):
@@ -293,14 +298,14 @@ def wanted(b):
         pid = next(f"other-{n}" for n in range(1, 1000) if not find(d, f"other-{n}"))
     p = PRESETS[preset]
     base, where = (p["base"], p["where"]) if p["base"] else check_url(b.get("base"))
-    key = str(b.get("key") or "").strip()
+    key = "" if p.get("nokey") else str(b.get("key") or "").strip()
     if key and not re.fullmatch(r"[\x21-\x7e]{1,500}", key):
         raise Oops("That does not look like a key. Copy it again.", 400, field="key")
     if not key and old and old["key"]:
         if old["base"] not in variants(base):
             raise Oops("That is a new address, so paste the key again. A key only goes where it was saved for.", 400, field="key")
         key = old["key"]
-    if not key and where == "internet":
+    if not key and where == "internet" and not p.get("nokey"):
         raise Oops(f"{p.get('short', p['name']) if preset != 'other' else 'This AI'} needs a key. Paste it in the key box.", 400, field="key")
     name = (line(b.get("name"), 40) or (old or {}).get("name") or urlsplit(base).netloc[:40]) if preset == "other" else p["name"]
     return {"id": pid, "preset": preset, "name": name, "base": base, "where": where, "key": key,
@@ -437,8 +442,32 @@ def effort(think):
     return {"effort": "high" if think is True else think} if think is True or isinstance(think, str) else {"max_tokens": think}
 
 
+DEEPAI = {"missing": "DeepAI Code is not on this PC.", "signin": "DeepAI Code is not signed in. Run: deepai-code connect", "slow": "DeepAI Code took too long. Try again.",
+          "model": "DeepAI Code does not know that model. Check the name in Settings.", "tool": "DeepAI Code tried to do something else than answer, so I stopped it. Try again.",
+          "broken": "DeepAI Code stopped in the middle. Try again."}
+
+
+def deepai_live(model, messages, timeout, think):
+    """chat_live for DeepAI Code. It is asked once more when nothing came yet: the program it talks to may just have closed."""
+    if any(isinstance(m["content"], list) and any(x.get("type") != "text" for x in m["content"]) for m in messages):
+        raise Oops("DeepAI Code can't look at pictures or files for me. Pick another AI in Settings for that.", 501)
+    for again in (False, True):
+        some = False
+        try:
+            for piece in deepai.pieces(model, messages, timeout, think):
+                some = True
+                yield piece
+            return
+        except deepai.Failed as e:
+            if some or again or e.why not in ("broken", "tool"):
+                raise Oops(DEEPAI[e.why]) from None
+
+
 def chat_live(p, model, messages, think=False, tokens=9000, timeout=60):
     """One chat call that gives the answer in pieces, without thinking first unless think says how hard. A service that can't do that gives one big piece."""
+    if p["preset"] == "deepai":
+        yield from deepai_live(model, messages, timeout, think)
+        return
     if p["where"] != "internet":
         timeout *= 3
     fixes = set(quirks.get((p["base"], model), ()))
@@ -492,6 +521,8 @@ def chat_live(p, model, messages, think=False, tokens=9000, timeout=60):
 
 def chat(p, model, messages, think=True, tokens=16000, timeout=110):
     """One chat call. Gives (text of the answer, why it stopped)."""
+    if p["preset"] == "deepai":
+        return "".join(deepai_live(model, messages, timeout, think)), "stop"
     if p["where"] != "internet":
         timeout *= 3  # a model on a home computer loads and thinks slowly
     fixes = set(quirks.get((p["base"], model), ()))
@@ -558,6 +589,8 @@ def parse(text):
 def models(b):
     """The model names the provider offers, for a pick list."""
     p = wanted(b)
+    if p["preset"] == "deepai":
+        return deepai.MODELS
     first = None
     for base in variants(p["base"]) if p["preset"] == "other" else [p["base"]]:
         try:
