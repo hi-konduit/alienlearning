@@ -155,7 +155,21 @@ class SameAsPython(unittest.TestCase):
             cases += [["problem", s, k, style] for s in (good, {"title": "x"}, {"title": "x", "moves": "R"}) for k in lesson.KINDS]
             cases += [["planPrompt", {**found_in, "kind": k, "style": style}, {}, "", good] for k in lesson.KINDS] + [["findPrompt", {**found_in, "style": style}, {}, [server.clean_step(good, style)] * 2, 1]]
         cases += [["planned", {"plan": rows}, 2], ["cleanRoute", {"style": "audio"}, "T"], ["cleanRoute", {"style": ["audio"]}, "T"]]
-        ours = {"parse": provider.parse, "cleanRoute": lesson.clean_route, "problem": lesson.problem, "board": lambda s: list(lesson.board(s)), "repeated": lesson.repeated, "found": lesson.found, "findPrompt": lesson.find_prompt, "planned": lesson.planned, "planPrompt": lesson.plan_prompt, "cleanTongue": server.clean_tongue, "cleanMoves": server.clean_moves, "cleanStep": server.clean_step, "cleanLesson": server.clean_lesson, "options": coach.options,
+        # How long a lesson gets, and the things that projects.py knows.
+        wants = [({"kind": "physical", "hobby": "origami", "goal": "Fold an origami crane"}, "crane"), ({"kind": "strategy", "hobby": "cube", "goal": "Roux first block"}, "Roux"), ({"kind": "strategy", "hobby": "cube", "goal": "learn"}, "Roux second block"),
+                 ({"kind": "strategy", "hobby": "chess", "goal": "find tactics", "parts": ["a", "b", "c", "d", "e"]}, "tactics"), ({"kind": "music", "hobby": "piano", "goal": "play chords", "parts": list("abcdefghij")}, "piano"), ({"kind": "knowledge", "goal": "g", "parts": "x"}, "t")]
+        for raw, topic in wants:
+            for level in lesson.LEVELS:
+                cases += [["cleanRoute", {**raw, "level": level}, topic, "Quite a lot"]]
+                for style in ("", *lesson.STYLES):
+                    r = {**lesson.clean_route({**raw, "level": level}, topic), "style": style}
+                    p = lesson.project_of(r, topic); long = lesson.settle(r, p, topic); facts = {"state": "project", "project": p} if p else {}
+                    cases += [["projectOf", r, topic], ["settle", r, p, topic], ["settle", r, p, topic, True], ["countWords", long], ["planPrompt", long, facts, "", plainer], ["findPrompt", long, facts, [plainer, plainer], 1]]
+                    cases += [["readyPlan", long]] if long["shows"] else []
+        sure = {"state": "project", "project": lesson.projects.PROJECTS[-1]}
+        cases += [["stranger", s, f] for s in (plainer, chess(fen="8/8/8/8/8/8/8/8 w - - 0 1"), chess(), chess(fen=lesson.projects.TACTIC_ROWS[-1][2])) for f in (sure, {})]
+        cases += [["cleanStep", everything(style), style, show] for style in lesson.STYLES for show in ({"fold": "crane-1"}, {"cube": {"keep": "left"}}, lesson.projects.PROJECTS[1]["show"][0], {})] + [["problem", {"title": "x", "cube": {"keep": "left"}}, "strategy", "hands"], ["problem", {"title": "x", "fold": "a"}, "physical", "visual"], ["problem", {"title": "x", "fold": "a"}, "physical", "hands"]]
+        ours = {"projectOf": lesson.project_of, "settle": lesson.settle, "countWords": lesson.count_words, "readyPlan": lesson.ready_plan, "stranger": lesson.stranger, "parse": provider.parse, "cleanRoute": lesson.clean_route, "problem": lesson.problem, "board": lambda s: list(lesson.board(s)), "repeated": lesson.repeated, "found": lesson.found, "findPrompt": lesson.find_prompt, "planned": lesson.planned, "planPrompt": lesson.plan_prompt, "cleanTongue": server.clean_tongue, "cleanMoves": server.clean_moves, "cleanStep": server.clean_step, "cleanLesson": server.clean_lesson, "options": coach.options,
                 "devices": coach.devices, "cleanPlan": lambda d, have: coach.clean(d, {k: set(v) for k, v in have.items()})}
 
         def plain(v):

@@ -45,9 +45,9 @@ function makePages(P, win = {}) {
   // A practice tool is only data. The page checks it with the tool's own code (PRACTICE.md) and leaves out what does not work.
   const cleanTool = (tool, allowed) => (isObj(tool) && allowed.includes(tool.type) && jd(tool).length <= 9000 ? tool : null);
   // One step, tidy. With a style: only the parts that style shows, whatever else the AI wrote.
-  function cleanStep(s, style = '') {
+  function cleanStep(s, style = '', show = null) {
     obj(s);
-    if (style) return cleanStyled(s, style);
+    if (style) return cleanStyled(s, style, show || {});
     const out = { title: words(s.title, 60), say: words(s.say), do: words(s.do), ...Object.fromEntries(WAYS.filter(w => w !== 'draw' || s.draw).map(w => [w, words(s[w])])), check: cleanCheck(s.check) };
     const moves = cleanMoves(s.moves), tool = cleanTool(s.tool, P.LESSON.TOOLS);
     if (moves) out.moves = moves;
@@ -55,7 +55,8 @@ function makePages(P, win = {}) {
     return out;
   }
   const SAY = { hands: 300, visual: 240, memorize: 300 };
-  function cleanStyled(s, style) {
+  // show: what the page draws in this step (projects.py).
+  function cleanStyled(s, style, show) {
     const S = P.LESSON.STYLES[style], has = f => S.fields.includes(f), out = { title: words(s.title, 60) };
     if (has('say')) out.say = words(s.say, SAY[style]);
     if (has('do')) out.do = words(s.do, 600);
@@ -64,17 +65,20 @@ function makePages(P, win = {}) {
       if (out.lines.length < 3 || out.lines.length > 12) throw bad();
     }
     if (has('talk')) out.talk = { ask: words(obj(s.talk).ask, 240), good: words(s.talk.good, 400) };
-    if (has('check')) out.check = cleanCheck(s.check);
+    if (has('check')) out.check = cleanCheck(show.check || s.check);
     const moves = has('moves') && cleanMoves(s.moves), tool = has('tool') && cleanTool(s.tool, Object.values(S.tools).flat());
     if (moves) out.moves = moves;
     if (tool) out.tool = tool;
-    if (['visual', 'memorize'].includes(style) && !out.tool && !out.moves) throw bad();  // this style is nothing without its tool
+    const drawn = Object.keys(show).length > 0;
+    if ('cube' in show || drawn && style === 'visual') { delete out.tool; delete out.moves; }  // one picture is enough, and this one is right
+    for (const k of Object.keys(show)) if (k !== 'check') out[k] = show[k];
+    if (['visual', 'memorize'].includes(style) && !drawn && !out.tool && !out.moves) throw bad();  // this style is nothing without its tool
     return out;
   }
   const styleOf = d => (typeof d?.style === 'string' && Object.hasOwn(P.LESSON.STYLES, d.style) ? d.style : '');
   function cleanLesson(d) {
     const steps = arr(obj(d).steps).map(s => cleanStep(s));
-    if (steps.length < 2 || steps.length > 7) throw bad();
+    if (steps.length < 2 || steps.length > P.LESSON.MOST) throw bad();
     const tongue = cleanTongue(d.tongue);
     return { title: words(d.title, 80), can: arr(d.can).map(c => words(c, 140)).slice(0, 3), steps, ...(Object.hasOwn(P.LESSON.KINDS, d.kind) && { kind: d.kind }), ...(tongue && { tongue }) };
   }
@@ -351,9 +355,12 @@ function makePages(P, win = {}) {
 
   // ---------- a lesson, part by part: the same way as lesson.py and lesson_parts in server.py ----------
   const L = P.LESSON, line1 = (v, most) => (typeof v === 'string' ? cut(v.replace(/\s+/g, ' ').trim(), most) : ''), oneOf = (v, list, other) => (list.includes(v) ? v : other);
-  function cleanRoute(d, topic = '') {
-    return { kind: Object.hasOwn(L.KINDS, d.kind) ? d.kind : 'knowledge', hobby: line1(d.hobby, 40) || cut(topic, 40), level: oneOf(d.level, Object.keys(L.LEVEL_RULES), 'beginner'),
+  // Who pressed "Quite a lot" is no beginner, whatever the AI made of their words.
+  const floor = (level, button) => (level === 'beginner' && button.toLowerCase().includes('quite a lot') ? 'intermediate' : level);
+  function cleanRoute(d, topic = '', button = '') {
+    return { kind: Object.hasOwn(L.KINDS, d.kind) ? d.kind : 'knowledge', hobby: line1(d.hobby, 40) || cut(topic, 40), level: floor(oneOf(d.level, Object.keys(L.LEVEL_RULES), 'beginner'), button),
       goal: line1(d.goal, 300) || topic, knows: (Array.isArray(d.knows) ? d.knows : []).slice(0, 4).map(k => line1(k, 120)).filter(Boolean), named: line1(d.named, 60),
+      parts: (Array.isArray(d.parts) ? d.parts : []).slice(0, L.MOST).map(p => line1(p, 60)).filter(Boolean),
       notes_are: oneOf(d.notes_are, ['about_me', 'material', 'both', 'none'], 'both'), search: line1(d.search, 90), hello: line1(d.hello, 200), style: styleOf(d) };
   }
   const plain = s => String(s).toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}_]+/gu, ' ').trim().split(' ');
@@ -365,9 +372,23 @@ function makePages(P, win = {}) {
     const all = ` ${said.map(s => plain(s).join(' ')).join(' ')} `;
     return L.ENDGAMES.find(o => o.names.some(n => all.includes(` ${n} `))) || null;
   }
+  // The row of projects.py that they want, or null.
+  function projectOf(route, topic = '') {
+    const said = ` ${[topic, route.named, route.hobby, route.goal].map(s => plain(s).join(' ')).join(' ')} `;
+    return L.PROJECTS.find(p => p.kinds.includes(route.kind) && (!p.levels || p.levels.includes(route.level)) && p.names.some(row => row.every(n => said.includes(` ${n} `)))) || null;
+  }
+  // How long the lesson gets: the same as settle in lesson.py.
+  function settle(route, project = null, topic = '', own = false) {
+    const style = route.style || '', said = plain(`${topic} ${route.named} ${route.goal}`).join(' '), base = style ? L.STYLES[style].steps : 4;
+    let parts = own ? [] : route.parts, shows = [];
+    if (project?.parts.length && !own && project.stages.includes(route.level) && !project.but.some(b => said.includes(b))) { ({ parts } = project); shows = ['hands', 'visual'].includes(style) ? project.show : []; }
+    const total = Math.max(base, Math.min(parts.length, project?.most ?? L.MOST, style === 'memorize' ? 5 : L.MOST));
+    return { ...route, total, parts: parts.length > base ? parts : [], shows, bare: shows.length > 0 && ('cube' in shows[0] || style === 'visual') };
+  }
   const strategyFacts = (route, ...said) => {
+    const o = route.kind === 'strategy' && openingOf(route.named, ...said); if (o) return { state: 'opening', opening: o };
+    const p = projectOf(route, said[0]); if (p) return { state: 'project', project: p };
     if (route.kind !== 'strategy') return null;
-    const o = openingOf(route.named, ...said); if (o) return { state: 'opening', opening: o };
     const e = `${said.join(' ')} ${route.hobby} ${route.goal}`.toLowerCase().includes('chess') && endgameOf(route.named, ...said); return e ? { state: 'endgame', endgame: e } : null;
   };
   // ---------- the rules of chess, by app/tools/chess.js ----------
@@ -450,9 +471,20 @@ function makePages(P, win = {}) {
     const about = plain(`${route.hobby} ${route.goal}`).join(' '), name = route.kind === 'music' && Object.keys(L.CHORDS).find(n => about.includes(n));
     return name ? fill(L.FACTS.chords, { words: Object.entries(L.CHORDS[name]).map(([c, s]) => `${c} ${s}`).join(', ') }) : '';
   }
-  const factsPart = (route, facts) => namedPart(route, facts) + chordsPart(route);
+  function pianoPart(route) {
+    const about = plain(`${route.hobby} ${route.goal} ${route.named}`), any = (...w) => w.some(x => about.includes(x));
+    return route.kind === 'music' && any('piano', 'keyboard', 'keys') && any('chord', 'chords', 'song', 'songs', 'accompany') ? L.FACTS.piano : '';
+  }
+  const factsPart = (route, facts) => namedPart(route, facts) + chordsPart(route) + pianoPart(route);
+  // A chess position that is not one of the checked ones, in a lesson that has checked ones.
+  function stranger(step, facts) {
+    const t = isObj(step.tool) ? step.tool : {}, sure = facts?.project?.facts || '';
+    if (!sure.includes('"fen"') || t.type !== 'chess') return '';
+    return t.fen && sure.includes(String(t.fen)) ? '' : 'its position is not one of the checked ones: take one of the given "fen" that no other step has, with all its moves';
+  }
   function namedPart(route, facts) {
     if (facts?.opening) { const o = facts.opening, g = playMoves(o.moves), rows = (o.more || []).map(m => `- ${numbered(m.line, o.moves.length)} (${m.score})`).join('\n'); return fill(L.FACTS.opening, { ...o, moves: numbered(g.said), after: pieces(g.fens.at(-1) || ''), more: rows && fill(L.FACTS.next, { rows }) }); }
+    if (facts?.project) return facts.project.facts;
     if (facts?.endgame) { const o = facts.endgame; return fill(L.FACTS.endgame, { ...o, moves: numbered(o.moves), other: numbered(o.other), other2: numbered(o.other2), after: pieces(o.fen), moves2: numbered(o.moves2), after2: pieces(o.fen2) }); }
     if (facts?.words) return fill(L.FACTS.told, { named: route.named || 'trick', words: facts.words });
     if (route.kind === 'strategy' && (route.hobby + route.goal).toLowerCase().includes('chess')) return L.FACTS.chess;
@@ -461,12 +493,19 @@ function makePages(P, win = {}) {
   }
   // How the prompts speak of the steps: 4 in a lesson with everything, fewer in one for a single way of learning.
   const missing = (had, n = 4) => { const left = Array.from({ length: n - had }, (_, i) => had + 1 + i); return !left.length ? '' : left.length === 1 ? `step ${left[0]}` : `steps ${left.slice(0, -1).join(', ')} and ${left.at(-1)}`; };
-  const countWords = style => { const n = style ? L.STYLES[style].steps : 4; return { count: n, later: missing(1, n), span: n === 4 ? 'steps 2 to 4' : missing(1, n), others: n === 4 ? ', ... 3 and 4' : ', ... 3' }; };
-  const styleRules = style => (style ? '\n' + L.STYLES[style].rules : ''), shapeOf = (kind, style) => L.SHAPES[style ? `${kind}:${style}` : kind];
+  const totalOf = route => route.total || (route.style ? L.STYLES[route.style].steps : 4);
+  function countWords(route) {
+    const n = totalOf(route), parts = route.parts || [], size = parts.length >= n && n > 3 && route.total ? 'long' : 'short';
+    const more = { count: n, each: L.SIZE[parts.length === n ? 'each' : 'spread'], stages: parts.map((p, i) => `${i + 1}. ${p}`).join(', ') };
+    return { count: n, later: missing(1, n), span: n > 3 ? `steps 2 to ${n}` : missing(1, n), others: n === 3 ? ', ... 3' : n === 4 ? ', ... 3 and 4' : `, ... up to ${n}`, size: fill(L.SIZE[size], more), ending: fill(L.SIZE[`${size}_end`], more) };
+  }
+  // The plan of a thing that projects.py knows from start to end.
+  const readyPlan = route => route.parts.slice(1).map((p, i) => { const { alg } = route.shows[i + 1].cube || {}; return `Step ${i + 2}: ${p}.${alg ? ` The page turns a cube there and plays ${alg}.` : ''}`; });
+  const styleRules = style => (style ? '\n' + L.STYLES[style].rules : ''), shapeOf = (kind, style, bare) => L.SHAPES[style ? `${kind}:${style}${bare ? ':bare' : ''}` : kind];
   // The same rules without the sentences about fields or tools that this style does not have.
-  function trim(words, kind, style) {
+  function trim(words, kind, style, bare = false) {
     if (!style) return words;
-    const gone = new Set(L.STYLES[style].gone[kind]), out = [];
+    const gone = new Set(L.STYLES[style][bare ? 'bare' : 'gone'][kind]), out = [];
     for (const line of words.replaceAll('Fill in only its data:', 'Fill in only the data of "tool":').split('\n')) {
       if (line.startsWith('- A language:') && gone.has('speak') || line.startsWith('- The wrong options') && gone.has('check')) continue;
       const kept = line.split(/(?<=[.!?]) (?=[A-Z"])/).filter(s => ![...s.matchAll(/"(\w+)"/g)].some(m => gone.has(m[1])) && !(gone.has('tool') && /\btools?\b/.test(s)));
@@ -475,18 +514,18 @@ function makePages(P, win = {}) {
     return out.join('\n');
   }
   // had: the steps the learner already has. Then this asks for the others.
-  function lessonPrompt(w, route, facts, source, pics, had = [], steps = []) {
-    const B = L.LESSON, talk = route.kind === 'knowledge', style = route.style || '', counts = countWords(style);
+  function lessonPrompt(w, route, facts, source, pics, had = [], steps = [], most = 0) {
+    const B = L.LESSON, talk = route.kind === 'knowledge', style = route.style || '', { bare } = route;
     return fill(trim(B.head + (route.knows.length ? B.knows : '') + (w.notes && ['about_me', 'both'].includes(route.notes_are) ? B.notes : '') + (w.learner ? B.learner : '') + (w.practice ? B.practice : '')
-      + (source || pics ? B.material : '') + '@@facts@@' + B.tail.replace('@@part@@', () => B[had.length ? 'rest' : 'first']), route.kind, style), { ...counts, style_rules: styleRules(style), rules_field: style === 'hands' ? L.RULES_FIELD : '', topic: w.topic || 'whatever the material below is about', goal: route.goal, level: route.level, level_rule: L.LEVEL_RULES[route.level],
-      knows: route.knows.join('; '), notes: cut(w.notes, 3000), learner: w.learner, material: cut(source, 120000), facts: factsPart(route, facts), kind_rules: trim(L.KINDS[route.kind].rules, route.kind, style),
-      tongue: talk ? L.TONGUE : '', tongue_field: talk ? '"tongue": {"lang": "...", "words": ["..."]}, ' : '', step: shapeOf(route.kind, style), had: jd(had), missing: had.length ? missing(had.length, counts.count) : '', plan: steps.join(' / ') || 'none' });
+      + (source || pics ? B.material : '') + '@@facts@@' + B.tail.replace('@@part@@', () => B[had.length ? 'rest' : 'first']), route.kind, style, bare), { ...countWords(route), style_rules: styleRules(style), rules_field: style === 'hands' ? L.RULES_FIELD : '', topic: w.topic || 'whatever the material below is about', goal: route.goal, level: route.level, level_rule: L.LEVEL_RULES[route.level],
+      knows: route.knows.join('; '), notes: cut(w.notes, 3000), learner: w.learner, material: cut(source, 120000), facts: factsPart(route, facts), kind_rules: trim(L.KINDS[route.kind].rules, route.kind, style, bare),
+      tongue: talk ? L.TONGUE : '', tongue_field: talk ? '"tongue": {"lang": "...", "words": ["..."]}, ' : '', step: shapeOf(route.kind, style, bare), had: jd(had), missing: had.length ? missing(had.length, most || totalOf(route)) : '', plan: steps.join(' / ') || 'none' });
   }
   const checkPrompt = (route, facts, steps, i, known) => lookPrompt(L.CHECK, route, facts, steps, i, known), findPrompt = (route, facts, steps, i) => lookPrompt(L.FIND, route, facts, steps, i);
   // The mistakes of an answer to findPrompt, in words for the one who repairs them, or ''.
   const found = d => (Array.isArray(d.mistakes) ? d.mistakes : []).filter(isObj).slice(0, 4).map(m => [m.quote, m.truth].map(x => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim())).filter(m => m[1]).map(([q, truth]) => `"${cut(q, 200)}": ${cut(truth, 300)}`).join(' / ');
-  const planPrompt = (route, facts, notes, had) => fill(L.PLAN, { ...countWords(route.style), style_rules: styleRules(route.style), hobby: route.hobby || route.goal, goal: route.goal, level: route.level, level_rule: L.LEVEL_RULES[route.level], knows: route.knows.join('; ') || 'nothing said',
-    notes: cut(notes, 3000) || 'none', facts: factsPart(route, facts), had: jd(had), kind_rules: trim(L.KINDS[route.kind].rules, route.kind, route.style) });
+  const planPrompt = (route, facts, notes, had) => fill(L.PLAN, { ...countWords(route), style_rules: styleRules(route.style), hobby: route.hobby || route.goal, goal: route.goal, level: route.level, level_rule: L.LEVEL_RULES[route.level], knows: route.knows.join('; ') || 'nothing said',
+    notes: cut(notes, 3000) || 'none', facts: factsPart(route, facts), had: jd(had), kind_rules: trim(L.KINDS[route.kind].rules, route.kind, route.style, route.bare) });
   // The rows of an answer to planPrompt, one for each step that is still to come, in words for the writer, or [].
   function planned(d, need = 3) {
     const word = (v, most) => cut((typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim(), most);
@@ -495,12 +534,13 @@ function makePages(P, win = {}) {
   }
   function lookPrompt(prompt, route, facts, steps, i, known) {
     return fill(prompt, { goal: route.goal, level: route.level, level_rule: L.LEVEL_RULES[route.level], facts: factsPart(route, facts), before: jd(steps.slice(0, i).map(s => Object.fromEntries(['title', 'do'].filter(k => k in s).map(k => [k, s[k]])))),
-      step: jd(steps[i]), known: known ? `Surely wrong: ${known.replace(/\.+$/, '')}. Repair that.` : '', board: board(steps[i])[1] ? `The rules of chess, by a computer, so this is true: ${board(steps[i])[1]}\n` : '', knows: route.knows.length ? ` Also wrong: teaching something they can already do: ${route.knows.join('; ')}.` : '', shape: shapeOf(route.kind, route.style) });
+      step: jd(steps[i]), known: known ? `Surely wrong: ${known.replace(/\.+$/, '')}. Repair that.` : '', board: board(steps[i])[1] ? `The rules of chess, by a computer, so this is true: ${board(steps[i])[1]}\n` : '', knows: `${route.knows.length ? ` Also wrong: teaching something they can already do: ${route.knows.join('; ')}.` : ''}${route.level === 'beginner' ? '' : L.TOO_EASY}`, shape: shapeOf(route.kind, route.style, route.bare) });
   }
   // What is surely wrong with a step, or ''. The page checks the tool itself more closely.
   function problem(step, kind, style = '') {
     if (/(\? no, (it|that|the)\b|\bno[!,.]? wait\b|\bwait,? no\b|[?!.:] wait\b[:,]|\blet me (use|fix|re|correct|try)|\bactually, no\b)/i.test(jd(step))) return 'a field shows the writer thinking out loud';
     const t = step.tool, tools = style ? L.STYLES[style].tools[kind] || [] : L.KINDS[kind].tools;
+    if (!t && (step.cube || step.fold && style === 'visual')) return '';  // the page draws it
     if (!t) return kind === 'knowledge' && !style || style && (!tools.length || step.moves) ? '' : 'the practice tool is missing';
     if (!tools.includes(t.type)) return 'this practice tool does not belong to this kind of lesson';
     if (t.type === 'chess') return board(step)[0];
@@ -577,38 +617,40 @@ function makePages(P, win = {}) {
         r = await ask(fill(L.ROUTE, { topic: w.topic || 'not said', level: w.level || 'not pressed', notes: cut(w.notes, 3000) || 'none', learner: cut(w.learner, 1200) || 'nothing', added: source || pics.length ? 'They also added files, pictures or a video.' : '' }), false, 25, 700);
       } catch (e) { if (!e.scrambled) throw e; }  // the lesson can still be made from the words themselves
     }
-    const { style } = w, route = { ...cleanRoute(r, w.topic), style }, total = countWords(style).count;
+    const { style } = w; let route = { ...cleanRoute(r, w.topic, w.level), style };
     if (w.practice) route.named = '';
     if (w.notes && ['material', 'both'].includes(route.notes_are) && w.notes.length > (route.notes_are === 'material' ? 0 : 600)) source = `${w.notes}\n\n${source}`.trim();
+    facts = w.how ? null : strategyFacts(route, w.topic, cut(w.notes, 3000));
+    route = settle(route, facts?.project, w.topic, Boolean(w.practice || w.how || source || pics.length));
+    const { total } = route, shown = i => route.shows[i] || {};
     if (!tell('plan', { kind: route.kind, level: route.level, goal: route.goal, knows: route.knows, named: route.named, hello: route.hello })) return;
     if (w.how) facts = { state: 'told', words: w.how };
-    else if (route.named && ['physical', 'creative', 'music'].includes(route.kind) && !source && !pics.length) facts = { state: 'offline' };
-    else facts = strategyFacts(route, w.topic, cut(w.notes, 3000));
+    else if (!facts && route.named && ['physical', 'creative', 'music'].includes(route.kind) && !source && !pics.length) facts = { state: 'offline' };
     if (!tell('stage', { now: 'write' })) return;
     async function check(all, i) {
       let step = all[i], why = '';
       try {
         for (let n = 0; n < 2; n++) {
-          let known = problem(step, route.kind, style) || (!why && repeated(step, all.slice(0, i))) || '';
+          let known = problem(step, route.kind, style) || stranger(step, facts) || (!why && repeated(step, all.slice(0, i))) || '';
           if (!known && !why) known = await mistakes(findPrompt(route, facts, [...all.slice(0, i), step], i));
           if (!known) break;
           const d = await lookAgain(checkPrompt(route, facts, [...all.slice(0, i), step], i, known));
           if (!d.wrong) break;
-          step = cleanStep(d.new, style); why ||= words(d.why, 200);
+          step = cleanStep(d.new, style, shown(i)); why ||= words(d.why, 200);
         }
         if (why && !problem(step, route.kind, style)) return { i, step, why };
       } catch (e) { console.info('a step was not checked', String(e?.message || e).slice(0, 200)); }
     }
     const steps = []; let whole = {}, tongue = null;
     // Asks for steps and calls added() for each one when it is complete. Gives false when nobody listens any more.
-    async function write(think, most, ...more) {
-      const prompt = lessonPrompt(w, route, facts, source, pics.length > 0, ...more), content = pics.length ? [{ type: 'text', text: prompt }, ...pics] : prompt, got = partsReader(), e = active();
+    async function write(think, most, had, next) {
+      const prompt = lessonPrompt(w, route, facts, source, pics.length > 0, had, next, most), content = pics.length ? [{ type: 'text', text: prompt }, ...pics] : prompt, got = partsReader(), e = active();
       if (!ready(e)) throw new Oops('I need an AI key first. Open Settings and paste it in.');
       for await (const piece of chatLive(e, (Array.isArray(content) && e.vision) || e.model, system(content), think ? 9000 : 6000, think ? 50 : 60, think)) {
         for (const raw of got.feed(piece)) {
-          let s; try { s = cleanStep(raw, style); } catch { continue; }
+          let s; try { s = cleanStep(raw, style, shown(steps.length)); } catch { continue; }
           if (steps.length >= most) continue;
-          if (!steps.length) { tongue = cleanTongue(got.tongue()); if (!tell('title', { title: cut(String(got.title() || w.topic || route.goal), 80), kind: route.kind, level: route.level, ...(style && { style }), ...(tongue && { tongue }), seconds: secs() })) return false; }
+          if (!steps.length) { tongue = cleanTongue(got.tongue()); if (!tell('title', { title: cut(String(got.title() || w.topic || route.goal), 80), kind: route.kind, level: route.level, count: total, ...(style && { style }), ...(tongue && { tongue }), seconds: secs() })) return false; }
           steps.push(s); if (!tell('step', { i: steps.length - 1, step: s })) return false;
           checks.push(check([...steps], steps.length - 1));
         }
@@ -619,12 +661,14 @@ function makePages(P, win = {}) {
     for (let attempt = 0; attempt < 3 && !steps.length; attempt++) if (!await write(false, 1)) return;  // step 1, fast
     if (!steps.length) throw new Oops('That lesson came out weird. Try again, or say the topic another way.');
     let next = (Array.isArray(whole.plan) ? whole.plan : []).filter(p => typeof p === 'string' && p.trim()).map(p => cut(p.trim(), 300)).slice(0, total - 1);
-    if (!w.practice && !source && !pics.length && (!style || L.STYLES[style].plan)) {  // a better plan by the model that checks. With their own material the plan is the material
+    if (route.shows.length) next = readyPlan(route);
+    else if (!w.practice && !source && !pics.length && (!style || L.STYLES[style].plan)) {  // a better plan by the model that checks. With their own material the plan is the material
       try { const better = planned(await ask(planPrompt(route, facts, w.notes, steps[0]), THINK, 35, 9000, 'checker'), total - 1); if (better.length) next = better; } catch (e) { console.info('no plan was made', String(e?.message || e).slice(0, 200)); }
     }
-    for (const think of [THINK, false, false]) {  // the others, with time to think. What is still missing is asked for again without it
-      try { if (!await write(think, total, [...steps], next)) return; } catch (e) { if (!think && steps.length === 1) throw e; }
-      if (steps.length >= total) break;
+    for (let failed = 0; steps.length < total && failed < 3;) {  // the others, a few at a time, with time to think, unless every stage is known. What is still missing is asked for again without it
+      const upto = Math.min(total, steps.length + 3);
+      try { if (!await write(failed || route.shows.length ? false : THINK, upto, [...steps], next)) return; } catch (e) { if (failed && steps.length === 1) throw e; }
+      if (steps.length < upto) failed++;
     }
     const can = (Array.isArray(whole.can) ? whole.can : []).filter(c => typeof c === 'string' && c.trim()).map(c => cut(c.trim(), 140)).slice(0, 3), also = cleanTongue(whole.tongue);
     tongue = tongue && also ? cleanTongue({ lang: tongue.lang, words: [...tongue.words, ...also.words] }) : tongue || also;
@@ -734,7 +778,7 @@ function makePages(P, win = {}) {
   }
   const lessonLive = async (body, on) => { try { await live(body, on); } catch (e) { if (e instanceof Oops) throw e; console.error(e); throw new Oops('Something broke on my side. Try again.'); } };
   const status = async () => ({ key: ready(active()), voice: { note: 'On this web page Alien talks with the voice of your browser. Alien’s own voice, and a voice of your own, are in the app on your computer.' } });
-  return { api, live: lessonLive, status, cleanRoute, openingOf, problem, repeated, findPrompt, found, planPrompt, planned, board, partsReader, state: async () => state(), parse, pictures, hide, baseOf, variants, chat, text, number, options, devices, usable, cleanPlan, cleanMoves, cleanTongue, cleanStep, cleanLesson };
+  return { api, live: lessonLive, status, cleanRoute, projectOf, settle, countWords, readyPlan, stranger, openingOf, problem, repeated, findPrompt, found, planPrompt, planned, board, partsReader, state: async () => state(), parse, pictures, hide, baseOf, variants, chat, text, number, options, devices, usable, cleanPlan, cleanMoves, cleanTongue, cleanStep, cleanLesson };
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = { makePages };
 else window.Pages = makePages(window.PROMPTS, window);

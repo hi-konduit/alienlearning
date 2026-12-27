@@ -54,9 +54,9 @@ const rulesOf = (lesson, i) => {
 function teachStyled(lesson, i, detour) {
   const S = Styles.ALL[lesson.style], has = part => S.parts.includes(part), s = detour || lesson.steps[i], p = prog(lesson.id), last = i + 1 >= stepsOf(lesson);
   p.step = i; onScreen = lesson; save(); setBar(stepsOf(lesson), i); app.onclick = null; tongue = lesson.tongue;
-  const demo = s.moves && { alg: s.moves, fromSolved: true }, wide = lesson.style !== 'hands';
+  const demo = s.cube || (s.moves && { alg: s.moves, fromSolved: true }), fold = s.fold && Fold.svg(s.fold, `Folding: ${s.title}`), wide = lesson.style !== 'hands';
   show(`<div id="talk"></div><h2 class="mid-text steptitle">${esc(s.title)}</h2>
-    <section class="styled ${lesson.style}">${has('lines') ? '<div class="pod" id="pod"></div>' : '<div class="see"><div id="demo"></div></div>'}
+    <section class="styled ${lesson.style}">${has('lines') ? '<div class="pod" id="pod"></div>' : `<div class="see">${fold || ''}<div id="demo"></div></div>`}
       ${has('do') ? `<div class="left"><div class="todo"><h3>Now for real</h3><p>${esc(s.do)}</p></div><div id="rules">${rulesOf(lesson, i)}</div></div>` : ''}</section>
     <div id="extra"></div><p class="err mid-text" id="askerr" role="alert"></p>
     ${hasKey && lesson.style !== 'memorize' ? '<form class="askbox small" id="ask"><input name="q" aria-label="Ask Alien a question" placeholder="Ask Alien anything" autocomplete="off" maxlength="1500"><button class="btn">Ask</button></form>' : ''}

@@ -10,6 +10,7 @@ Pick **Alien Learning** in the app menu, or run `./alien-learning`. It opens htt
 ## What it does
 - **Roux course:** 4 lessons with a turning cube, a scrambler, and helpers that give exact moves for the last six edges.
 - **Any topic:** type it, or add photos, videos, PDFs, text, a YouTube link or notes. Alien turns it into a lesson. The first step is on the screen in a few seconds, the others come while you do it.
+- **As long as it needs to be:** a quick idea takes 3 steps. A real project gets a step for every stage, up to 8: a whole origami crane, the Roux first block, a set of chess tactics. Say you know "quite a lot" and Alien leaves out the beginner words. The crane folds, the cube states and the chess positions come from tables in `projects.py`, not from the AI.
 - **It starts where you are:** say what you can do already, and Alien skips it. Tricks and sports get form cues and drills you count. Music gets a keyboard, chords or a beat. Coding gets an editor that really runs JavaScript and Python with tests. Chess gets a board that knows the rules. Drawing, video cutting, languages and facts have their own tools.
 - **Stuck?** Each step has 5 ways to learn it, a question box and a camera check.
 - **You pick how you learn:** hands-on, visual, audio and story, or memorize. Alien asks once, before your first lesson, and makes only the parts that style needs. Switch any time with **Style**, or for one lesson with the buttons under the topic box. Thermodynamics is ready in all four, with no key.
@@ -105,4 +106,4 @@ node --test tests/
 .venv/bin/python tests/all.py    # both, side by side: about three times as fast
 ```
 `tests/test_page.py` drives the page in a real browser. It is skipped if Playwright is not installed.
-`tools/make_tables.js` makes `app/tables.js`. `IDEA.md` and `PLAN.md` are the first idea, from before this app was built.
+`node tools/tactics_check.mjs PATH/stockfish-19-single.js` checks the chess positions in `projects.py` with Stockfish (install it apart, it is not in this repo). `tools/make_tables.js` makes `app/tables.js`. `IDEA.md` and `PLAN.md` are the first idea, from before this app was built.

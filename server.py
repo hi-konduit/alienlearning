@@ -143,10 +143,10 @@ def clean_tool(tool, allowed=lesson.TOOLS):
     return tool if isinstance(tool, dict) and isinstance(tool.get("type"), str) and tool["type"] in allowed and len(json.dumps(tool)) <= 9000 else None
 
 
-def clean_step(s, style=""):
-    """One step, tidy. With a style: only the parts that style shows, whatever else the AI wrote."""
+def clean_step(s, style="", show=None):
+    """One step, tidy. With a style: only the parts that style shows, whatever else the AI wrote. show: what the page draws in it (projects.py)."""
     if style:
-        return clean_styled(s, style)
+        return clean_styled(s, style, show or {})
     out = {"title": words(s["title"], 60), "say": words(s["say"]), "do": words(s["do"]),
             **{w: words(s[w]) for w in WAYS if w != "draw" or s.get("draw")}, "check": clean_check(s["check"])}
     if moves := clean_moves(s.get("moves")):
@@ -159,7 +159,7 @@ def clean_step(s, style=""):
 SAY = {"hands": 300, "visual": 240, "memorize": 300}
 
 
-def clean_styled(s, style):
+def clean_styled(s, style, show):
     have, out = lesson.STYLES[style]["fields"], {"title": words(s["title"], 60)}
     if "say" in have:
         out["say"] = words(s["say"], SAY[style])
@@ -173,19 +173,22 @@ def clean_styled(s, style):
     if "talk" in have:
         out["talk"] = {"ask": words(s["talk"]["ask"], 240), "good": words(s["talk"]["good"], 400)}
     if "check" in have:
-        out["check"] = clean_check(s["check"])
+        out["check"] = clean_check(show.get("check") or s["check"])
     if "moves" in have and (moves := clean_moves(s.get("moves"))):
         out["moves"] = moves
     if "tool" in have and (tool := clean_tool(s.get("tool"), {t for row in lesson.STYLES[style]["tools"].values() for t in row})):
         out["tool"] = tool
-    if style in ("visual", "memorize") and not (out.get("tool") or out.get("moves")):
+    if "cube" in show or show and style == "visual":
+        out.pop("tool", 0), out.pop("moves", 0)  # one picture is enough, and this one is right
+    out.update({k: v for k, v in show.items() if k != "check"})
+    if style in ("visual", "memorize") and not (show or out.get("tool") or out.get("moves")):
         raise ValueError("this style is nothing without its tool")
     return out
 
 
 def clean_lesson(d):
     steps = [clean_step(s) for s in d["steps"]]
-    if not 2 <= len(steps) <= 7:
+    if not 2 <= len(steps) <= lesson.MOST:
         raise ValueError("wrong number of steps")
     out = {"title": words(d["title"], 80), "can": [words(c, 140) for c in d["can"]][:3], "steps": steps}
     if d.get("kind") in lesson.KINDS:
@@ -261,6 +264,7 @@ def wish(b):
     return ask_for, source.strip(), parts
 
 
+BATCH = 3  # steps in one answer: a long lesson is written in short calls
 THINK = 2500  # the most tokens the check and the writer may think: with only "low" one in four answers was never written
 
 
@@ -328,17 +332,20 @@ def lesson_parts(b):
                 raise
         if r.get("kind") in lesson.KINDS:
             break  # else: the lesson can still be made from the words themselves
-    route = {**lesson.clean_route(r, w["topic"]), "style": w["style"]}
-    style, total = w["style"], lesson.count_words(w["style"])["count"]
+    route = {**lesson.clean_route(r, w["topic"], w["level"]), "style": w["style"]}
+    style = w["style"]
     if w["practice"]:
         route["named"] = ""
     if w["notes"] and route["notes_are"] in ("material", "both") and len(w["notes"]) > (0 if route["notes_are"] == "material" else 600):
         source = (w["notes"] + "\n\n" + source).strip()
+    facts = None if w["how"] else lesson.strategy_facts(route, OPENINGS, w["topic"], w["notes"][:3000])
+    project = facts.get("project") if facts else None
+    route = lesson.settle(route, project, w["topic"], own=bool(w["practice"] or w["how"] or source or parts))
+    total = route["total"]
     yield "plan", {k: route[k] for k in ("kind", "level", "goal", "knows", "named", "hello")}
-    facts = None
     if w["how"]:  # the learner told Alien how the trick goes
         facts = {"state": "told", "words": w["how"]}
-    elif (route["kind"] == "physical" or route["named"] and route["kind"] in ("creative", "music")) and not w["practice"] and not source and not parts:
+    elif not facts and (route["kind"] == "physical" or route["named"] and route["kind"] in ("creative", "music")) and not w["practice"] and not source and not parts:
         yield "stage", {"now": "search", "named": route["named"] or route["hobby"]}
         facts = lesson.find_videos(route)
         if facts["state"] == "found" and "words" not in facts:
@@ -350,8 +357,6 @@ def lesson_parts(b):
             except Oops as e:
                 print("no tutorial was chosen:", e, file=sys.stderr, flush=True)
         yield "facts", {"state": facts["state"] if route["named"] else "found" if facts.get("video") else "", "named": route["named"], "skill": facts.get("skill", ""), **({"video": facts["video"], "used": bool(facts.get("words"))} if facts.get("video") else {})}
-    else:
-        facts = lesson.strategy_facts(route, OPENINGS, w["topic"], w["notes"][:3000])
     yield "stage", {"now": "write"}
     pool, checks, steps, can, tongue = ThreadPoolExecutor(5), {}, [], [], None
 
@@ -360,7 +365,7 @@ def lesson_parts(b):
         step, why = steps[i], ""
         try:
             for _ in range(2):
-                known = lesson.problem(step, route["kind"], style) or (not why and lesson.repeated(step, steps[:i])) or ""
+                known = lesson.problem(step, route["kind"], style) or lesson.stranger(step, facts) or (not why and lesson.repeated(step, steps[:i])) or ""
                 if not known and not why:
                     known = mistakes(lesson.find_prompt(route, facts, [*steps[:i], step], i))
                 if not known:
@@ -368,19 +373,22 @@ def lesson_parts(b):
                 d = look_again(lesson.check_prompt(route, facts, [*steps[:i], step], i, known))
                 if not d.get("wrong"):
                     break
-                step, why = clean_step(d["new"], style), why or words(d.get("why"), 200)
+                step, why = clean_step(d["new"], style, shown(i)), why or words(d.get("why"), 200)
             return {"i": i, "step": step, "why": why} if why and not lesson.problem(step, route["kind"], style) else None
         except (Oops, KeyError, TypeError, ValueError, AttributeError) as e:
             print(f"step {i} was not checked: {type(e).__name__} {e}", file=sys.stderr, flush=True)
             return None
 
+    def shown(i):
+        return route["shows"][i] if i < len(route["shows"]) else {}
+
     def write(think, most, **more):
         """Asks for steps and gives each one when it is complete, then what else the answer said."""
-        prompt, got = lesson.lesson_prompt(w, route, facts, source, bool(parts), **more), lesson.Parts()
+        prompt, got = lesson.lesson_prompt(w, route, facts, source, bool(parts), most=most, **more), lesson.Parts()
         for piece in ask_live([{"type": "text", "text": prompt}, *parts] if parts else prompt, think, 9000 if think else 6000, 50 if think else 60):
             for s in got.feed(piece):
                 try:
-                    s = clean_step(s, style)
+                    s = clean_step(s, style, shown(len(steps)))
                 except (KeyError, TypeError, ValueError) as e:
                     print("a step was left out:", type(e).__name__, e, "| fields:", list(s) if isinstance(s, dict) else type(s).__name__, file=sys.stderr, flush=True)
                     continue
@@ -404,25 +412,28 @@ def lesson_parts(b):
             name = got.title()
             if steps and name.strip().lower() == str(steps[0].get("title") or "").strip().lower():
                 name = ""  # that names only the first step, not the lesson
-            yield "title", {"title": str(name or w["topic"] or route["goal"])[:80], "kind": route["kind"], "level": route["level"], **({"style": style} if style else {}), **({"tongue": tongue} if tongue else {}), "seconds": round(time.monotonic() - begin, 1)}
+            yield "title", {"title": str(name or w["topic"] or route["goal"])[:80], "kind": route["kind"], "level": route["level"], "count": total, **({"style": style} if style else {}), **({"tongue": tongue} if tongue else {}), "seconds": round(time.monotonic() - begin, 1)}
             yield added()
         if steps:
             break
         if attempt == 2:
             raise Oops("That lesson came out weird. Try again, or say the topic another way.")
     plan = [p.strip()[:300] for p in whole.get("plan") or [] if isinstance(p, str) and p.strip()][:total - 1] if isinstance(whole.get("plan"), list) else []
-    if not w["practice"] and not source and not parts and (not style or lesson.STYLES[style]["plan"]):  # with their own material the plan is the material
+    if route["shows"]:
+        plan = lesson.ready_plan(route)
+    elif not w["practice"] and not source and not parts and (not style or lesson.STYLES[style]["plan"]):  # with their own material the plan is the material
         plan = outline(lesson.plan_prompt(route, facts, w["notes"], steps[0]), total - 1) or plan
-    for think in (THINK, False, False):  # the others, with time to think. What is still missing is asked for again without it
+    failed = 0
+    while len(steps) < total and failed < 3:  # the others, a few at a time, with time to think, unless every stage is known. What is still missing is asked for again without it
+        upto = min(total, len(steps) + BATCH)
         try:
-            for got in write(think, total, had=list(steps), plan=plan):
+            for got in write(False if failed or route["shows"] else THINK, upto, had=list(steps), plan=plan):
                 yield added()
         except Oops as e:
             print("the other steps:", e, file=sys.stderr, flush=True)
-            if not think and len(steps) == 1:
+            if failed and len(steps) == 1:
                 raise
-        if len(steps) >= total:
-            break
+        failed += len(steps) < upto
     if isinstance(whole.get("can"), list):
         can = [c.strip()[:140] for c in whole["can"] if isinstance(c, str) and c.strip()][:3]
     more = clean_tongue(whole.get("tongue"))

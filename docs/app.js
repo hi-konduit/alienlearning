@@ -406,7 +406,7 @@ async function cook(body, back) {
     if (name === 'title') {
       lesson = { id: 'mine-' + Date.now(), title: d.title, kind: d.kind, level: d.level, goal: plan?.goal, named: plan?.named, can: [plan?.goal || d.title], steps: [], ...extra, ...(d.style && { style: d.style }) };
       if (d.tongue) lesson.tongue = d.tongue;
-      making.set(lesson, {});
+      making.set(lesson, { count: d.count });
       store.mine.unshift(lesson); store.mine.splice(30).forEach(o => delete store.progress[o.id]);
     }
     if (name === 'step' && lesson) {
@@ -576,6 +576,7 @@ const toolOf = (s, lesson) => {
     if (tool || !why || !lesson || !hasKey || s.mended) return tool;
     try {
       const { step } = await api('mend', { step: { ...s, pic: undefined }, why, lesson: lesson.title, plan: { kind: lesson.kind, level: lesson.level, goal: lesson.goal || lesson.title, named: lesson.named, style: lesson.style } });
+      if (s.fold) step.fold = s.fold;
       step.mended = true; const i = lesson.steps.indexOf(s); if (i < 0) return null;
       const good = await toolOf(step, lesson); if (!good) return null;
       lesson.steps[i] = step; save(); return { now: step };
@@ -587,7 +588,7 @@ const toolOf = (s, lesson) => {
 // ---------- a lesson that is still being written ----------
 let onScreen = null;        // the lesson the learner is in
 const making = new Map();   // lesson -> { wake } while more steps are on their way
-const stepsOf = lesson => Math.max(lesson.steps.length, making.has(lesson) ? Styles.ALL[lesson.style]?.steps || 4 : 0);
+const stepsOf = lesson => Math.max(lesson.steps.length, making.has(lesson) ? making.get(lesson).count || Styles.ALL[lesson.style]?.steps || 4 : 0);
 // The learner was faster than the AI.
 function soon(lesson, i) {
   if (!making.has(lesson)) return lesson.steps.length ? win(lesson) : home();
@@ -623,7 +624,7 @@ async function mixUp(lesson, i, s, picked, way) {
   const here = $('.load'); $('#no').onclick = back; app.onclick = null; speak(line);
   try {
     const d = await api('fix', { lesson: lesson.title, step: { ...s, say: s.say || s.lines?.join(' '), kind: lesson.kind, style: lesson.style, pic: undefined }, extra: cubeFacts(s), picked, right: s.check.options[s.check.answer], learner: aboutMe() });
-    if (here.isConnected) teach(lesson, i, { ...d, cube: s.cube, ...(s.art && { art: s.art, draw: s.draw }) });
+    if (here.isConnected) teach(lesson, i, { ...d, cube: s.cube, fold: s.fold, ...(s.art && { art: s.art, draw: s.draw }) });
   } catch (e) { if (here.isConnected) sorry(e.message); }
 }
 

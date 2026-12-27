@@ -1,0 +1,135 @@
+"""Things people really want to finish, worked out once and checked, so the AI never has to guess them. app/pages.js uses the same list.
+
+names: the topic is meant when every phrase of one row is in the learner's words. kinds: the same word can mean something else (a roux is also a sauce). levels: who gets this row (no levels: everybody).
+but: with one of these words they want only a piece of it, so the AI picks the stages. most: the most steps, when there are only so many checked positions.
+parts: the stages, one step each, for a learner of one of the levels in "stages". show: what the page itself draws for each stage.
+The cube moves are the ones of app/roux.js, which tests/cube.test.js proves. The chess rows were checked with tools/tactics_check.mjs."""
+
+import re
+
+NEW = ["beginner", "intermediate"]
+
+CRANE = """The classic origami crane, stage by stage. This is right for sure: use these folds in this order, no others.
+1. A square sheet, coloured on one side. Coloured side UP: fold it corner to corner, both ways, and open it again. Turn it over, white side UP: fold it in half edge to edge, both ways, and open it again. Now there are 4 crease lines through the middle.
+2. Square base: open the sheet flat and hold it like a diamond, white side up. Its middle is still in the middle. Bring the left, the right and the top corner down onto the bottom corner. It falls flat into a small square with 4 layers of paper at the open bottom corner. Only now the closed corner, which was the middle of the sheet, is at the top.
+3. Only the top layer: fold the lower left and the lower right edge in to the middle line. It looks like a kite. Fold the small triangle at the top down over it. Crease hard, then open these three folds again.
+4. Petal fold: lift only the top layer at the open bottom corner and pull it all the way up. The two sides come in to the middle line along the creases. Press it flat: a long thin diamond.
+5. Turn it over and do stages 3 and 4 again on the other side. This is the bird base: a long diamond with a slit from the bottom up to the middle, so it has two legs.
+6. Fold the two lower edges of the top layer in to the middle line, along the slit. Turn it over and do the same there. Now both legs are thin.
+7. Inside reverse folds: open one leg a little, push it up between its own two layers, and press it flat so it points up and out. That is the neck. The other leg the same way: the tail. Then push the tip of the neck down and inside in the same way: the head with its beak.
+8. Fold one wing down in front and the other one down behind. Hold the front of the body under the neck with one hand and the tail with the other, and pull gently apart: the body opens a little and the crane is done.
+Paper of about 15 cm (6 inches) is easy to fold. Sharp creases and corners that meet exactly matter most in stages 1 and 2.
+"""
+
+GRIP = """Hold it with yellow on top, green in front, red on the left, orange on the right, blue behind and white below. The page draws the cube for each step itself, so do not write "moves". The page also has its own question for each step, so keep "check" very short. Do not describe other colours. Never turn the whole cube over in a task or a question, and never ask where things are when somebody holds it another way."""
+
+BLOCK = """The first block of the Roux method, right for sure. """ + GRIP + """
+The first block is 1 wide, 2 tall and 3 long: the bottom two rows of the red (left) side. It has the red centre and 5 pieces: the red-white edge, the white-red-blue corner with the red-blue edge (the back pair), and the white-red-green corner with the red-green edge (the front pair). The top layer does not matter yet.
+Order: the red-white edge under the red centre, white facing down. Then the back pair, then the front pair. The two pairs may also be swapped.
+Red-white edge: when it is in the top layer above the red centre with white facing up, L2 puts it in place. When red faces up there, bring it to the front of the top layer first, then F' L.
+Back pair: join corner and edge in the top layer so their colours match, then for example U2 L U L' puts it in the back. Front pair: join them, then for example U' L' U L puts it in the front. These are examples: the pieces can start somewhere else.
+F' means turn the front side anticlockwise as you look at it. L2 means turn the left side half way round.
+For somebody who does this already: look for all 5 pieces before the first move, plan the red-white edge and the first pair during the inspection, make pairs while another piece goes home, and count moves: under about 12 is good for one block. Turning the whole cube so another colour is on the left gives more choices.
+"""
+
+ROUX = """The whole Roux method, right for sure. """ + GRIP + """
+1. First block: a brick 1 wide, 2 tall and 3 long on the red (left) side. Red-white edge under the red centre, then the back pair (white-red-blue corner and red-blue edge), then the front pair (white-red-green corner and red-green edge).
+2. Second block: the same brick on the orange (right) side, with only the moves R, r, M and U, because they never touch the first block. Little r turns the right side and the middle slice together. M turns only the middle slice, down at the front.
+3. Yellow on top corners up: Sune is R U R' U R U2 R'. No yellow corner on top: hold yellow facing left at the front left corner. One: hold it at the front left. Two: hold yellow facing you at the front left. Do Sune, count again, at most 3 times.
+4. Put the top corners in order: find the side whose two top corners show the same colour and hold it on the left. R U R' F' R U R' U' R' F R2 U' R' swaps the other two. No such side: do it once from anywhere and look again. Then turn the top until the corners match the blocks.
+5. Last six edges, only with M and U. First make the top centre yellow or white. An edge is good when yellow or white faces up or down, else it is flipped. The number of flipped edges is always even. Three flipped on top as an arrow with its tip at the back, and one flipped below at the back: M U M flips all four.
+6. Bring the red-yellow and the orange-yellow edge both to the bottom of the middle slice. Turn the top so the red corners are on the other side (front or back) from the red edge, do M2, then turn the top home.
+7. The last four edges: M moves with U2 between them. When you are done, the cube is solved.
+"""
+
+TACTICS = """Real chess positions, each checked with a chess engine: the first move is the best one. White moves. Every step uses exactly one of them, no two steps the same: copy "fen" and put all its moves into "line", with "side": "white" and no "before". Never make up another position.
+"""
+TACTIC_ROWS = [  # who it is for, what it shows, fen, moves, why
+    ("new", "knight fork", "r3k3/pp3ppp/8/3N4/8/8/PPP2PPP/6K1 w - - 0 1", "Nc7+ Kd7 Nxa8", "the knight attacks the king and the rook at the same time, and the king has to move"),
+    ("new", "knight fork of king and queen", "6k1/5ppp/8/3q1N2/8/8/5PPP/6K1 w - - 0 1", "Ne7+ Kf8 Nxd5", "the check on the king comes first, so the queen is lost"),
+    ("new", "pin", "4k3/1p1q1ppp/8/8/P7/8/1PP2PPP/R4BK1 w - - 0 1", "Bb5 Qxb5 axb5", "the queen stands in front of her king on the same diagonal and can not leave it, and the pawn on a4 guards the bishop"),
+    ("new", "skewer", "3q4/pp3ppp/8/3k4/8/8/PPP2PPP/R5K1 w - - 0 1", "Rd1+ Ke6 Rxd8", "the king is in front and has to step aside, then the queen behind it falls"),
+    ("new", "discovered attack", "r1b2rk1/pp3ppp/8/8/3q4/3B4/PPP2PPP/R2Q1RK1 w - - 0 1", "Bxh7+ Kxh7 Qxd4", "the bishop moves away with check and opens the line of the white queen to the black queen"),
+    ("new", "back rank mate", "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1", "Rd8#", "the king is shut in by its own pawns"),
+    ("strong", "decoy into a knight fork", "6k1/1q3ppp/8/3N4/8/8/5PPP/2R3K1 w - - 0 1", "Rc8+ Qxc8 Ne7+ Kf8 Nxc8", "the rook is given up to pull the queen onto a square where the knight forks her and the king"),
+    ("strong", "smothered mate", "5r1k/6pp/7N/8/2Q5/8/5PPP/6K1 w - - 0 1", "Qg8+ Rxg8 Nf7#", "the queen forces the rook next to its king, so the king has no free square"),
+    ("strong", "Anastasia's mate", "5r1k/1b2Nppp/8/2R5/4Q3/8/5PPP/6K1 w - - 0 1", "Qxh7+ Kxh7 Rh5#", "the knight on e7 guards g8 and g6, the rook closes the h-file"),
+    ("strong", "Opera mate", "4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 1", "Qb8+ Nxb8 Rd8#", "the queen pulls the knight off the d-file, and the bishop on g5 guards d8"),
+]
+
+
+def mirrored(row):
+    """The same position with left and right swapped: just as true, because nobody can castle in it."""
+    who, name, fen, moves, why = row
+    swap = str.maketrans("abcdefgh", "hgfedcba")
+    rows, rest = fen.split(" ", 1)
+    return who, name + ", mirrored", "/".join(r[::-1] for r in rows.split("/")) + " " + rest, re.sub(r"[a-h](?=x|[1-8])", lambda m: m[0].translate(swap), moves), re.sub(r"\b[a-h](?=[1-8]\b|-file)", lambda m: m[0].translate(swap), why)
+
+
+def tactics(who):
+    rows = [r for r in TACTIC_ROWS if r[0] == who]
+    return TACTICS + "\n".join(f'- {name}: "fen": "{fen}", line: {moves}. Why: {why}.' for _, name, fen, moves, why in rows + [mirrored(r) for r in rows if " - - " in r[2]]) + "\n"
+
+
+def cube(keep, alg="", **more):
+    return {"cube": {"keep": keep, **({"alg": alg} if alg else {}), **more}}
+
+
+LEFT = {"view": "left"}
+
+
+def ask(q, right, why, *wrong):
+    """A question for a cube step, written by hand: an AI that can not see the cube makes up a wrong answer. wrong: (option, what is wrong with it)."""
+    return {"check": {"q": q, "options": [right, *(w for w, _ in wrong)], "answer": 0, "why": why, "nope": ["", *(n for _, n in wrong)]}}
+
+
+BLOCK_ASKS = [
+    ask("Which piece belongs in the first block?", "The white-red-blue corner", "The block is the bottom two rows of the red side, so its corners have white and red.",
+        ("The white-orange-blue corner", "Orange is on the other side."), ("The yellow-red-green corner", "Yellow pieces live in the top layer."), ("The red-yellow edge", "Yellow pieces live in the top layer.")),
+    ask("The red-white edge is in the top layer, right above the red centre. White faces up. Which move puts it home?", "L2", "Half a turn of the left side takes it from the top to the bottom, and white then faces down.",
+        ("L", "That stops half way, in the middle row."), ("U2", "That carries it to the orange side."), ("F' L", "Those moves are for when red faces up.")),
+    ask("U2 L U L' puts the back pair in. Why does the last move L' matter?", "It brings the red-white edge back home", "L carries the red-white edge away. L' brings it back, together with the pair.",
+        ("It turns the yellow centre up again", "Turning a side never moves the yellow centre."), ("It repairs the orange side", "L never touches the orange side."), ("It turns the pair upside down", "The pair must stay the way it is.")),
+    ask("The back pair is in. Which two pieces make the front pair?", "The white-red-green corner and the red-green edge", "Green is in front, so the front pair has green in both pieces.",
+        ("The white-red-blue corner and the red-blue edge", "That is the pair you just put in."), ("The white-orange-green corner and the orange-green edge", "Those belong on the other side."), ("The yellow-red-green corner and the red-yellow edge", "Yellow pieces live in the top layer.")),
+    ask("Your cube is scrambled. What do you bring home first?", "The red-white edge", "It goes under the red centre first. Then both pairs have a place to join it.",
+        ("The front pair", "In our order the pairs come later."), ("The yellow corners", "The top layer does not matter yet."), ("The orange centre", "Centres never leave their place.")),
+]
+ROUX_ASKS = [
+    ask("The first block is done. What do you see?", "The bottom two rows of the red side are done", "The block is 1 wide, 2 tall and 3 long. The top row comes later.",
+        ("All 9 red squares are done", "The top row can still be mixed."), ("The whole white side is done", "Only one row of it is done so far."), ("The top layer is done", "That one comes much later.")),
+    ask("You build the second block. Which moves leave the first block alone?", "R, r, M and U", "They only turn the right side, the middle slice and the top.",
+        ("L and L2", "They turn the first block itself."), ("F and B", "They carry corners of the first block away."), ("D and D2", "They turn its bottom row away.")),
+    ask("No yellow corner is on top. At the front left corner, yellow faces left. What do you do now?", "Do Sune", "That is the right way to hold it. Do Sune, then count the yellow corners again.",
+        ("Swap two top corners", "That comes later, when yellow is up on all four."), ("Start with the last six edges", "The corners come first."), ("Turn the right side half way", "That breaks the second block.")),
+    ask("On one side, the two top corners show the same colour. Where does that side go before you do the moves?", "On the left", "The moves swap the two corners on the right, so the good pair waits on the left.",
+        ("On the right", "The moves would pull the good pair apart."), ("In front", "One corner of the good pair would move."), ("Anywhere, it is the same", "The moves always swap the same two places.")),
+    ask("When is one of the last six edges flipped?", "Yellow or white faces to the side", "An edge is good when its yellow or white faces up or down.",
+        ("Yellow faces up", "Up counts as good."), ("White faces down", "Down counts as good."), ("It is in the wrong place", "Place and flip are two different things.")),
+    ask("Where do the red-yellow and the orange-yellow edge both go first?", "To the bottom of the middle slice", "From there M2 takes them both up at once, and the last turn of the top puts them on their sides.",
+        ("Into the two blocks", "The blocks are done and stay done."), ("One to the left, one to the right", "That is where they end, not where they go first."), ("To the top, side by side", "They have to go down first.")),
+    ask("Only four edges are left, all in the middle slice. Which moves finish the cube?", "M moves with U2 between them", "They only move those edges and keep the blocks and corners safe.",
+        ("Sune again", "That would turn the corners again."), ("R and L", "They break the blocks."), ("Only turns of the top", "They never reach the edges at the bottom.")),
+    ask("You solve alone. Both blocks are done. What comes next?", "Yellow up on the top corners", "After the blocks come the top corners, then the last six edges.",
+        ("The last four edges", "The corners come before the edges."), ("The white cross", "Roux has no cross."), ("All edges of the top", "Those are part of the last six, after the corners.")),
+]
+
+
+def asked(shows, asks):
+    assert len(shows) == len(asks)
+    return [{**s, **a} for s, a in zip(shows, asks)]
+
+
+PROJECTS = [
+    {"name": "Origami crane", "kinds": ["physical", "creative"], "but": [], "names": [["origami", "crane"], ["origami", "cranes"], ["paper crane"], ["paper cranes"], ["fold a crane"]], "levels": None, "stages": NEW, "facts": CRANE,
+     "parts": ["Crease the square", "Square base", "Kite folds", "Petal fold", "The other side: bird base", "Thin legs", "Neck, tail and head", "Wings, and the crane is done"],
+     "show": [{"fold": f"crane-{n}"} for n in range(1, 9)]},
+    {"name": "Roux first block", "kinds": ["strategy"], "but": [], "names": [["roux", "first block"], ["roux", "1st block"], ["roux", "block building"]], "levels": None, "stages": ["beginner"], "facts": BLOCK,
+     "parts": ["Hold the cube and see the brick", "The red-white edge", "The back pair", "The front pair", "The whole first block from a scramble"],
+     "show": asked([cube("left", **LEFT), cube("spineL", "L2", **LEFT), cube("backL", "U2 L U L'", **LEFT), cube("left", "U' L' U L", **LEFT), cube("left", **LEFT)], BLOCK_ASKS)},
+    {"name": "Roux method", "kinds": ["strategy"], "but": ["second block", "2nd block", "sune", "cmll", "coll", "lse", "last six", "last 6", "eolr", "corners", "edges"], "names": [["roux"]], "levels": None, "stages": ["beginner"], "facts": ROUX,
+     "parts": ["First block on the left", "Second block on the right", "Yellow corners up with Sune", "Top corners in order", "Good and flipped edges", "Red-yellow and orange-yellow edges", "The last four edges", "A whole solve alone"],
+     "show": asked([cube("left", "U' L' U L", **LEFT), cube("blocks", "U' R U R'"), cube("hats", "R U R' U R U2 R'"), cube("corners", "R U R' F' R U R' U' R' F R2 U' R' U'"), cube("corners"), cube("sides", "M2 U'"), cube("all", "M2 U2 M2 U2"), cube("all")], ROUX_ASKS)},
+    *({"name": "Chess tactics", "kinds": ["strategy"], "but": [], "most": most, "names": [["chess", w] for w in ("tactic", "tactics", "fork", "forks", "pin", "pins", "skewer", "skewers")], "levels": levels, "stages": [], "facts": tactics(who), "parts": [], "show": []}
+      for who, levels, most in (("new", ["beginner"], 8), ("strong", ["intermediate", "advanced"], 7))),
+]
