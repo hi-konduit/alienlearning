@@ -432,7 +432,7 @@ def lesson_parts(b):
                 d = look_again(lesson.check_prompt(route, facts, [*steps[:i], step], i, known))
                 if not d.get("wrong"):
                     break
-                step, why = clean_step(d["new"], style, shown(i)), why or words(d.get("why"), 200)
+                step, why = lesson.set_board(clean_step(d["new"], style, shown(i)), facts), why or words(d.get("why"), 200)
             return {"i": i, "step": step, "why": why} if why and not lesson.problem(step, route["kind"], style) else None
         except (Oops, KeyError, TypeError, ValueError, AttributeError) as e:
             print(f"step {i} was not checked: {type(e).__name__} {e}", file=sys.stderr, flush=True)
@@ -447,7 +447,7 @@ def lesson_parts(b):
         for piece in ask_live([{"type": "text", "text": prompt}, *parts] if parts else prompt, think, 9000 if think else 6000, 50 if think else 60):
             for s in got.feed(piece):
                 try:
-                    s = clean_step(s, style, shown(len(steps)))
+                    s = lesson.set_board(clean_step(s, style, shown(len(steps))), facts)
                 except (KeyError, TypeError, ValueError) as e:
                     print("a step was left out:", type(e).__name__, e, "| fields:", list(s) if isinstance(s, dict) else type(s).__name__, file=sys.stderr, flush=True)
                     continue

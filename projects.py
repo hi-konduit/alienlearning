@@ -42,7 +42,7 @@ ROUX = """The whole Roux method, right for sure. """ + GRIP + """
 7. The last four edges: M moves with U2 between them. When you are done, the cube is solved.
 """
 
-TACTICS = """Real chess positions, each checked with a chess engine: the first move is the best one. White moves. Every step uses exactly one of them, no two steps the same: copy "fen" and put all its moves into "line", with "side": "white" and no "before". Never make up another position.
+TACTICS = """Real chess positions, each checked with a chess engine: the first move is the best one. White moves. Every step uses exactly one of them, no two steps the same: copy "fen" and put all its moves into "line", with "side": "white" and no "before". Never make up another position. The page shows the position of this step and plays its moves, so "do" never asks them to count moves. Any question is about an idea in words (what makes it work, what would stop it): it never asks for the best move and never names a position that this step does not show.
 """
 TACTIC_ROWS = [  # who it is for, what it shows, fen, moves, why
     ("new", "knight fork", "r3k3/pp3ppp/8/3N4/8/8/PPP2PPP/6K1 w - - 0 1", "Nc7+ Kd7 Nxa8", "the knight attacks the king and the rook at the same time, and the king has to move"),
@@ -148,6 +148,6 @@ PROJECTS = [
     {"name": "Roux method", "kinds": ["strategy"], "but": ["second block", "2nd block", "sune", "cmll", "coll", "lse", "last six", "last 6", "eolr", "corners", "edges"], "names": [["roux"]], "levels": None, "stages": ["beginner"], "facts": ROUX,
      "parts": ["First block on the left", "Second block on the right", "Yellow corners up with Sune", "Top corners in order", "Good and flipped edges", "Red-yellow and orange-yellow edges", "The last four edges", "A whole solve alone"],
      "show": asked([cube("left", "U' L' U L", **LEFT), cube("blocks", "U' R U R'"), cube("hats", "R U R' U R U2 R'"), cube("corners", "R U R' F' R U R' U' R' F R2 U' R' U'"), cube("corners"), cube("sides", "M2 U'"), cube("all", "M2 U2 M2 U2"), cube("all")], ROUX_ASKS)},
-    *({"name": "Chess tactics", "kinds": ["strategy"], "but": [], "most": most, "names": [["chess", w] for w in ("tactic", "tactics", "fork", "forks", "pin", "pins", "skewer", "skewers")], "levels": levels, "stages": [], "facts": tactics(who), "parts": [], "show": []}
+    *({"name": "Chess tactics", "kinds": ["strategy"], "but": ["fork", "pin", "skewer", "back rank", "mate"], "most": most, "names": [["chess", w] for w in ("tactic", "tactics", "fork", "forks", "pin", "pins", "skewer", "skewers")], "levels": levels, "stages": levels, "facts": tactics(who), "parts": [r[1][0].upper() + r[1][1:] for r in TACTIC_ROWS if r[0] == who], "show": []}
       for who, levels, most in (("new", ["beginner"], 8), ("strong", ["intermediate", "advanced"], 7))),
 ]

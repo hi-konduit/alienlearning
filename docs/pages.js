@@ -501,6 +501,15 @@ function makePages(P, win = {}) {
     return route.kind === 'music' && any('piano', 'keyboard', 'keys') && any('chord', 'chords', 'song', 'songs', 'accompany') ? fill(L.FACTS.piano, { words: chordRows('piano', route) }) : '';
   }
   const factsPart = (route, facts) => namedPart(route, facts) + chordsPart(route) + pianoPart(route);
+  // The AI copied the moves of a checked position and forgot the position itself: put it back.
+  function setBoard(step, facts) {
+    const t = isObj(step.tool) ? step.tool : {};
+    if (t.type === 'chess' && stranger(step, facts)) {
+      const said = (Array.isArray(t.line) ? t.line : []).map(m => String(isObj(m) ? m.move : m)).join(' '), row = [...facts.project.facts.matchAll(/"fen": "([^"]+)", line: (.+?)\. Why/g)].find(r => r[2] === said);
+      if (row) step.tool = { ...t, fen: row[1], before: [] };
+    }
+    return step;
+  }
   // A chess position that is not one of the checked ones, in a lesson that has checked ones.
   function stranger(step, facts) {
     const t = isObj(step.tool) ? step.tool : {}, sure = facts?.project?.facts || '';
@@ -661,7 +670,7 @@ function makePages(P, win = {}) {
           if (!known) break;
           const d = await lookAgain(checkPrompt(route, facts, [...all.slice(0, i), step], i, known));
           if (!d.wrong) break;
-          step = cleanStep(d.new, style, shown(i)); why ||= words(d.why, 200);
+          step = setBoard(cleanStep(d.new, style, shown(i)), facts); why ||= words(d.why, 200);
         }
         if (why && !problem(step, route.kind, style)) return { i, step, why };
       } catch (e) { console.info('a step was not checked', String(e?.message || e).slice(0, 200)); }
@@ -673,7 +682,7 @@ function makePages(P, win = {}) {
       if (!ready(e)) throw new Oops('I need an AI key first. Open Settings and paste it in.');
       for await (const piece of chatLive(e, (Array.isArray(content) && e.vision) || e.model, system(content), think ? 9000 : 6000, think ? 50 : 60, think)) {
         for (const raw of got.feed(piece)) {
-          let s; try { s = cleanStep(raw, style, shown(steps.length)); } catch { continue; }
+          let s; try { s = setBoard(cleanStep(raw, style, shown(steps.length)), facts); } catch { continue; }
           if (steps.length >= most) continue;
           if (!steps.length) { tongue = cleanTongue(got.tongue()); if (!tell('title', { title: cut(String(got.title() || w.topic || route.goal), 80), kind: route.kind, level: route.level, count: total, ...(style && { style }), ...(tongue && { tongue }), seconds: secs() })) return false; }
           steps.push(s); if (!tell('step', { i: steps.length - 1, step: s })) return false;
@@ -803,7 +812,7 @@ function makePages(P, win = {}) {
   }
   const lessonLive = async (body, on) => { try { await live(body, on); } catch (e) { if (e instanceof Oops) throw e; console.error(e); throw new Oops('Something broke on my side. Try again.'); } };
   const status = async () => ({ key: ready(active()), voice: { note: 'On this web page Alien talks with the voice of your browser. Alien’s own voice, and a voice of your own, are in the app on your computer.' } });
-  return { api, live: lessonLive, status, cleanRoute, projectOf, settle, countWords, readyPlan, stranger, openingOf, problem, repeated, findPrompt, found, planPrompt, planned, board, partsReader, state: async () => state(), parse, pictures, hide, baseOf, variants, chat, text, number, options, devices, usable, cleanPlan, cleanMoves, cleanTongue, cleanStep, cleanLesson };
+  return { api, live: lessonLive, status, cleanRoute, projectOf, settle, countWords, readyPlan, setBoard, stranger, openingOf, problem, repeated, findPrompt, found, planPrompt, planned, board, partsReader, state: async () => state(), parse, pictures, hide, baseOf, variants, chat, text, number, options, devices, usable, cleanPlan, cleanMoves, cleanTongue, cleanStep, cleanLesson };
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = { makePages };
 else window.Pages = makePages(window.PROMPTS, window);

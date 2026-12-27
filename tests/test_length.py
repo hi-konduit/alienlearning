@@ -92,6 +92,18 @@ class Projects(unittest.TestCase):
             self.assertIn("not one of the checked", lesson.stranger(step, facts))
             self.assertEqual(lesson.stranger(step, {}), "")
 
+    def test_a_forgotten_position_comes_back(self):
+        facts = {"state": "project", "project": projects.PROJECTS[-1]}
+        step = lambda moves: lesson.set_board({"tool": {"type": "chess", "line": [{"move": m, "why": "w"} for m in moves.split()]}}, facts)["tool"].get("fen")
+        for row in (projects.TACTIC_ROWS[-1], projects.TACTIC_ROWS[-4], projects.mirrored(projects.TACTIC_ROWS[-4])):
+            self.assertEqual(step(row[3]), row[2])
+        self.assertIsNone(step("e4 e5"))
+
+    def test_tactics_get_one_step_for_each_motif(self):
+        for level, topic, total in (("beginner", "Chess tactics", 6), ("advanced", "Chess tactics", 4), ("advanced", "chess fork", 3)):
+            r = {**lesson.clean_route({"kind": "strategy", "hobby": "chess", "goal": topic, "level": level}, topic), "style": "hands"}
+            self.assertEqual(lesson.settle(r, lesson.project_of(r, topic), topic)["total"], total, topic)
+
     def test_piano_chords_are_spelled_right(self):
         chords = lesson.CHORDS["piano"]
         for chord, notes in {"C": "C4 E4 G4", "Am": "A3 C4 E4", "G7": "G3 B3 D4 F4", "Bb": "Bb3 D4 F4", "F": "F4 A4 C5", "F#m": "F#4 A4 C#5", "Ebmaj7": "Eb4 G4 Bb4 D5", "Bm7": "B3 D4 F#4 A4"}.items():
