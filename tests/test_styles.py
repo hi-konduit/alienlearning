@@ -86,6 +86,9 @@ class Styles(unittest.TestCase):
         with self.assertRaises(ValueError):
             server.clean_step({**everything("audio"), "lines": ["one"]}, "audio")
 
+    def test_empty_lines_in_a_story_are_left_out(self):
+        self.assertEqual(server.clean_step({**everything("audio"), "lines": ["a", "", "b", "c", ""]}, "audio")["lines"], ["a", "b", "c"])
+
     def test_a_missing_tool_is_known_before_any_checker_is_asked(self):
         step = server.clean_step({**everything("hands"), "tool": None}, "hands")
         self.assertIn("missing", lesson.problem(step, "knowledge", "hands"))

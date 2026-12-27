@@ -57,7 +57,7 @@ def next_midnight():
     return datetime(day.year, day.month, day.day, tzinfo=timezone.utc).isoformat()
 
 
-def ask(content, *, think=True, key=None, tokens=16000, timeout=110, prov=None, job=None):
+def ask(content, *, think=True, key=None, tokens=16000, timeout=110, prov=None, job=None, coach=COACH):
     """One call to the AI in use (provider.py). Returns the parsed JSON object. key: a Hack Club key to try. job: "artist" or "eyes" for drawings, "checker" for the facts of a lesson: another model finds what the writer believes."""
     p = prov or (provider.hackclub(key) if key else provider.active())
     if not provider.ready(p):
@@ -66,7 +66,7 @@ def ask(content, *, think=True, key=None, tokens=16000, timeout=110, prov=None, 
     for wait in (2, 5, 0):
         try:
             text, why = provider.chat(p, p.get(job or "") or p["vision" if seeing else "model"],
-                                      [{"role": "system", "content": COACH}, {"role": "user", "content": content}], think, tokens, timeout)
+                                      [{"role": "system", "content": coach}, {"role": "user", "content": content}], think, tokens, timeout)
             break
         except Oops as e:
             if e.code != 402 or p["preset"] != "hackclub":
@@ -82,13 +82,13 @@ def ask(content, *, think=True, key=None, tokens=16000, timeout=110, prov=None, 
         raise Oops("My brain scrambled that answer. Try again.")
 
 
-def ask_live(content, think=False, tokens=9000, timeout=60):
+def ask_live(content, think=False, tokens=9000, timeout=60, coach=COACH):
     """The answer of the AI in small pieces, while it is still writing. think: False, or how hard, for what nobody waits for."""
     p = provider.active()
     if not provider.ready(p):
         raise Oops("I need your Hack Club key first. Open Settings and paste it in.", 401)
     seeing = isinstance(content, list) and any(x.get("type") != "text" for x in content)
-    yield from provider.chat_live(p, p["vision" if seeing else "model"], [{"role": "system", "content": COACH}, {"role": "user", "content": content}], think, tokens, timeout)
+    yield from provider.chat_live(p, p["vision" if seeing else "model"], [{"role": "system", "content": coach}, {"role": "user", "content": content}], think, tokens, timeout)
 
 
 def words(v, limit=900):
@@ -197,7 +197,7 @@ def whole(v, most):
     v = words(v, 5000)
     if len(v) <= most:
         return v
-    ends = [m.end() for m in re.finditer(r"[.!?](?=\s)", v[:most + 1])] or [m.start() for m in re.finditer(r"[,;:]? [-–] |; |, (?=(?:but|so|then|because|which|while|when) )", v[:most])]
+    ends = [m.end() for m in re.finditer(r"[.!?](?=\s)", v[:most + 1])] or [m.start() for m in re.finditer(r"[,;:]? [-–] |; |, (?=(?:but|so|then|because|which|while|when|where) )", v[:most])]
     return sentence(v[:ends[-1]].strip()) if ends else v[:most + 200]
 
 
@@ -211,7 +211,7 @@ def clean_styled(s, style, show, later=False):
     if "do" in have:
         out["do"] = words(s["do"], 600)
     if "lines" in have:
-        lines = [words(x, 320) for x in s["lines"]] if isinstance(s["lines"], list) else []
+        lines = [words(x, 320) for x in s["lines"] if x != ""] if isinstance(s["lines"], list) else []
         if not 3 <= len(lines) <= 12:
             raise ValueError("a story needs 3 to 12 lines")
         out["lines"] = lines
@@ -350,7 +350,7 @@ It asks what happens, what to do or what goes wrong in one small new case that t
 JSON: {{"q": "the question, 1 or 2 short sentences", "right": "the right answer, a few words", "why": "why it is right, one short sentence", "wrong": [{{"answer": "a wrong answer, a few words", "because": "what is wrong with it, one short sentence that does not give the right answer away"}}, and two more]}}"""
     for _ in range(2):
         try:
-            d = ask(prompt, think=False, tokens=2000, timeout=60)
+            d = ask(prompt, think=False, tokens=2000, timeout=60, coach=lesson.SMALL["coach"])
             bad = d["wrong"][:3]
             return clean_check({"q": d["q"], "options": [d["right"], *(w["answer"] for w in bad)], "answer": 0, "why": d["why"], "nope": ["", *(w.get("because") for w in bad)]})
         except (Oops, KeyError, TypeError, ValueError, AttributeError) as e:
@@ -403,10 +403,11 @@ def lesson_parts(b):
     begin = time.monotonic()
     yield "stage", {"now": "read"}
     w, source, parts = wish(b)
-    r = {}
+    r, deepai = {}, provider.active()["preset"] == "deepai"
+    sort, voice = (lesson.small_route, {"coach": lesson.SMALL["coach"]}) if deepai else (lesson.route_prompt, {})
     for _ in range(2):  # now and then the answer is garbled, and a wrong kind gives the wrong tools
         try:
-            r = ask(lesson.route_prompt(w["topic"], w["level"], w["notes"], w["learner"], bool(source or parts)), think=False, tokens=700, timeout=25)
+            r = ask(sort(w["topic"], w["level"], w["notes"], w["learner"], bool(source or parts)), think=False, tokens=700, timeout=25, **voice)
         except Oops as e:
             if e.code != 502 or e.status:
                 raise
@@ -421,7 +422,8 @@ def lesson_parts(b):
     facts = None if w["how"] else lesson.strategy_facts(route, OPENINGS, w["topic"], w["notes"][:3000])
     project = facts.get("project") if facts else None
     route = lesson.settle(route, project, w["topic"], own=bool(w["practice"] or w["how"] or source or parts))
-    total, deepai = route["total"], provider.active()["preset"] == "deepai"
+    total = route["total"]
+    small = deepai and bool(style) and not (w["practice"] or w["how"] or source or parts)
     route["later"] = deepai and bool(style) and "check" in lesson.STYLES[style]["fields"] and not route["asked"]
     yield "plan", {k: route[k] for k in ("kind", "level", "goal", "knows", "named", "hello")}
     if w["how"]:  # the learner told Alien how the trick goes
@@ -472,8 +474,8 @@ def lesson_parts(b):
 
     def write(think, most, **more):
         """Asks for steps and gives each one when it is complete, then what else the answer said."""
-        prompt, got = lesson.lesson_prompt(w, route, facts, source, bool(parts), most=most, **more), lesson.Parts()
-        for piece in ask_live([{"type": "text", "text": prompt}, *parts] if parts else prompt, think, 9000 if think else 6000, 50 if think else 60):
+        prompt, got = lesson.small_prompt(w, route, facts, steps) if small else lesson.lesson_prompt(w, route, facts, source, bool(parts), most=most, **more), lesson.Parts()
+        for piece in ask_live([{"type": "text", "text": prompt}, *parts] if parts else prompt, think, 9000 if think else 6000, 50 if think else 60, **(voice if small else {})):
             for s in got.feed(piece):
                 try:
                     s = lesson.set_board(clean_step(s, style, shown(len(steps)), route["later"]), facts)
@@ -511,13 +513,13 @@ def lesson_parts(b):
     plan = [p.strip()[:300] for p in whole.get("plan") or [] if isinstance(p, str) and p.strip()][:total - 1] if isinstance(whole.get("plan"), list) else []
     if route["shows"]:
         plan = lesson.ready_plan(route)
-    elif not w["practice"] and not source and not parts and (not style or lesson.STYLES[style]["plan"]):  # with their own material the plan is the material
+    elif not small and not w["practice"] and not source and not parts and (not style or lesson.STYLES[style]["plan"]):  # with their own material the plan is the material
         plan = outline(lesson.plan_prompt(route, facts, w["notes"], steps[0]), total - 1) or plan
     failed, batch = 0, 1 if deepai else BATCH  # Haiku there loses itself in thoughts about three steps, never about one
     while len(steps) < total and failed < 3:  # the others, a few at a time, with time to think, unless every stage is known. What is still missing is asked for again without it
         upto = min(total, len(steps) + batch)
         try:
-            for got in write(False if failed or route["shows"] else THINK, upto, had=list(steps), plan=plan):
+            for got in write(False if failed or route["shows"] or small else THINK, upto, had=list(steps), plan=plan):
                 yield added()
         except Oops as e:
             print("the other steps:", e, file=sys.stderr, flush=True)

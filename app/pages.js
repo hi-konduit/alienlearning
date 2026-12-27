@@ -59,7 +59,7 @@ function makePages(P, win = {}) {
   // At most so many letters, and never half a sentence: it ends after the last whole one, or else after the last whole part.
   function whole(v, most) {
     const s = words(v, 5000), a = Array.from(s); if (a.length <= most) return s;
-    const head = n => a.slice(0, n).join(''), ends = [...head(most + 1).matchAll(/[.!?](?=\s)/g)].map(m => m.index + 1), all = ends.length ? ends : [...head(most).matchAll(/[,;:]? [-–] |; |, (?=(?:but|so|then|because|which|while|when) )/g)].map(m => m.index);
+    const head = n => a.slice(0, n).join(''), ends = [...head(most + 1).matchAll(/[.!?](?=\s)/g)].map(m => m.index + 1), all = ends.length ? ends : [...head(most).matchAll(/[,;:]? [-–] |; |, (?=(?:but|so|then|because|which|while|when|where) )/g)].map(m => m.index);
     return all.length ? sentence(head(most + 1).slice(0, all.at(-1)).trim()) : head(most + 200);
   }
   const SAY = { hands: 300, visual: 240, memorize: 300 };
@@ -84,7 +84,7 @@ function makePages(P, win = {}) {
     if (has('say')) out.say = whole(s.say, SAY[style]);
     if (has('do')) out.do = words(s.do, 600);
     if (has('lines')) {
-      out.lines = arr(s.lines).map(x => words(x, 320));
+      out.lines = arr(s.lines).filter(x => x !== '').map(x => words(x, 320));
       if (out.lines.length < 3 || out.lines.length > 12) throw bad();
     }
     if (has('talk')) out.talk = { ask: words(obj(s.talk).ask, 240), good: words(s.talk.good, 400) };
@@ -407,7 +407,7 @@ function makePages(P, win = {}) {
     let parts = own ? [] : route.parts, shows = [];
     if (project?.parts.length && !own && project.stages.includes(route.level) && !project.but.some(b => said.includes(b))) { ({ parts } = project); shows = ['hands', 'visual'].includes(style) ? project.show : style === 'memorize' ? project.cards || [] : []; }
     const total = Math.max(base, Math.min(parts.length, project?.most ?? L.MOST, style === 'memorize' ? 5 : L.MOST));
-    return { ...route, total, parts: parts.length > base ? parts : [], shows, bare: shows.length > 0 && ('cube' in shows[0] || 'tool' in shows[0] || style === 'visual'), asked: shows.length > 0 && ('check' in shows[0] || style === 'memorize') };
+    return { ...route, stages: route.parts, total, parts: parts.length > base ? parts : [], shows, bare: shows.length > 0 && ('cube' in shows[0] || 'tool' in shows[0] || style === 'visual'), asked: shows.length > 0 && ('check' in shows[0] || style === 'memorize') };
   }
   const strategyFacts = (route, ...said) => {
     const o = route.kind === 'strategy' && openingOf(route.named, ...said); if (o) return { state: 'opening', opening: o };

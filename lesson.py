@@ -231,7 +231,7 @@ def settle(route, project=None, topic="", own=False):
     if project and project["parts"] and not own and route["level"] in project["stages"] and not any(b in said for b in project["but"]):
         parts, shows = project["parts"], project["show"] if style in ("hands", "visual") else project.get("cards", []) if style == "memorize" else []
     total = max(base, min(len(parts), project.get("most", MOST) if project else MOST, 5 if style == "memorize" else MOST))
-    return {**route, "total": total, "parts": parts if len(parts) > base else [], "shows": shows, "bare": bool(shows) and ("cube" in shows[0] or "tool" in shows[0] or style == "visual"), "asked": bool(shows) and ("check" in shows[0] or style == "memorize")}
+    return {**route, "stages": route["parts"], "total": total, "parts": parts if len(parts) > base else [], "shows": shows, "bare": bool(shows) and ("cube" in shows[0] or "tool" in shows[0] or style == "visual"), "asked": bool(shows) and ("check" in shows[0] or style == "memorize")}
 
 
 # ---------- 2. real facts ----------
@@ -787,6 +787,77 @@ def lesson_prompt(w, route, facts, source, pictures=False, had=(), plan=(), most
                 knows="; ".join(route["knows"]), notes=w["notes"][:3000], learner=w["learner"], material=source[:120000], facts=facts_part(route, facts), kind_rules="" if route.get("asked") else trim(kind["rules"], route["kind"], style, bare),
                 tongue=TONGUE if talk else "", tongue_field='"tongue": {"lang": "...", "words": ["..."]}, ' if talk else "", step=step_shape(route["kind"], style, bare, asked),
                 had=json.dumps(list(had), ensure_ascii=False), missing=missing(len(had), most or total(route)) if had else "", plan=" / ".join(plan) or "none")
+
+
+# ---------- the same questions, small ----------
+# Claude Haiku in DeepAI Code can not be told not to think, and it weighs every rule against every other one, for minutes. So it gets one step at a time,
+# only the facts of that step and a handful of rules that never argue. The checks in problem() and stranger() stay as strict as ever.
+SMALL = {
+    "coach": """You write for Alien, a cheerful green alien who coaches a teenager. Short, punchy sentences in everyday words. No emoji. Everything you write is true: leave out what you are not sure of. Reply with JSON only.""",
+    "route": """Sort this wish of a learner.
+Topic: @@topic@@
+Pressed button: @@level@@
+Their own words: @@notes@@
+@@added@@What the app knows about them: @@learner@@
+"kind": "physical" (body, hands, cooking, crafts), "music", "code", "strategy" (chess, cubes, games, maths), "creative" (drawing, photo, video, writing) or "knowledge" (languages, science, everything else).
+"level": their own words about exactly this thing decide, else the button: "Nothing yet" and "A little bit" are beginner, "Quite a lot" is advanced.
+"parts": the steps of the lesson in order, 2 to 7 words each. One idea or question: 3 parts. A whole thing to finish (an origami animal, a dish, a method, a song): 5 to 8 parts, one for each real stage. A why question: each part is one link of the cause.
+"named": the name of a special trick, song, opening or recipe they ask for, else "".
+"notes_are": "none", "about_me", "material" (a text to study) or "both".
+JSON: {"kind": "...", "hobby": "the field, one or two words", "level": "beginner", "intermediate" or "advanced", "goal": "what they want to be able to do, one short sentence", "knows": ["what they said they can do already"], "named": "", "parts": ["..."], "notes_are": "...", "search": "a few words to find a tutorial video", "hello": "one happy sentence that repeats their wish"}""",
+    "step": """Write step @@n@@ of @@count@@ of a lesson@@way@@.
+Topic: @@topic@@. The goal: @@goal@@
+This step: @@stage@@.
+@@before@@@@who@@
+@@facts@@@@kind@@@@rules@@Take your first good idea. JSON:
+{"steps": [@@step@@]@@end@@}""",
+    "way": {"hands": " that is learned by doing", "visual": " that a moving picture teaches", "audio": " that is only heard, like a short podcast", "memorize": " that is only flash cards"},
+    "who": {"beginner": "The learner is new to it. A special word gets its meaning in a few words when it first comes up.", "intermediate": "The learner can do the basics already, so leave those out.", "advanced": "The learner is strong at this. Talk like one good player to another: no basics, only the finer detail."},
+    "rules": {"hands": """"do" can be done in two minutes with things every home has, and safely.
+""", "visual": """The words only say where to look.
+""", "audio": """One everyday picture carries the idea, then you say plainly what it stands for. The listener sees nothing.
+""", "memorize": """"say" is one true trick (first letters, a rhyme, a funny picture) for the cards of this step.
+"""},
+    "kind": {"physical": "Give the one detail that decides if it works, and a number: tries or seconds.\n", "music": "Words and tool have the same notes.\n", "code": "The code runs and passes its own tests.\n", "strategy": "Use only moves that are given here or that you are sure of.\n",
+             "creative": "The learner makes something real.\n", "knowledge": "Say what really happens and what causes it, one level below what everybody sees.\n"},
+    "heat": "Right for sure: only heat flows, never cold. Fast particles of the hot thing hit slow ones of the cold thing and share their speed at random. There are far more ways to spread energy out than to gather it, so it practically never goes back.\n",
+    "chess": "\"say\" is a puzzle: it names the idea to look for, never the move that solves it.\n",
+}
+
+
+def small_route(topic, level, notes, learner, material):
+    return fill(SMALL["route"], topic=topic or "not said", level=level or "not pressed", notes=notes[:3000] or "none", learner=learner[:600] or "nothing", added="They also added files, pictures or a video.\n" if material else "")
+
+
+def stage_facts(route, facts, i):
+    """The facts of one step: of a list with one row for each stage only that row, of the checked positions only the one with the name of the stage."""
+    said, parts = facts_part(route, facts), route.get("parts") or []
+    if (facts or {}).get("state") != "project" or i >= len(parts):
+        return said
+    rows = said.split("\n")
+    if sum(bool(re.match(r"\d\. ", r)) for r in rows) == len(parts):
+        return "\n".join(r for r in rows if not re.match(r"\d\. ", r) or r.startswith(f"{i + 1}. "))
+    return next((r[2:] for r in rows if r.lower().startswith(f"- {parts[i].lower()}: ")), said)
+
+
+def small_prompt(w, route, facts, had=()):
+    """The next step after "had", and nothing else."""
+    i, n, style, kind = len(had), total(route), route["style"], route["kind"]
+    stages = route.get("parts") or (route["stages"] if len(route.get("stages") or []) == n else [])
+    before = "; ".join(f"{s['title']}: {s.get('say') or ' '.join(s.get('lines') or [])}"[:220] for s in had)
+    about = " ".join(plain(f"{w['topic']} {route['goal']}"))
+    tip = SMALL["heat"] if kind == "knowledge" and re.search(r"\b(heat|thermodynamics|entropy)\b", about) else ""
+    chess = SMALL["chess"] if (facts or {}).get("state") == "project" and '"fen": ' in facts["project"]["facts"] else ""
+    end = ', "can": ["3 things the learner can do now, each starts with a verb"]' + (RULES_FIELD if style == "hands" else "") if i + 1 == n else ""
+    known = stage_facts(route, facts, i).strip()
+    step = step_shape(kind, style, route.get("bare"), True).rsplit(" (every step", 1)[0]
+    if chess and (row := re.search(r'"fen": "([^"]+)", line: (.+?)\. Why', known)) and known.count('"fen": ') == 1:  # the position is copied here, not by the AI
+        line = ", ".join(f'{{"move": "{m}", "why": "one short reason"}}' for m in row[2].split())
+        step = re.sub(r'"tool": .*', lambda _: f'"tool": {{"type": "chess", "side": "white", "fen": "{row[1]}", "line": [{line}]}}}}', step, flags=re.S)
+        known = f"Checked with a chess engine: {known} The page shows this position and plays its moves."
+    return fill(SMALL["step"], n=i + 1, count=n, way=SMALL["way"][style], topic=w["topic"] or route["goal"], goal=route["goal"], stage=stages[i] if stages else "the start, with a first real result" if not i else "the end, where the goal is reached" if i + 1 == n else "the next thing they need for the goal",
+                before=(f"They had already, so do not repeat it: {before}\n" if before else "") + (f"They can already do: {'; '.join(route['knows'])}\n" if route["knows"] else "") + (f"Their own words: {w['notes'][:1000]}\n" if w["notes"] else ""),
+                who=SMALL["who"][route["level"]], facts=known + "\n" if known else "", kind=tip or ("" if route.get("shows") or chess else SMALL["kind"][kind]), rules=chess + SMALL["rules"][style], step=step, end=end)
 
 
 STEP_KEYS = ("title", "say", "do", "nickname", "tiny", "story", "draw", "tool", "moves", "check", "lines", "talk", "kind", "style")

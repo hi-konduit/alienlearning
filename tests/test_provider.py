@@ -1,5 +1,5 @@
 """Any AI: where the key may go, what a provider may answer, and what the learner is told. No internet, no real key."""
-import io, json, os, socket, subprocess, sys, time, unittest, urllib.error
+import io, json, os, re, socket, subprocess, sys, time, unittest, urllib.error
 from contextlib import redirect_stderr
 from pathlib import Path
 from unittest import mock
@@ -162,11 +162,29 @@ class DeepAI(Clean):
                 parts = list(server.lesson_parts({"topic": "Heat", "style": style}))
             steps = [d["step"] for name, d in parts if name == "step"]
             self.assertEqual([s.get("check", {}).get("q") for s in steps], [want] * 3)  # without a good question the step still comes
-            self.assertFalse(any('"check"' in p.split("JSON shape:")[1] for p in said["lesson"]))
-            self.assertIn(lesson.KINDS[ROUTE["kind"]]["rules"][:60], said["lesson"][0])
+            self.assertFalse(any('"check"' in p or "@@" in p for p in said["lesson"]))
+            self.assertEqual([p[:17] for p in said["lesson"]], [f"Write step {n} of 3" for n in (1, 2, 3)])  # one step in one call
+            self.assertTrue(all(len(p) < 6000 for p in said["lesson"])); self.assertIn("only heat flows", said["lesson"][0])
+            self.assertLess(len(said["route"][0]), 2500)
             if want:
                 c = steps[0]["check"]
                 self.assertEqual([c["options"][c["answer"]], sorted(c["nope"])], ["yes", ["", "Not maybe.", "Not never.", "Not no."]])
+
+    def test_a_small_request_holds_only_the_facts_of_its_step(self):
+        import lesson
+        def small(topic, had=0, **more):
+            route = {**lesson.clean_route({"goal": topic, **more}), "style": more["style"]}
+            facts = lesson.strategy_facts(route, server.OPENINGS, topic, "")
+            return lesson.small_prompt({"topic": topic, "notes": "", "learner": ""}, lesson.settle(route, facts["project"], topic), facts, [{"title": "T", "say": "S"}] * had)
+        crane = small("How to fold an origami crane", 3, kind="physical", hobby="origami", style="visual")
+        self.assertIn("Petal fold", crane); self.assertNotIn("Inside reverse", crane); self.assertNotIn("Square base:", crane)
+        roux = small("Roux first block", 1, kind="strategy", hobby="Rubik's cube", style="hands")
+        self.assertIn("L2 puts it in place", roux); self.assertNotIn('"tool"', roux)
+        for n, row in enumerate(r for r in lesson.projects.TACTIC_ROWS if r[0] == "strong"):
+            chess = small("Chess tactics", n, kind="strategy", hobby="chess", level="advanced", style="hands")
+            tool = json.loads(re.search(r'"tool": (.*)\}\](?:, "can".*)?\}$', chess, re.S)[1])
+            self.assertEqual([tool["fen"], " ".join(m["move"] for m in tool["line"])], [row[2], row[3]])
+            self.assertEqual(chess.count(row[2]), 2)
 
     def test_a_wrong_question_is_made_again_and_the_step_stays(self):
         from test_styles import everything, full
