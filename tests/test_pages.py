@@ -161,7 +161,7 @@ class SameAsPython(unittest.TestCase):
             cases += [["cleanStep", {**everything("hands"), "say": say}, "hands"]]
         # How long a lesson gets, and the things that projects.py knows.
         wants = [({"kind": "physical", "hobby": "origami", "goal": "Fold an origami crane"}, "crane"), ({"kind": "strategy", "hobby": "cube", "goal": "Roux first block"}, "Roux"), ({"kind": "strategy", "hobby": "cube", "goal": "learn"}, "Roux second block"),
-                 ({"kind": "strategy", "hobby": "chess", "goal": "find tactics", "parts": ["a", "b", "c", "d", "e"]}, "tactics"), ({"kind": "music", "hobby": "piano", "goal": "play chords", "parts": list("abcdefghij")}, "piano"), ({"kind": "knowledge", "goal": "g", "parts": "x"}, "t")]
+                 ({"kind": "strategy", "hobby": "chess", "goal": "find tactics", "parts": ["a", "b", "c", "d", "e"]}, "tactics"), ({"kind": "music", "hobby": "piano", "goal": "play chords", "parts": list("abcdefghij")}, "piano"), ({"kind": "music", "hobby": "guitar", "goal": "play chords"}, "guitar"), ({"kind": "knowledge", "goal": "g", "parts": "x"}, "t")]
         for raw, topic in wants:
             for level in lesson.LEVELS:
                 cases += [["cleanRoute", {**raw, "level": level}, topic, "Quite a lot"]]

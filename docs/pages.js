@@ -491,13 +491,14 @@ function makePages(P, win = {}) {
     }
     return '';
   }
+  const chordRows = (name, route) => Object.entries(L.CHORDS[name]).filter(([c]) => route.level !== 'beginner' || /^[A-G]b?[m7]?$/.test(c)).map(([c, how]) => `${c}: ${how}`).join('\n');
   function chordsPart(route) {
-    const about = plain(`${route.hobby} ${route.goal}`).join(' '), name = route.kind === 'music' && Object.keys(L.CHORDS).find(n => about.includes(n));
-    return name ? fill(L.FACTS.chords, { words: Object.entries(L.CHORDS[name]).map(([c, s]) => `${c} ${s}`).join(', ') }) : '';
+    const about = plain(`${route.hobby} ${route.goal}`).join(' '), name = route.kind === 'music' && ['guitar', 'ukulele'].find(n => about.includes(n));
+    return name ? fill(L.FACTS.chords, { words: chordRows(name, route) }) : '';
   }
   function pianoPart(route) {
     const about = plain(`${route.hobby} ${route.goal} ${route.named}`), any = (...w) => w.some(x => about.includes(x));
-    return route.kind === 'music' && any('piano', 'keyboard', 'keys') && any('chord', 'chords', 'song', 'songs', 'accompany') ? L.FACTS.piano : '';
+    return route.kind === 'music' && any('piano', 'keyboard', 'keys') && any('chord', 'chords', 'song', 'songs', 'accompany') ? fill(L.FACTS.piano, { words: chordRows('piano', route) }) : '';
   }
   const factsPart = (route, facts) => namedPart(route, facts) + chordsPart(route) + pianoPart(route);
   // A chess position that is not one of the checked ones, in a lesson that has checked ones.

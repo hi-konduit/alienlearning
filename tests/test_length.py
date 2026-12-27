@@ -93,9 +93,19 @@ class Projects(unittest.TestCase):
             self.assertEqual(lesson.stranger(step, {}), "")
 
     def test_piano_chords_are_spelled_right(self):
-        rows = lesson.FACTS["piano"]
-        for chord in ("C = C E G", "Am = A C E", "G7 = G B D F", "Bb = Bb D F", "F#m = F# A C#", "Ebmaj7 = Eb G Bb D", "Bm7 = B D F# A"):
-            self.assertIn(chord, rows)
+        chords = lesson.CHORDS["piano"]
+        for chord, notes in {"C": "C4 E4 G4", "Am": "A3 C4 E4", "G7": "G3 B3 D4 F4", "Bb": "Bb3 D4 F4", "F": "F4 A4 C5", "F#m": "F#4 A4 C#5", "Ebmaj7": "Eb4 G4 Bb4 D5", "Bm7": "B3 D4 F#4 A4"}.items():
+            self.assertEqual(chords[chord], notes)
+
+    def test_guitar_chords_say_fingers_and_frets_in_words(self):
+        g = lesson.CHORDS["guitar"]
+        self.assertEqual(g["D"], "index finger on string 3 at fret 2, middle finger on string 1 at fret 2, ring finger on string 2 at fret 3, string 4 open, strings 6 and 5 not played")
+        self.assertEqual(g["F"], "index finger on strings 6 and 2 and 1 at fret 1, middle finger on string 3 at fret 2, ring finger on string 5 at fret 3, little finger on string 4 at fret 3")
+
+    def test_a_beginner_gets_the_common_chords_only(self):
+        for hobby in ("piano", "guitar"):
+            few, many = (lesson.facts_part({"kind": "music", "hobby": hobby, "goal": "play chords", "named": "", "level": level}, {}) for level in ("beginner", "intermediate"))
+            self.assertIn("\nAm: ", few); self.assertNotIn("maj7", few); self.assertIn("maj7", many)
 
 
 if __name__ == "__main__":
