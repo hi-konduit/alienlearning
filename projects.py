@@ -194,6 +194,23 @@ TACTIC_ASKS = [  # one for each "strong" row, in its order: the same trick with 
         ("Nothing, it is still mate", "Ask who guards the rook."), ("Takes the rook with the bishop", "A bishop on f8 can not move along the rank."), ("Takes the rook with the knight", "From b8 a knight reaches a6, c6 and d7.")),
 ]
 
+HEAT_NEW_ASKS = [
+    ask("One cup of tea is hot, one is cold. What is different about the water particles in the hot one?", "They move faster on average", "That is what hot means: more jiggling.",
+        ("They are bigger", "Heat does not blow up a particle."), ("They are the only ones that move", "In cold water they still move, only slower."), ("There are fewer cold ones mixed in", "There are no cold particles, only slower ones.")),
+    ask("You hold an ice cube and your hand gets cold. What moves?", "Heat goes from the hand into the ice", "The fast particles of the hand bump into the slow ones of the ice and lose speed.",
+        ("Cold goes from the ice into the hand", "Cold is no stuff that can move."), ("Heat goes from the ice into the hand", "Then the hand would get warmer."), ("Nothing, it only feels cold", "The ice melts, so it gets energy from somewhere.")),
+    ask("You mixed hot and cold water and it is lukewarm. Why does it never sort itself back into hot and cold?", "Spread out has far more ways than sorted", "Every bump mixes, and a sorted way is one in more ways than you can count.",
+        ("The particles have stopped", "They never stop moving."), ("The energy is used up", "It is all still there."), ("The fast ones got heavy", "A particle keeps its weight.")),
+]
+HEAT_ASKS = [
+    ask("Cold tea stands in a warm room. Suppose heat went from the tea into the room, so the tea got even colder. Would that break the first law?", "No, the energy still adds up", "The room would gain exactly what the tea loses. So the first law can not be what forbids it.",
+        ("Yes, the tea would lose energy", "Look where that energy would go."), ("Yes, heat would come from nothing", "It would come out of the tea."), ("No, because the cup is too small", "The first law does not care about the size.")),
+    ask("Same model, 3 atoms on each side, but only 1 packet of energy. How many ways are there with it on the left, and with it on the right?", "3 and 3", "With one packet no side wins. Only many packets and atoms make the spread ways win by so much.",
+        ("1 and 1", "It can sit on any atom of that side."), ("28 and 100", "Those are the numbers for 6 packets."), ("6 and 0", "Both sides have the same number of atoms.")),
+    ask("300 joules flow from a thing at 600 kelvin to one at 300 kelvin. How does the total entropy change?", "Plus 0.5 joules per kelvin", "The hot side loses 300 / 600 = 0.5 and the cold side gains 300 / 300 = 1.",
+        ("Not at all, the energy is the same", "Divide by the temperature of each side."), ("Minus 0.5 joules per kelvin", "That is only the hot side."), ("Plus 1.5 joules per kelvin", "One of the two sides loses entropy.")),
+]
+
 
 def cards(*rows):
     return {"tool": {"type": "flash", "cards": [dict(zip(("front", "back", "trick"), r)) for r in rows]}}
@@ -256,6 +273,6 @@ PROJECTS = [
      "show": asked([keys("C"), keys("C", "G"), keys("Am"), keys("F"), keys("C", "G", "Am", "F")], PIANO_ASKS), "cards": PIANO_CARDS},
     *({"name": "Chess tactics", "kinds": ["strategy"], "but": ["fork", "pin", "skewer", "back rank", "mate"], "most": most, "names": [["chess", w] for w in ("tactic", "tactics", "fork", "forks", "pin", "pins", "skewer", "skewers")], "levels": levels, "stages": levels, "facts": tactics(who), "parts": [r[1][0].upper() + r[1][1:] for r in TACTIC_ROWS if r[0] == who], "show": [], "asks": TACTIC_ASKS if who == "strong" else []}
       for who, levels, most in (("new", ["beginner"], 8), ("strong", ["intermediate", "advanced"], 7))),
-    *({"name": "Why heat flows", "kinds": ["knowledge"], "whole": True, "but": ["pump", "exchanger", "exchangers", "equation", "radiation", "conduction", "convection", "fridge", "refrigerator", "engine", "sink", "earth", "body"], "names": [["heat", "hot", "cold"], ["heat", "hot to cold"], ["why heat flows"], ["why does heat flow"]], "levels": levels, "stages": levels, "facts": facts, "parts": parts, "show": []}
-      for levels, facts, parts in ((["beginner"], HEAT_NEW, ["What hot means for the particles", "Fast bumps into slow", "Why it never goes back"]), (["intermediate", "advanced"], HEAT, ["The first law does not choose a direction", "Count the ways", "Entropy adds it up"]))),
+    *({"name": "Why heat flows", "kinds": ["knowledge"], "whole": True, "but": ["pump", "exchanger", "exchangers", "equation", "radiation", "conduction", "convection", "fridge", "refrigerator", "engine", "sink", "earth", "body"], "names": [["heat", "hot", "cold"], ["heat", "hot to cold"], ["why heat flows"], ["why does heat flow"]], "levels": levels, "stages": levels, "facts": facts, "parts": parts, "show": [], "asks": asks}
+      for levels, facts, asks, parts in ((["beginner"], HEAT_NEW, HEAT_NEW_ASKS, ["What hot means for the particles", "Fast bumps into slow", "Why it never goes back"]), (["intermediate", "advanced"], HEAT, HEAT_ASKS, ["The first law does not choose a direction", "Count the ways", "Entropy adds it up"]))),
 ]

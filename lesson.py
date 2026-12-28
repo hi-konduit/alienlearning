@@ -825,7 +825,7 @@ This step: @@stage@@.
 }
 
 
-PUZZLE = {"say": "White to move and win. Find the whole line in your head first.", "do": "Set it up on a board, or use the one here. Say every move out loud, with Black's best answers. Only then press Next move and compare."}
+PUZZLE = {"say": "White to move and win. Find the whole line in your head first.", "do": "Set it up on a board, or use the one here. Say every move out loud, with Black's best answers. Only then play it."}
 FILLER = set("a an the my some of on for in to with and how why does do is it i want learn play fold make solve teach me basic basics easy simple first pop song songs beginner beginners paper origami rubik rubiks s cube method from start whole".split())
 
 
@@ -868,6 +868,9 @@ def small_prompt(w, route, facts, had=()):
     end = ', "can": ["3 things the learner can do now, each starts with a verb"]' + (RULES_FIELD if style == "hands" else "") if i + 1 == n else ""
     known = stage_facts(route, facts, i).strip()
     step = step_shape(kind, style, route.get("bare"), True).rsplit(" (every step", 1)[0].replace(", as a dare", "")  # it started every step with "Dare you:"
+    step = step.replace("5 to 8 lines to say out loud, each 1 or 2 short sentences, at most 28 words", "6 lines to say out loud, each one short sentence").replace(", in round brackets, in 2 or 3 words", ", in round brackets")  # deepai.loose() would make them argue
+    if known and stages and (facts or {}).get("state") == "project":
+        step = step.replace("2 to 5 words that name THIS step", stages[i].replace('"', ""))
     if chess and (row := re.search(r'"fen": "([^"]+)", line: (.+?)\. Why', known)) and known.count('"fen": ') == 1:  # the position is copied here, not by the AI
         line = ", ".join(f'{{"move": "{m}", "why": "one short reason"}}' for m in row[2].split())
         step = re.sub(r'"tool": .*', lambda _: f'"tool": {{"type": "chess", "side": "white", "fen": "{row[1]}", "line": [{line}]}}}}', step, flags=re.S)
@@ -878,7 +881,7 @@ def small_prompt(w, route, facts, had=()):
         known = f"Checked with a chess engine: {known} The page shows this position and plays its moves."
     return fill(SMALL["step"], n=i + 1, count=n, way=SMALL["way"][style], topic=w["topic"] or route["goal"], goal=route["goal"], stage=stages[i] if stages else "the start, with a first real result" if not i else "the end, where the goal is reached" if i + 1 == n else "the next thing they need for the goal",
                 before=(f"They had already, so do not repeat it: {before}\n" if before else "") + (f"They can already do: {'; '.join(route['knows'])}\n" if route["knows"] else "") + (f"Their own words: {w['notes'][:1000]}\n" if w["notes"] else ""),
-                who=SMALL["who"][route["level"]], facts=known + "\n" if known else "", kind=tip or ("" if route.get("shows") or chess else SMALL["kind"][kind]), rules=chess + SMALL["rules"][style], step=step, end=end)
+                who=SMALL["who"][route["level"]], facts=known + "\n" if known else "", kind=tip or ("" if route.get("shows") or chess or (facts or {}).get("state") == "project" else SMALL["kind"][kind]), rules=chess + SMALL["rules"][style], step=step, end=end)
 
 
 STEP_KEYS = ("title", "say", "do", "nickname", "tiny", "story", "draw", "tool", "moves", "check", "lines", "talk", "kind", "style")

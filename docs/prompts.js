@@ -1635,7 +1635,66 @@ window.PROMPTS = {
      "Fast bumps into slow",
      "Why it never goes back"
     ],
-    "show": []
+    "show": [],
+    "asks": [
+     {
+      "check": {
+       "q": "One cup of tea is hot, one is cold. What is different about the water particles in the hot one?",
+       "options": [
+        "They move faster on average",
+        "They are bigger",
+        "They are the only ones that move",
+        "There are fewer cold ones mixed in"
+       ],
+       "answer": 0,
+       "why": "That is what hot means: more jiggling.",
+       "nope": [
+        "",
+        "Heat does not blow up a particle.",
+        "In cold water they still move, only slower.",
+        "There are no cold particles, only slower ones."
+       ]
+      }
+     },
+     {
+      "check": {
+       "q": "You hold an ice cube and your hand gets cold. What moves?",
+       "options": [
+        "Heat goes from the hand into the ice",
+        "Cold goes from the ice into the hand",
+        "Heat goes from the ice into the hand",
+        "Nothing, it only feels cold"
+       ],
+       "answer": 0,
+       "why": "The fast particles of the hand bump into the slow ones of the ice and lose speed.",
+       "nope": [
+        "",
+        "Cold is no stuff that can move.",
+        "Then the hand would get warmer.",
+        "The ice melts, so it gets energy from somewhere."
+       ]
+      }
+     },
+     {
+      "check": {
+       "q": "You mixed hot and cold water and it is lukewarm. Why does it never sort itself back into hot and cold?",
+       "options": [
+        "Spread out has far more ways than sorted",
+        "The particles have stopped",
+        "The energy is used up",
+        "The fast ones got heavy"
+       ],
+       "answer": 0,
+       "why": "Every bump mixes, and a sorted way is one in more ways than you can count.",
+       "nope": [
+        "",
+        "They never stop moving.",
+        "It is all still there.",
+        "A particle keeps its weight."
+       ]
+      }
+     }
+    ]
    },
    {
     "name": "Why heat flows",
@@ -1689,7 +1748,66 @@ window.PROMPTS = {
      "Count the ways",
      "Entropy adds it up"
     ],
-    "show": []
+    "show": [],
+    "asks": [
+     {
+      "check": {
+       "q": "Cold tea stands in a warm room. Suppose heat went from the tea into the room, so the tea got even colder. Would that break the first law?",
+       "options": [
+        "No, the energy still adds up",
+        "Yes, the tea would lose energy",
+        "Yes, heat would come from nothing",
+        "No, because the cup is too small"
+       ],
+       "answer": 0,
+       "why": "The room would gain exactly what the tea loses. So the first law can not be what forbids it.",
+       "nope": [
+        "",
+        "Look where that energy would go.",
+        "It would come out of the tea.",
+        "The first law does not care about the size."
+       ]
+      }
+     },
+     {
+      "check": {
+       "q": "Same model, 3 atoms on each side, but only 1 packet of energy. How many ways are there with it on the left, and with it on the right?",
+       "options": [
+        "3 and 3",
+        "1 and 1",
+        "28 and 100",
+        "6 and 0"
+       ],
+       "answer": 0,
+       "why": "With one packet no side wins. Only many packets and atoms make the spread ways win by so much.",
+       "nope": [
+        "",
+        "It can sit on any atom of that side.",
+        "Those are the numbers for 6 packets.",
+        "Both sides have the same number of atoms."
+       ]
+      }
+     },
+     {
+      "check": {
+       "q": "300 joules flow from a thing at 600 kelvin to one at 300 kelvin. How does the total entropy change?",
+       "options": [
+        "Plus 0.5 joules per kelvin",
+        "Not at all, the energy is the same",
+        "Minus 0.5 joules per kelvin",
+        "Plus 1.5 joules per kelvin"
+       ],
+       "answer": 0,
+       "why": "The hot side loses 300 / 600 = 0.5 and the cold side gains 300 / 300 = 1.",
+       "nope": [
+        "",
+        "Divide by the temperature of each side.",
+        "That is only the hot side.",
+        "One of the two sides loses entropy."
+       ]
+      }
+     }
+    ]
    }
   ],
   "LESSON": {

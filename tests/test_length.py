@@ -123,7 +123,9 @@ class Projects(unittest.TestCase):
 
     def test_the_numbers_of_the_heat_lesson_are_true(self):
         ways = lambda atoms, packets: math.comb(packets + atoms - 1, packets)
-        self.assertEqual((ways(3, 6), ways(3, 3) ** 2), (28, 100)); self.assertGreater(ways(30, 30) ** 2 / ways(30, 60), 15e9); self.assertEqual(600 / 300 - 600 / 400, 0.5)
+        self.assertEqual((ways(3, 6), ways(3, 3) ** 2), (28, 100)); self.assertGreater(ways(30, 30) ** 2 / ways(30, 60), 15e9); self.assertEqual((600 / 300 - 600 / 400, 300 / 300 - 300 / 600, ways(3, 1)), (0.5, 0.5, 3))
+        for p in projects.PROJECTS:
+            self.assertIn(len(p.get("asks") or p["parts"]), (len(p["parts"]),), p["name"])
 
     def test_a_made_up_position_is_caught(self):
         facts = {"state": "project", "project": next(p for p in projects.PROJECTS if p.get("asks"))}
