@@ -372,7 +372,8 @@ function makePages(P, win = {}) {
   const say = d => ({ say: words(d.say) });
   const verdict = (d, ...ok) => { if (!ok.includes(d.verdict)) throw bad(); return d.verdict; };
   function context(b) {
-    const step = isObj(b.step) ? b.step : {};
+    let step = isObj(b.step) ? b.step : {};
+    if (Array.isArray(step.lines)) step = { ...step, say: step.lines.join(' ') };  // an audio step says it all in its lines
     return { lesson: cut(String(b.lesson ?? ''), 120), step: jd(Object.fromEntries(['title', 'say', 'do', ...WAYS].map(k => [k, cut(String(step[k] ?? ''), 900)]))), extra: cut(String(b.extra || ''), 1500) };
   }
   const NO_PICTURE = 'I did not get a picture. Try again.';

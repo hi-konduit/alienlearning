@@ -558,6 +558,8 @@ def make_lesson(b):
 def context(b):
     step = b.get("step") or {}
     keep = {k: str(step.get(k, ""))[:900] for k in ("title", "say", "do", *WAYS)}
+    if isinstance(step.get("lines"), list):  # an audio step says it all in its lines
+        keep["say"] = " ".join(map(str, step["lines"]))[:900]
     extra = str(b.get("extra") or "")[:1500]
     return f"Lesson: {str(b.get('lesson', ''))[:120]}\nThis step: {json.dumps(keep, ensure_ascii=False)}\n{extra}"
 
@@ -684,6 +686,15 @@ Make the picture that teaches this step to someone who has never seen it. "draw"
     raise Oops("I drew it, looked at it, and it was not good enough to teach you. So I won't show it.")
 
 
+def light(b):
+    """How DeepAI Code gets a question about one step: no thinking, few rules, or it thinks for minutes. All others get what they always got."""
+    return {"think": False, "coach": lesson.SMALL["coach"]} if provider.active()["preset"] == "deepai" else {}
+
+
+def cube_rule(b):
+    return CUBE_RULE if not light(b) or "cube" in context(b).lower() else ""
+
+
 def answer(b):
     q = str(b.get("question") or "").strip()[:1500]
     if not q:
@@ -695,8 +706,8 @@ def answer(b):
     d = ask(f"""{context(b)}
 {f"The board of this step. The rules of chess, by a computer, so this is true: {truth}" if truth else ""}
 The learner is on this step and asks: {q}
-Answer the actual question first, then give one tiny thing to try. At most 70 words. {CUBE_RULE}
-If you do not know, say so. JSON: {{"say": "..."}}""")
+Answer the actual question first, then give one tiny thing to try. At most 70 words. {cube_rule(b)}
+If you do not know, say so. JSON: {{"say": "..."}}""", **light(b))
     try:
         return {"say": words(d["say"])}
     except (KeyError, ValueError):
@@ -715,11 +726,11 @@ Right answer: {str(b.get("right") or "")[:160]}
 About them: {str(b.get("learner") or "nothing yet")[:1500]}
 Work out the most likely wrong idea behind that pick. Write ONE small new step that fixes exactly that idea from a fresh angle, not the same words again. "say" starts by showing why that pick is tempting, kindly.
 "do" and the new check question practise the exact skill of the missed question with other numbers, words or cases: the same kind of problem with the same difficulty, never a simpler kind that skips the hard part. If the missed question joins two things that differ, the new ones must differ in the same way. The new question tests that same skill.
-State no new fact you are not sure of; if you calculate, work it out twice. Check every position twice. {CUBE_RULE}
+State no new fact you are not sure of; if you calculate, work it out twice. Check every position twice. {cube_rule(b)}
 JSON shape of the step: {lesson.step_shape(step.get("kind"), style)}"""
     for attempt in range(2):
         try:
-            return clean_step(ask(prompt), style)
+            return clean_step(ask(prompt, **light(b)), style)
         except (KeyError, TypeError, ValueError):
             if attempt:
                 raise Oops("My new idea came out weird.")
@@ -735,8 +746,8 @@ Now the learner is the teacher. They explain this step to you, in their own word
 <explanation>
 {text}
 </explanation>
-Judge the idea, not the spelling or the style. First say the best thing they got right, naming it. Then, if something is wrong or missing, ask ONE curious question that leads them to it. Do not give the answer. If it is right and complete, say so. {CUBE_RULE}
-JSON: {{"verdict": "yes" | "not_yet", "say": "at most 55 words"}}""")
+Judge the idea, not the spelling or the style. First say the best thing they got right, naming it. Then, if something is wrong or missing, ask ONE curious question that leads them to it. Do not give the answer. If it is right and complete, say so. {cube_rule(b)}
+JSON: {{"verdict": "yes" | "not_yet", "say": "at most 55 words"}}""", **light(b))
     try:
         if d["verdict"] not in ("yes", "not_yet"):
             raise ValueError

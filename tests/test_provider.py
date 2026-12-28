@@ -190,6 +190,13 @@ class DeepAI(Clean):
             self.assertEqual(chess.count(row[2]), 2)
             self.assertIn(f"Puzzle {n + 1}: White to move", chess); self.assertNotIn("as a dare", chess)
 
+    def test_a_question_to_alien_is_a_small_call_here(self):
+        for preset, light in (("deepai", True), ("hackclub", False)):
+            with mock.patch.object(server.provider, "active", return_value={**server.provider.active(), "preset": preset}), mock.patch.object(server, "ask", return_value={"say": "Yes."}) as ask:
+                self.assertEqual(server.answer({"question": "Why?", "step": {"title": "T", "lines": ["One line.", "Two lines."]}}), {"say": "Yes."})
+            self.assertIn("One line. Two lines.", ask.call_args.args[0])
+            self.assertEqual((ask.call_args.kwargs.get("think"), "Rubik" in ask.call_args.args[0]), (False, False) if light else (None, True))
+
     def test_a_known_project_needs_no_sorting(self):
         import lesson
         ready = lesson.ready_route
