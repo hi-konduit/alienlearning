@@ -834,8 +834,10 @@ def ready_route(topic, level, notes):
     strong = level == "Quite a lot"
     if len(notes) > 300 or notes and not strong or level not in ("Nothing yet", "A little bit", "Quite a lot"):
         return None
+    words = topic.strip().rstrip("?!. ")
+    goal = re.sub("(?i)^how to ", "", words) if words.lower().startswith("how to ") else "explain " + words[0].lower() + words[1:] if words.lower().startswith(("why ", "how ")) else words  # the finish screen says it as something they can do
     for p in projects.PROJECTS:
-        r = {"kind": p["kinds"][0], "hobby": topic[:40], "level": "advanced" if strong else "beginner", "goal": topic, "named": "", "parts": p["parts"], "notes_are": "about_me" if notes else "none", "search": topic, "hello": ""}
+        r = {"kind": p["kinds"][0], "hobby": topic[:40], "level": "advanced" if strong else "beginner", "goal": goal, "named": "", "parts": p["parts"], "notes_are": "about_me" if notes else "none", "search": topic, "hello": ""}
         if project_of({**r, "goal": ""}, topic) is p and r["level"] in p["stages"]:
             known = {w for row in p["names"] for n in row for w in n.split()}
             return r if all(w in known | FILLER for w in plain(topic)) and not any(f" {b} " in f" {' '.join(plain(topic))} " for b in p["but"]) else None
