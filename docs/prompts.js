@@ -1440,7 +1440,8 @@ window.PROMPTS = {
      "Discovered attack",
      "Back rank mate"
     ],
-    "show": []
+    "show": [],
+    "asks": []
    },
    {
     "name": "Chess tactics",
@@ -1503,6 +1504,190 @@ window.PROMPTS = {
      "Smothered mate",
      "Anastasia's mate",
      "Opera mate"
+    ],
+    "show": [],
+    "asks": [
+     {
+      "check": {
+       "q": "Put the black king on h8 instead of g8 and play the same line: Rc8+ Qxc8 Ne7. Does it still win the queen?",
+       "options": [
+        "No, Ne7 gives no check now",
+        "Yes, the knight still forks both",
+        "Yes, the rook wins her alone",
+        "No, Rc8 gives no check now"
+       ],
+       "answer": 0,
+       "why": "A knight on e7 attacks g8, not h8, so the queen has time to run.",
+       "nope": [
+        "",
+        "Look which squares a knight on e7 attacks.",
+        "She takes that rook for free.",
+        "The eighth rank is open all the way to h8."
+       ]
+      }
+     },
+     {
+      "check": {
+       "q": "The same smothered mate, but one thing is different. What saves Black after Nf7+?",
+       "options": [
+        "The pawn on h7 is missing",
+        "Black has one more pawn on a7",
+        "The white king is on h1",
+        "White has no queen any more"
+       ],
+       "answer": 0,
+       "why": "Then h7 is free and the king steps out.",
+       "nope": [
+        "",
+        "That is far away from the king.",
+        "It plays no part in this line.",
+        "She was given up in the line anyway."
+       ]
+      }
+     },
+     {
+      "check": {
+       "q": "Put the white knight on c6 instead of e7 and play the same line: Qxh7+ Kxh7 Rh5+. What does Black do?",
+       "options": [
+        "The king runs to g8 or g6",
+        "The bishop takes the rook",
+        "The pawn takes the rook",
+        "The king takes the rook"
+       ],
+       "answer": 0,
+       "why": "Only a knight on e7 guards both of these squares.",
+       "nope": [
+        "",
+        "No diagonal goes from b7 to h5.",
+        "A pawn on g7 does not reach h5.",
+        "From h7 the rook on h5 is two squares away."
+       ]
+      }
+     },
+     {
+      "check": {
+       "q": "Put the white bishop on e3 instead of g5 and play the same line: Qb8+ Nxb8 Rd8+. What does Black do?",
+       "options": [
+        "Takes the rook with the king",
+        "Nothing, it is still mate",
+        "Takes the rook with the bishop",
+        "Takes the rook with the knight"
+       ],
+       "answer": 0,
+       "why": "Only the bishop on g5 guards d8.",
+       "nope": [
+        "",
+        "Ask who guards the rook.",
+        "A bishop on f8 can not move along the rank.",
+        "From b8 a knight reaches a6, c6 and d7."
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "name": "Why heat flows",
+    "kinds": [
+     "knowledge"
+    ],
+    "whole": true,
+    "but": [
+     "pump",
+     "exchanger",
+     "exchangers",
+     "equation",
+     "radiation",
+     "conduction",
+     "convection",
+     "fridge",
+     "refrigerator",
+     "engine",
+     "sink",
+     "earth",
+     "body"
+    ],
+    "names": [
+     [
+      "heat",
+      "hot",
+      "cold"
+     ],
+     [
+      "heat",
+      "hot to cold"
+     ],
+     [
+      "why heat flows"
+     ],
+     [
+      "why does heat flow"
+     ]
+    ],
+    "levels": [
+     "beginner"
+    ],
+    "stages": [
+     "beginner"
+    ],
+    "facts": "Why heat flows from hot to cold, stage by stage, right for sure. Only heat flows, never cold.\n1. Temperature tells how much the particles of a thing jiggle. In a hot thing they move faster on average than in a cold thing made of the same stuff.\n2. Where the two touch, fast particles bump into slow ones. On average the fast one loses speed and the slow one gains it. So energy moves over to the cold side, bump after bump. That is heat.\n3. It ends when both are equally warm: then as much energy goes one way as the other. It practically never goes back by itself, because there are far more ways to spread the energy over all the particles than to gather it in one half.\n",
+    "parts": [
+     "What hot means for the particles",
+     "Fast bumps into slow",
+     "Why it never goes back"
+    ],
+    "show": []
+   },
+   {
+    "name": "Why heat flows",
+    "kinds": [
+     "knowledge"
+    ],
+    "whole": true,
+    "but": [
+     "pump",
+     "exchanger",
+     "exchangers",
+     "equation",
+     "radiation",
+     "conduction",
+     "convection",
+     "fridge",
+     "refrigerator",
+     "engine",
+     "sink",
+     "earth",
+     "body"
+    ],
+    "names": [
+     [
+      "heat",
+      "hot",
+      "cold"
+     ],
+     [
+      "heat",
+      "hot to cold"
+     ],
+     [
+      "why heat flows"
+     ],
+     [
+      "why does heat flow"
+     ]
+    ],
+    "levels": [
+     "intermediate",
+     "advanced"
+    ],
+    "stages": [
+     "intermediate",
+     "advanced"
+    ],
+    "facts": "Why heat flows from hot to cold, for somebody who knows the gas laws and the first law, stage by stage, right for sure. Only heat flows, never cold.\n1. The first law does not choose a direction: heat from cold to hot would also keep the energy the same. Something else has to choose, and that is counting: in how many ways can the energy be spread over the atoms?\n2. A tiny model: 3 atoms on the left, 3 on the right, and 6 equal packets of energy. All 6 packets on the left: 28 ways. 3 packets on each side: 100 ways. With 30 atoms on each side and 60 packets, the even split already has more than 15 billion times as many ways as all on the left. No force pushes the heat: the packets wander at random, and nearly every way they can end up is a spread one.\n3. The number of ways, on a scale that adds up, is the entropy. A thing that loses heat loses entropy: heat divided by its temperature in kelvin. The colder thing gains more, because it divides by a smaller number. 600 joules from 400 kelvin to 300 kelvin: minus 1.5, plus 2, together plus 0.5 joules per kelvin. A fridge moves heat the other way only because work is put in, and the total entropy still goes up.\n",
+    "parts": [
+     "The first law does not choose a direction",
+     "Count the ways",
+     "Entropy adds it up"
     ],
     "show": []
    }

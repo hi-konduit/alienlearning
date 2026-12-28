@@ -134,6 +134,16 @@ ROUX_ASKS = [
 ]
 
 # The four chords most first songs use. Finger places: SHAPES in app/practice/music.js; tests/test_length.py compares them.
+HEAT_NEW = """Why heat flows from hot to cold, stage by stage, right for sure. Only heat flows, never cold.
+1. Temperature tells how much the particles of a thing jiggle. In a hot thing they move faster on average than in a cold thing made of the same stuff.
+2. Where the two touch, fast particles bump into slow ones. On average the fast one loses speed and the slow one gains it. So energy moves over to the cold side, bump after bump. That is heat.
+3. It ends when both are equally warm: then as much energy goes one way as the other. It practically never goes back by itself, because there are far more ways to spread the energy over all the particles than to gather it in one half.
+"""
+HEAT = """Why heat flows from hot to cold, for somebody who knows the gas laws and the first law, stage by stage, right for sure. Only heat flows, never cold.
+1. The first law does not choose a direction: heat from cold to hot would also keep the energy the same. Something else has to choose, and that is counting: in how many ways can the energy be spread over the atoms?
+2. A tiny model: 3 atoms on the left, 3 on the right, and 6 equal packets of energy. All 6 packets on the left: 28 ways. 3 packets on each side: 100 ways. With 30 atoms on each side and 60 packets, the even split already has more than 15 billion times as many ways as all on the left. No force pushes the heat: the packets wander at random, and nearly every way they can end up is a spread one.
+3. The number of ways, on a scale that adds up, is the entropy. A thing that loses heat loses entropy: heat divided by its temperature in kelvin. The colder thing gains more, because it divides by a smaller number. 600 joules from 400 kelvin to 300 kelvin: minus 1.5, plus 2, together plus 0.5 joules per kelvin. A fridge moves heat the other way only because work is put in, and the total entropy still goes up.
+"""
 GUITAR = """First guitar chords, stage by stage, right for sure. String 1 is the thinnest string, string 6 the thickest. Frets are counted from the head of the guitar. Press just behind the metal fret, with the tip of the finger. The page shows the finger places, so "say" is about the one new thing of its stage and never a list of all this.
 1. Em: middle finger on string 5 at fret 2, ring finger on string 4 at fret 2. Strum all six strings.
 2. C: index finger on string 2 at fret 1, middle finger on string 4 at fret 2, ring finger on string 5 at fret 3. Strum from string 5, string 6 stays silent. From Em, the middle finger moves from string 5 to string 4.
@@ -171,6 +181,17 @@ PIANO_ASKS = [
         ("G and A", "They lie side by side. Skip a key."), ("A and B", "The last step skips no key."), ("G and B", "You skipped a key too late.")),
     ask("In the loop C, G, Am, F your song slows down before every F. What helps most?", "Loop only Am to F, slowly", "Practise the one change that fails, slowly, until it is on time. Then put it back.",
         ("Play everything faster", "Then that change comes even later."), ("Leave F out", "Then the song misses a chord."), ("Press the keys harder", "The hand is late, not weak.")),
+]
+
+TACTIC_ASKS = [  # one for each "strong" row, in its order: the same trick with one piece on another square
+    ask("Put the black king on h8 instead of g8 and play the same line: Rc8+ Qxc8 Ne7. Does it still win the queen?", "No, Ne7 gives no check now", "A knight on e7 attacks g8, not h8, so the queen has time to run.",
+        ("Yes, the knight still forks both", "Look which squares a knight on e7 attacks."), ("Yes, the rook wins her alone", "She takes that rook for free."), ("No, Rc8 gives no check now", "The eighth rank is open all the way to h8.")),
+    ask("The same smothered mate, but one thing is different. What saves Black after Nf7+?", "The pawn on h7 is missing", "Then h7 is free and the king steps out.",
+        ("Black has one more pawn on a7", "That is far away from the king."), ("The white king is on h1", "It plays no part in this line."), ("White has no queen any more", "She was given up in the line anyway.")),
+    ask("Put the white knight on c6 instead of e7 and play the same line: Qxh7+ Kxh7 Rh5+. What does Black do?", "The king runs to g8 or g6", "Only a knight on e7 guards both of these squares.",
+        ("The bishop takes the rook", "No diagonal goes from b7 to h5."), ("The pawn takes the rook", "A pawn on g7 does not reach h5."), ("The king takes the rook", "From h7 the rook on h5 is two squares away.")),
+    ask("Put the white bishop on e3 instead of g5 and play the same line: Qb8+ Nxb8 Rd8+. What does Black do?", "Takes the rook with the king", "Only the bishop on g5 guards d8.",
+        ("Nothing, it is still mate", "Ask who guards the rook."), ("Takes the rook with the bishop", "A bishop on f8 can not move along the rank."), ("Takes the rook with the knight", "From b8 a knight reaches a6, c6 and d7.")),
 ]
 
 
@@ -233,6 +254,8 @@ PROJECTS = [
     {"name": "Piano chords for a pop song", "kinds": ["music"], "whole": True, "but": OTHER, "names": [["piano", "chords"], ["keyboard", "chords"]], "levels": ["beginner"], "stages": ["beginner"], "facts": PIANO,
      "parts": ["C", "From C to G", "Am", "F", "The loop: C, G, Am, F"],
      "show": asked([keys("C"), keys("C", "G"), keys("Am"), keys("F"), keys("C", "G", "Am", "F")], PIANO_ASKS), "cards": PIANO_CARDS},
-    *({"name": "Chess tactics", "kinds": ["strategy"], "but": ["fork", "pin", "skewer", "back rank", "mate"], "most": most, "names": [["chess", w] for w in ("tactic", "tactics", "fork", "forks", "pin", "pins", "skewer", "skewers")], "levels": levels, "stages": levels, "facts": tactics(who), "parts": [r[1][0].upper() + r[1][1:] for r in TACTIC_ROWS if r[0] == who], "show": []}
+    *({"name": "Chess tactics", "kinds": ["strategy"], "but": ["fork", "pin", "skewer", "back rank", "mate"], "most": most, "names": [["chess", w] for w in ("tactic", "tactics", "fork", "forks", "pin", "pins", "skewer", "skewers")], "levels": levels, "stages": levels, "facts": tactics(who), "parts": [r[1][0].upper() + r[1][1:] for r in TACTIC_ROWS if r[0] == who], "show": [], "asks": TACTIC_ASKS if who == "strong" else []}
       for who, levels, most in (("new", ["beginner"], 8), ("strong", ["intermediate", "advanced"], 7))),
+    *({"name": "Why heat flows", "kinds": ["knowledge"], "whole": True, "but": ["pump", "exchanger", "exchangers", "equation", "radiation", "conduction", "convection", "fridge", "refrigerator", "engine", "sink", "earth", "body"], "names": [["heat", "hot", "cold"], ["heat", "hot to cold"], ["why heat flows"], ["why does heat flow"]], "levels": levels, "stages": levels, "facts": facts, "parts": parts, "show": []}
+      for levels, facts, parts in ((["beginner"], HEAT_NEW, ["What hot means for the particles", "Fast bumps into slow", "Why it never goes back"]), (["intermediate", "advanced"], HEAT, ["The first law does not choose a direction", "Count the ways", "Entropy adds it up"]))),
 ]

@@ -406,7 +406,9 @@ def lesson_parts(b):
     w, source, parts = wish(b)
     r, deepai = {}, provider.active()["preset"] == "deepai"
     sort, voice = (lesson.small_route, {"coach": lesson.SMALL["coach"]}) if deepai else (lesson.route_prompt, {})
-    for _ in range(2):  # now and then the answer is garbled, and a wrong kind gives the wrong tools
+    if deepai and not (source or parts or w["practice"] or w["how"]):
+        r = lesson.ready_route(w["topic"], w["level"], w["notes"]) or {}
+    for _ in range(0 if r else 2):  # now and then the answer is garbled, and a wrong kind gives the wrong tools
         try:
             r = ask(sort(w["topic"], w["level"], w["notes"], w["learner"], bool(source or parts)), think=False, tokens=700, timeout=25, **voice)
         except Oops as e:
@@ -426,6 +428,7 @@ def lesson_parts(b):
     total = route["total"]
     small = deepai and bool(style) and not (w["practice"] or w["how"] or source or parts)
     route["later"] = deepai and bool(style) and "check" in lesson.STYLES[style]["fields"] and not route["asked"]
+    asks = project["asks"] if small and project and project.get("asks") and route["stages"] == project["parts"] and route["later"] else []  # questions that are ready
     yield "plan", {k: route[k] for k in ("kind", "level", "goal", "knows", "named", "hello")}
     if w["how"]:  # the learner told Alien how the trick goes
         facts = {"state": "told", "words": w["how"]}
@@ -450,7 +453,7 @@ def lesson_parts(b):
         try:
             for _ in range(2):
                 known = lesson.problem(step, route["kind"], style) or lesson.stranger(step, facts) or (not why and lesson.repeated(step, steps[:i])) or ""
-                if not known and not why and not (route["asked"] and deepai):  # nothing to doubt: that question is from projects.py
+                if not known and not why and not ((route["asked"] or asks) and deepai):  # nothing to doubt: that question is from projects.py
                     known = doubt(step) if deepai else mistakes(lesson.find_prompt(route, facts, [*steps[:i], step], i))
                 if not known:
                     break
@@ -480,7 +483,7 @@ def lesson_parts(b):
             for s in got.feed(piece):
                 try:
                     s = lesson.set_board(clean_step(s, style, shown(len(steps)), route["later"]), facts)
-                    if route["later"] and (c := quiz(s, route)):
+                    if route["later"] and (c := clean_check(asks[len(steps)]["check"]) if len(steps) < len(asks) else quiz(s, route)):
                         s["check"] = c
                 except (KeyError, TypeError, ValueError) as e:
                     print("a step was left out:", type(e).__name__, e, "| fields:", list(s) if isinstance(s, dict) else type(s).__name__, file=sys.stderr, flush=True)

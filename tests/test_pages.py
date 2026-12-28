@@ -170,7 +170,7 @@ class SameAsPython(unittest.TestCase):
                     p = lesson.project_of(r, topic); long = lesson.settle(r, p, topic); facts = {"state": "project", "project": p} if p else {}
                     cases += [["projectOf", r, topic], ["settle", r, p, topic], ["settle", r, p, topic, True], ["countWords", long], ["planPrompt", long, facts, "", plainer], ["findPrompt", long, facts, [plainer, plainer], 1]]
                     cases += [["readyPlan", long]] if long["shows"] else []
-        sure = {"state": "project", "project": lesson.projects.PROJECTS[-1]}
+        sure = {"state": "project", "project": next(p for p in lesson.projects.PROJECTS if p.get("asks"))}
         cases += [["stranger", s, f] for s in (plainer, chess(fen="8/8/8/8/8/8/8/8 w - - 0 1"), chess(), chess(fen=lesson.projects.TACTIC_ROWS[-1][2])) for f in (sure, {})]
         cases += [["setBoard", {"tool": {"type": "chess", "before": ["e4"], "line": [{"move": m, "why": "w"} for m in moves.split()]}}, f] for moves in (lesson.projects.TACTIC_ROWS[-1][3], lesson.projects.TACTIC_ROWS[-4][3], "e4 e5") for f in (sure, {})]
         cases += [["cleanStep", everything(style), style, show] for style in lesson.STYLES for show in ({"fold": "crane-1"}, {"cube": {"keep": "left"}}, lesson.projects.PROJECTS[1]["show"][0], {})] + [["problem", {"title": "x", "cube": {"keep": "left"}}, "strategy", "hands"], ["problem", {"title": "x", "fold": "a"}, "physical", "visual"], ["problem", {"title": "x", "fold": "a"}, "physical", "hands"]]

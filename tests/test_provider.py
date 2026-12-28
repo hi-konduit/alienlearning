@@ -187,6 +187,28 @@ class DeepAI(Clean):
             self.assertEqual(chess.count(row[2]), 2)
             self.assertIn(f"Puzzle {n + 1}: White to move", chess); self.assertNotIn("as a dare", chess)
 
+    def test_a_known_project_needs_no_sorting(self):
+        import lesson
+        ready = lesson.ready_route
+        for topic, level, notes, kind, n in (("Chess tactics", "Quite a lot", "I am rated 1600", "strategy", 4), ("First guitar chords", "Nothing yet", "", "music", 5), ("How to fold an origami crane", "Nothing yet", "", "physical", 8),
+                                             ("Rubik's cube Roux first block", "Nothing yet", "", "strategy", 5), ("Why heat flows from hot to cold", "Quite a lot", "I know the gas laws", "knowledge", 3)):
+            r = ready(topic, level, notes); self.assertEqual((r["kind"], len(r["parts"])), (kind, n), topic)
+        for topic, level, notes in (("guitar chords for Wonderwall", "Nothing yet", ""), ("Chess pin", "Quite a lot", ""), ("How to sell an origami crane", "Nothing yet", ""), ("Chess tactics", "Nothing yet", "I am rated 1600"), ("Chess tactics", "", ""), ("", "Nothing yet", "")):
+            self.assertIsNone(ready(topic, level, notes), topic)
+
+    def test_a_strong_player_gets_puzzles_with_ready_questions(self):
+        said = []
+
+        def ai(content, *a, **k):
+            said.append(content); return re.search(r"JSON:\n(.*)$", content, re.S)[1]
+        with mock.patch.object(server.provider, "active", return_value={**server.provider.active(), "preset": "deepai"}), mock.patch.object(server, "ask_live", side_effect=lambda *a, **k: iter([ai(*a)])), mock.patch.object(server, "ask", side_effect=AssertionError("no other call is needed")):
+            out = list(server.lesson_parts({"topic": "Chess tactics", "level": "Quite a lot", "style": "hands", "notes": "I am rated 1600"}))
+        steps = [d["step"] for n, d in out if n == "step"]
+        self.assertEqual([s["title"] for s in steps], [f"Puzzle {i}: White to move" for i in (1, 2, 3, 4)]); self.assertEqual(len(said), 4)
+        for s, row in zip(steps, server.lesson.projects.TACTIC_ASKS):
+            self.assertEqual(s["check"]["q"], row["check"]["q"]); self.assertEqual(s["check"]["options"][s["check"]["answer"]], row["check"]["options"][0])
+        self.assertFalse([d for n, d in out if n == "fix"])
+
     def test_a_wrong_question_is_made_again_and_the_step_stays(self):
         from test_styles import everything, full
         from test_server import ROUTE, brains

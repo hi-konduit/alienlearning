@@ -407,7 +407,7 @@ function makePages(P, win = {}) {
     let parts = own ? [] : route.parts, shows = [];
     if (project?.parts.length && !own && project.stages.includes(route.level) && !project.but.some(b => said.includes(b))) { ({ parts } = project); shows = ['hands', 'visual'].includes(style) ? project.show : style === 'memorize' ? project.cards || [] : []; }
     const total = Math.max(base, Math.min(parts.length, project?.most ?? L.MOST, style === 'memorize' ? 5 : L.MOST));
-    return { ...route, stages: route.parts, total, parts: parts.length > base ? parts : [], shows, bare: shows.length > 0 && ('cube' in shows[0] || 'tool' in shows[0] || style === 'visual'), asked: shows.length > 0 && ('check' in shows[0] || style === 'memorize') };
+    return { ...route, stages: parts, total, parts: parts.length > base ? parts : [], shows, bare: shows.length > 0 && ('cube' in shows[0] || 'tool' in shows[0] || style === 'visual'), asked: shows.length > 0 && ('check' in shows[0] || style === 'memorize') };
   }
   const strategyFacts = (route, ...said) => {
     const o = route.kind === 'strategy' && openingOf(route.named, ...said); if (o) return { state: 'opening', opening: o };

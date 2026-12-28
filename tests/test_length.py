@@ -1,5 +1,5 @@
 """How long a lesson gets, who gets which rules, and the things people want to finish (projects.py). No real AI is used."""
-import copy, unittest
+import copy, math, re, unittest
 
 from test_server import ROUTE, brains, server  # first: it sets the test folders
 from test_styles import everything, full
@@ -82,7 +82,7 @@ class Projects(unittest.TestCase):
             backs = {c["front"].split(" the ")[1].split(" finger")[0]: c["back"] for c in deck if " finger?" in c["front"]}
             self.assertEqual({f"{f} finger on {b.replace(', ', ' at ').lower()}" for f, b in backs.items()}, set(fingers))
         for name, notes in projects.HAND.items():
-            self.assertEqual(" ".join(notes), lesson.CHORDS["piano"][name])
+            self.assertEqual(re.sub(r"\d", "", " ".join(notes)), re.sub(r"\d", "", lesson.CHORDS["piano"][name]))  # the F lies lower here: a shorter way for the hand
         for deck in guitar["cards"] + piano["cards"]:
             self.assertTrue(4 <= len(deck["tool"]["cards"]) <= 6 and len({c["back"] for c in deck["tool"]["cards"]}) == len(deck["tool"]["cards"]))
 
@@ -115,8 +115,18 @@ class Projects(unittest.TestCase):
                     game = chessrules.play(moves.split(), fen)
                     self.assertEqual([game["bad"], game["said"]], ["", moves.split()])
 
+    def test_the_puzzle_questions_are_true(self):
+        for fen, moves in (("7k/1q3ppp/8/3N4/8/8/5PPP/2R3K1 w - - 0 1", "Rc8+ Qxc8 Ne7 Qc1#"), ("5r1k/6p1/7N/8/2Q5/8/5PPP/6K1 w - - 0 1", "Qg8+ Rxg8 Nf7+ Kh7"), ("5r1k/6pp/7N/8/2Q5/8/5PPP/7K w - - 0 1", "Qg8+ Rxg8 Nf7#"), ("5r1k/p5pp/7N/8/2Q5/8/5PPP/6K1 w - - 0 1", "Qg8+ Rxg8 Nf7#"),
+                           *(("5r1k/1b3ppp/2N5/2R5/4Q3/8/5PPP/6K1 w - - 0 1", f"Qxh7+ Kxh7 Rh5+ {k}") for k in ("Kg8", "Kg6")), ("4kb1r/p2n1ppp/4q3/4p3/4P3/1Q2B3/PPP2PPP/2KR4 w k - 0 1", "Qb8+ Nxb8 Rd8+ Kxd8")):
+            game = chessrules.play(moves.split(), fen); self.assertEqual([game["bad"], game["said"]], ["", moves.split()])
+        self.assertEqual(len(projects.TACTIC_ASKS), sum(r[0] == "strong" for r in projects.TACTIC_ROWS))
+
+    def test_the_numbers_of_the_heat_lesson_are_true(self):
+        ways = lambda atoms, packets: math.comb(packets + atoms - 1, packets)
+        self.assertEqual((ways(3, 6), ways(3, 3) ** 2), (28, 100)); self.assertGreater(ways(30, 30) ** 2 / ways(30, 60), 15e9); self.assertEqual(600 / 300 - 600 / 400, 0.5)
+
     def test_a_made_up_position_is_caught(self):
-        facts = {"state": "project", "project": projects.PROJECTS[-1]}
+        facts = {"state": "project", "project": next(p for p in projects.PROJECTS if p.get("asks"))}
         tool = lambda fen: {"tool": {"type": "chess", "fen": fen, "line": []}}
         self.assertEqual(lesson.stranger(tool(projects.TACTIC_ROWS[-1][2]), facts), "")
         for step in (tool("4k3/8/8/8/8/8/8/4K2R w - - 0 1"), {"tool": {"type": "chess", "line": []}}):
@@ -124,7 +134,7 @@ class Projects(unittest.TestCase):
             self.assertEqual(lesson.stranger(step, {}), "")
 
     def test_a_forgotten_position_comes_back(self):
-        facts = {"state": "project", "project": projects.PROJECTS[-1]}
+        facts = {"state": "project", "project": next(p for p in projects.PROJECTS if p.get("asks"))}
         step = lambda moves: lesson.set_board({"tool": {"type": "chess", "line": [{"move": m, "why": "w"} for m in moves.split()]}}, facts)["tool"].get("fen")
         for row in (projects.TACTIC_ROWS[-1], projects.TACTIC_ROWS[-4], projects.mirrored(projects.TACTIC_ROWS[-4])):
             self.assertEqual(step(row[3]), row[2])

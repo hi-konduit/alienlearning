@@ -231,7 +231,7 @@ def settle(route, project=None, topic="", own=False):
     if project and project["parts"] and not own and route["level"] in project["stages"] and not any(b in said for b in project["but"]):
         parts, shows = project["parts"], project["show"] if style in ("hands", "visual") else project.get("cards", []) if style == "memorize" else []
     total = max(base, min(len(parts), project.get("most", MOST) if project else MOST, 5 if style == "memorize" else MOST))
-    return {**route, "stages": route["parts"], "total": total, "parts": parts if len(parts) > base else [], "shows": shows, "bare": bool(shows) and ("cube" in shows[0] or "tool" in shows[0] or style == "visual"), "asked": bool(shows) and ("check" in shows[0] or style == "memorize")}
+    return {**route, "stages": parts, "total": total, "parts": parts if len(parts) > base else [], "shows": shows, "bare": bool(shows) and ("cube" in shows[0] or "tool" in shows[0] or style == "visual"), "asked": bool(shows) and ("check" in shows[0] or style == "memorize")}
 
 
 # ---------- 2. real facts ----------
@@ -822,8 +822,24 @@ This step: @@stage@@.
              "creative": "The learner makes something real.\n", "knowledge": "Say what really happens and what causes it, one level below what everybody sees.\n"},
     "heat": "Right for sure: only heat flows, never cold. Fast particles of the hot thing hit slow ones of the cold thing and share their speed at random. There are far more ways to spread energy out than to gather it, so it practically never goes back.\n",
     "chess": "\"say\" is a puzzle: it names the idea to look for, never the move that solves it.\n",
-    "puzzle": "This is a puzzle for a strong player, who wants to find it alone. \"title\" is \"Puzzle {n}: White to move\". \"say\" only asks what White can win here. \"do\" tells them to set it up, find the whole line, and only then press Next move. \"title\", \"say\" and \"do\" never name the trick, a move, or a piece that is given up.\n",
 }
+
+
+PUZZLE = {"say": "White to move and win. Find the whole line in your head first.", "do": "Set it up on a board, or use the one here. Say every move out loud, with Black's best answers. Only then press Next move and compare."}
+FILLER = set("a an the my some of on for in to with and how why does do is it i want learn play fold make solve teach me basic basics easy simple first pop song songs beginner beginners paper origami rubik rubiks s cube method from start whole".split())
+
+
+def ready_route(topic, level, notes):
+    """The sorted wish, without the AI, when the topic is a project of projects.py and nothing else: Haiku needs up to 4 minutes to sort one. None: ask the AI."""
+    strong = level == "Quite a lot"
+    if len(notes) > 300 or notes and not strong or level not in ("Nothing yet", "A little bit", "Quite a lot"):
+        return None
+    for p in projects.PROJECTS:
+        r = {"kind": p["kinds"][0], "hobby": topic[:40], "level": "advanced" if strong else "beginner", "goal": topic, "named": "", "parts": p["parts"], "notes_are": "about_me" if notes else "none", "search": topic, "hello": ""}
+        if project_of({**r, "goal": ""}, topic) is p and r["level"] in p["stages"]:
+            known = {w for row in p["names"] for n in row for w in n.split()}
+            return r if all(w in known | FILLER for w in plain(topic)) and not any(f" {b} " in f" {' '.join(plain(topic))} " for b in p["but"]) else None
+    return None
 
 
 def small_route(topic, level, notes, learner, material):
@@ -832,7 +848,7 @@ def small_route(topic, level, notes, learner, material):
 
 def stage_facts(route, facts, i):
     """The facts of one step: of a list with one row for each stage only that row, of the checked positions only the one with the name of the stage."""
-    said, parts = facts_part(route, facts), route.get("parts") or []
+    said, parts = facts_part(route, facts), route.get("parts") or route.get("stages") or []
     if (facts or {}).get("state") != "project" or i >= len(parts):
         return said
     rows = said.split("\n")
@@ -847,14 +863,18 @@ def small_prompt(w, route, facts, had=()):
     stages = route.get("parts") or (route["stages"] if len(route.get("stages") or []) == n else [])
     before = "; ".join(f"{s['title']}: {s.get('say') or ' '.join(s.get('lines') or [])}"[:220] for s in had)
     about = " ".join(plain(f"{w['topic']} {route['goal']}"))
-    tip = SMALL["heat"] if kind == "knowledge" and re.search(r"\b(heat|thermodynamics|entropy)\b", about) else ""
-    chess = (SMALL["puzzle"].replace("{n}", str(i + 1)) if route["level"] == "advanced" else SMALL["chess"]) if (facts or {}).get("state") == "project" and '"fen": ' in facts["project"]["facts"] else ""
+    tip = SMALL["heat"] if kind == "knowledge" and (facts or {}).get("state") != "project" and re.search(r"\b(heat|thermodynamics|entropy)\b", about) else ""
+    chess = SMALL["chess"] if (facts or {}).get("state") == "project" and '"fen": ' in facts["project"]["facts"] else ""
     end = ', "can": ["3 things the learner can do now, each starts with a verb"]' + (RULES_FIELD if style == "hands" else "") if i + 1 == n else ""
     known = stage_facts(route, facts, i).strip()
     step = step_shape(kind, style, route.get("bare"), True).rsplit(" (every step", 1)[0].replace(", as a dare", "")  # it started every step with "Dare you:"
     if chess and (row := re.search(r'"fen": "([^"]+)", line: (.+?)\. Why', known)) and known.count('"fen": ') == 1:  # the position is copied here, not by the AI
         line = ", ".join(f'{{"move": "{m}", "why": "one short reason"}}' for m in row[2].split())
         step = re.sub(r'"tool": .*', lambda _: f'"tool": {{"type": "chess", "side": "white", "fen": "{row[1]}", "line": [{line}]}}}}', step, flags=re.S)
+        if route["level"] != "beginner":  # a strong player wants to find it alone, and the AI always tells the trick
+            for f, words in (("title", f"Puzzle {i + 1}: White to move"), ("say", PUZZLE["say"]), ("do", PUZZLE["do"])):
+                step = re.sub(rf'"{f}": "[^"]*"', lambda _: f'"{f}": "{words}"', step, count=1)
+            chess = "Copy the JSON below word for word and only fill in each \"why\".\n"
         known = f"Checked with a chess engine: {known} The page shows this position and plays its moves."
     return fill(SMALL["step"], n=i + 1, count=n, way=SMALL["way"][style], topic=w["topic"] or route["goal"], goal=route["goal"], stage=stages[i] if stages else "the start, with a first real result" if not i else "the end, where the goal is reached" if i + 1 == n else "the next thing they need for the goal",
                 before=(f"They had already, so do not repeat it: {before}\n" if before else "") + (f"They can already do: {'; '.join(route['knows'])}\n" if route["knows"] else "") + (f"Their own words: {w['notes'][:1000]}\n" if w["notes"] else ""),
