@@ -406,7 +406,7 @@ function makePages(P, win = {}) {
   function settle(route, project = null, topic = '', own = false) {
     const style = route.style || '', said = plain(`${topic} ${route.named} ${route.goal}`).join(' '), base = style ? L.STYLES[style].steps : 4;
     let parts = own ? [] : route.parts, shows = [];
-    if (project?.parts.length && !own && project.stages.includes(route.level) && !project.but.some(b => said.includes(b))) { ({ parts } = project); shows = ['hands', 'visual'].includes(style) ? project.show : style === 'memorize' ? project.cards || [] : []; }
+    if (project?.parts.length && !own && project.stages.includes(route.level) && !project.but.some(b => said.includes(b))) { ({ parts } = project); shows = (project.drawn || ['hands', 'visual']).includes(style) ? project.show : style === 'memorize' ? project.cards || [] : []; }
     const total = Math.max(base, Math.min(parts.length, project?.most ?? L.MOST, style === 'memorize' ? 5 : L.MOST));
     return { ...route, stages: parts, total, parts: parts.length > base ? parts : [], shows, bare: shows.length > 0 && ('cube' in shows[0] || 'tool' in shows[0] || style === 'visual'), asked: shows.length > 0 && ('check' in shows[0] || style === 'memorize') };
   }

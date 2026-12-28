@@ -89,7 +89,7 @@ class Projects(unittest.TestCase):
     def test_a_cube_step_shows_the_real_cube_and_nothing_else(self):
         for style in ("hands", "visual"):
             _, said, steps = run(style, "Roux first block", route=ROUX)
-            self.assertEqual([s["cube"] for s in steps], [x["cube"] for x in projects.PROJECTS[1]["show"]])
+            self.assertEqual([s["cube"] for s in steps], [x["cube"] for x in next(p for p in projects.PROJECTS if p["name"] == "Roux first block")["show"]])
             self.assertFalse(any("tool" in s or "moves" in s for s in steps))
             for s, x in zip(steps, projects.BLOCK_ASKS):  # the question comes from the table, with its right answer, whatever the AI wrote
                 mine = x["check"]
@@ -100,9 +100,29 @@ class Projects(unittest.TestCase):
         self.assertFalse(any("cube" in s for s in run("audio", "Roux first block", route=ROUX)[2]))
 
     def test_who_wants_a_piece_or_knows_it_gets_the_facts_but_not_the_whole_course(self):
-        for topic, more in (("Roux second block", {"goal": "Build the Roux second block"}), ("Roux first block", {"level": "advanced"})):
-            _, said, steps = run("hands", topic, route={**ROUX, **more})
-            self.assertEqual([len(steps), "The first block of the Roux" in said["lesson"][0] or "whole Roux method" in said["lesson"][0]], [3, True])
+        for level in ("beginner", "advanced"):
+            _, said, steps = run("hands", "Roux second block", route={**ROUX, "goal": "Build the Roux second block", "level": level})
+            self.assertEqual([len(steps), "whole Roux method, right" in said["lesson"][0]], [3, True])
+
+    def test_who_solves_already_gets_no_beginner_lesson(self):
+        """"Quite a lot" gave the lesson of the first day: hold the cube, this is Sune."""
+        for topic, name, n in (("Roux first block", "Faster Roux first block", 5), ("Roux method", "Faster Roux", 6), ("How a refrigerator works", "How a refrigerator works", 5), ("How does a fridge work?", "How a refrigerator works", 5), ("Why is a fridge cold", "How a refrigerator works", 5)):
+            route = lesson.ready_route(topic, "Quite a lot", "I know the basics")
+            p = lesson.project_of(route, topic); self.assertEqual((route["level"], p["name"], len(route["parts"])), ("advanced", name, n), topic)
+            new = lesson.project_of(lesson.ready_route(topic, "A little bit", ""), topic)
+            self.assertNotEqual(p["facts"], new["facts"])
+            self.assertNotRegex(p["facts"].lower(), "sune is|little r turns|m turns only|never makes cold|that hums|say how to hold it")
+        for topic, notes in (("How to fix a fridge that does not cool", ""), ("Roux second block", ""), ("Fridge magnets", "")):
+            self.assertIsNone(lesson.ready_route(topic, "Quite a lot", notes), topic)
+        _, said, steps = run("hands", "Roux first block", route={**ROUX, "level": "advanced"})
+        self.assertEqual([len(steps), projects.BLOCK_FAST in said["lesson"][0], projects.BLOCK in said["lesson"][0]], [5, True, False])
+        self.assertEqual([s["check"]["q"] for s in steps], [x["check"]["q"] for x in projects.BLOCK_FAST_ASKS])
+
+    def test_the_numbers_of_the_fridge_lesson_are_true(self):
+        bar = lambda kelvin: 10 ** (4.3281 - 1132.108 / (kelvin + 0.918))  # isobutane, the Antoine equation with the numbers of the NIST Chemistry WebBook
+        self.assertAlmostEqual(bar(273.15 - 12), 1.013, delta=0.02); self.assertAlmostEqual(bar(273.15 + 40), 5.3, delta=0.05); self.assertAlmostEqual(21300 / 58.12, 365, delta=3)
+        self.assertEqual([200 + 80, 200 / 80, 300 + 100, 300 / 100, 10 * 365], [280, 2.5, 400, 3, 3650]); self.assertEqual(round(3650 / 10 / 4.2), 87)
+        self.assertEqual([round(278 / 20), round(278 / 30), round(255 / (298 - 255))], [14, 9, 6])
 
     def test_the_same_word_in_another_hobby_is_no_project(self):
         self.assertIsNone(lesson.project_of(lesson.clean_route({"kind": "physical", "hobby": "cooking", "goal": "Make a roux"}), "roux"))

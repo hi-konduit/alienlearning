@@ -3,7 +3,7 @@
 Rules it keeps: a key only ever goes to the address it was saved for, no redirect is followed, http:// is only
 for this PC or the home network, link-local (cloud "metadata") addresses are refused, and nothing a provider
 says in an error reaches the page or the log."""
-import http.client, ipaddress, json, os, re, socket, ssl, threading, urllib.error, urllib.request
+import http.client, ipaddress, json, os, re, socket, ssl, threading, time, urllib.error, urllib.request
 from functools import partial
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
@@ -447,19 +447,19 @@ DEEPAI = {"missing": "DeepAI Code is not on this PC.", "signin": "DeepAI Code is
           "broken": "DeepAI Code stopped in the middle. Try again."}
 
 
-def deepai_live(model, messages, timeout, think):
+def deepai_live(model, messages, timeout, think, by=None):
     """chat_live for DeepAI Code. It is asked once more when nothing came yet: the program it talks to may just have closed."""
     if any(isinstance(m["content"], list) and any(x.get("type") != "text" for x in m["content"]) for m in messages):
         raise Oops("DeepAI Code can't look at pictures or files for me. Pick another AI in Settings for that.", 501)
     for again in (False, True):
         some = False
         try:
-            for piece in deepai.pieces(model, messages, timeout, think):
+            for piece in deepai.pieces(model, messages, timeout, think, by):
                 some = True
                 yield piece
             return
         except deepai.Failed as e:
-            if some or again or e.why not in ("broken", "tool"):
+            if some or again or e.why not in ("broken", "tool") or by and time.monotonic() > by:
                 raise Oops(DEEPAI[e.why]) from None
 
 
@@ -519,10 +519,10 @@ def chat_live(p, model, messages, think=False, tokens=9000, timeout=60):
         quirks[(p["base"], model)] = fixes
 
 
-def chat(p, model, messages, think=True, tokens=16000, timeout=110):
-    """One chat call. Gives (text of the answer, why it stopped)."""
+def chat(p, model, messages, think=True, tokens=16000, timeout=110, by=None):
+    """One chat call. Gives (text of the answer, why it stopped). by: only for DeepAI Code, the moment the answer has to be there."""
     if p["preset"] == "deepai":
-        return "".join(deepai_live(model, messages, timeout, think)), "stop"
+        return "".join(deepai_live(model, messages, timeout, think, by)), "stop"
     if p["where"] != "internet":
         timeout *= 3  # a model on a home computer loads and thinks slowly
     fixes = set(quirks.get((p["base"], model), ()))

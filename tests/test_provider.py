@@ -131,6 +131,63 @@ class DeepAI(Clean):
         self.mode("tool"); self.refused(server.ask, "read my files")
         self.assertEqual(provider.deepai.chats, [])
 
+    def test_a_silent_call_gets_a_second_one_beside_it(self):
+        """Now and then a new chat never says a word. The learner waited four minutes for it."""
+        d = provider.deepai
+        self.mode("ok"); self.pick(); d.chats.clear()
+        with mock.patch.multiple(d, SOON=0.4, SPARE=0.4):
+            for more in ({"soon": 20}, {}):
+                self.mode("slow", "ok"); d.chats.clear(); self.halted.clear()
+                begin = time.monotonic(); self.assertEqual(server.ask("hi", **more), {"ok": True}); self.assertLess(time.monotonic() - begin, 8)
+                self.assertEqual(len(self.calls()), 2)
+                for _ in range(100):
+                    if self.halted: break
+                    time.sleep(0.05)
+                self.assertEqual(len(self.halted), 1)  # the silent one is stopped, or it runs on for minutes
+            self.assertTrue(d.spares.acquire(blocking=False) and d.spares.acquire(blocking=False)); d.spares.release(); d.spares.release()
+
+    def test_a_learner_never_waits_longer_than_said(self):
+        self.mode("ok"); self.pick(); self.mode("slow"); provider.deepai.chats.clear()
+        with mock.patch.multiple(provider.deepai, SOON=0.5):
+            begin = time.monotonic()
+            with self.assertRaises(server.Oops) as e: server.ask("hi", soon=2)
+        self.assertIn("too long", str(e.exception)); self.assertLess(time.monotonic() - begin, 4); self.assertLessEqual(len(self.calls()), 3)
+        for _ in range(100):
+            if len(self.halted) == len(self.calls()): break
+            time.sleep(0.05)
+        self.assertEqual(len(self.halted), len(self.calls()))  # nothing runs on
+
+    def test_a_broken_answer_is_asked_again_once(self):
+        for said, good in ((['{"say": "Hel', '{"say": "Hello."}'], True), (["No JSON", "No JSON", '{"say": "x"}'], False)):
+            with mock.patch.object(provider, "active", return_value={**provider.active(), "preset": "deepai", "model": "m"}), mock.patch.object(provider, "ready", return_value=True), mock.patch.object(provider, "chat", side_effect=[(s, "stop") for s in said]) as chat:
+                if good: self.assertEqual(server.ask("q", soon=100), {"say": "Hello."})
+                else: self.assertRaises(server.Oops, server.ask, "q", soon=100)
+            self.assertEqual(chat.call_count, 2); self.assertIn("by", chat.call_args.kwargs)
+
+    def test_an_answer_with_wrong_notes_or_without_words_never_reaches_the_learner(self):
+        q = {"question": "What notes are in a C major chord?", "step": {"title": "Piano chords"}}
+        wrong, right = "The C major chord is C, D and E. Play it!", "The C major chord is C, E and G. Play it!"
+        for said, want in (([right], right), ([wrong, right], right), ([wrong, wrong], right), (["", right], right), ([q["question"], right], right), (["na " * 20, right], right)):
+            with mock.patch.object(server, "ask", side_effect=[{"say": s} for s in said]) as ask:
+                self.assertEqual(server.answer(q)["say"], want)
+            self.assertEqual(ask.call_count, len(said)); self.assertIn("C = C E G", ask.call_args.args[0])
+        with mock.patch.object(server, "ask", side_effect=[{"say": wrong}, server.Oops("slow")]):
+            self.assertEqual(server.answer(q)["say"], right)  # the second call failed: the first answer, put right
+        step = server.clean_step({"title": "The C chord", "say": wrong, "do": wrong, "tool": {"type": "piano", "notes": ["C4", "E4", "G4"], "how": "together"}}, "hands", later=True)
+        self.assertEqual([step["say"], step["do"]], [right, right])
+        with mock.patch.object(server, "ask", return_value={"say": q["question"]}):
+            self.assertRaises(server.Oops, server.answer, q)
+
+    def test_chords_by_the_rules(self):
+        import chordrules as c, lesson
+        for name, row in lesson.CHORDS["piano"].items():
+            m = re.fullmatch(r"([A-G][#b]?)(.*)", name); self.assertEqual(c.notes(m[1], m[2]), [n[:-1] for n in row.split()], name)
+        for bad, good in (("C major = C, D, E.", "C major = C, E and G."), ("The notes C, D and E make the C chord.", "The notes C, E and G make the C chord."), ("An A minor chord has A, B, C.", "An A minor chord has A, C and E."), ("D major is D-F-A.", "D major is D, F# and A."), ("The G7 chord uses G B D E.", "The G7 chord uses G, B, D and F.")):
+            self.assertEqual(c.right(bad), good)
+        for fine in ("The C chord is C, E and G.", "C major is E, G and C upside down.", "The C chord is not C, D and E.", "The C major scale is C, D, E, F, G, A, B.", "The guitar strings are E, A, D, G, B, E for a C chord.", "Play the C chord, then the notes G, A, B.", "The chords are C, F and G in C major.", "A chord has three notes: C, E, G.", "C7 is C, E and Bb.", "Bb major is Bb, D and F.", "Db major is C#, F and G#.", "I like cats.", None):
+            self.assertEqual(c.right(fine), fine)
+        self.assertEqual(c.facts("How do I tie a knot in C?"), ""); self.assertIn("F#m = F# A C#", c.facts("the F#m chord"))
+
     def test_it_gets_no_number_of_words_to_count(self):
         for said, now in (("the goal, at most 8 words, no more", "the goal, a few words, no more"), ("says out loud, 20 to 45 words, now", "says out loud, two short sentences, now"), ("max 160 letters", "one short sentence"),
                           ("At least 5 words", "At least 5 words"), ("learn 500 words", "learn 500 words"), ("8 steps", "8 steps")):

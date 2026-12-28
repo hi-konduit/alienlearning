@@ -120,3 +120,48 @@ test('the words a student reads show R\' and never say "tick" without explaining
   assert(/F'.*“tick”.*anticlockwise as you look at that side/.test(tick[0]), tick[0]);
   assert(/M' \(M with a tick mark\)/.test(tick[1]));
 });
+test('what projects.py tells a strong Roux solver is true', () => {
+  const rows = JSON.parse(require('child_process').execFileSync('python3', ['-c', 'import json,projects;print(json.dumps([p for p in projects.PROJECTS if "Roux" in p["name"]]))'], { cwd: require('path').join(__dirname, '..') }));
+  const by = n => rows.find(r => r.name === n), FACES = ['R', 'L', 'U', 'D', 'F', 'B', 'M', 'r'];
+  for (const r of rows) for (const { cube: c } of r.show) if (c.alg) assert(kept(C.run(C.run(S, C.invert(c.alg)), c.alg), c.keep), c.alg);
+  const same = (a, part) => { const n = C.run(S, a); return S.filter(part).every(h => { const k = n.find(k => k.home === h.home); return k.p.join() === h.p.join() && k.n.join() === h.n.join(); }); };
+  const safe = part => FACES.filter(m => same(m, part)).join(' ');
+  assert.equal(safe(C.KEEP.spineL), 'R U F B M r');
+  assert.equal(safe(C.KEEP.backL), 'R U F M r');
+  assert.equal(safe(s => { const p = C.home(s); return p[0] === -1 && p[1] < 1 && p[2] > -1; }), 'R U B M r');   // the front pair first
+  assert.equal(safe(C.KEEP.left), 'R U M r');
+  assert.equal(safe(C.KEEP.blocks), 'U M');
+  // The two rows of turns for the corners: which way yellow looks before, and that all four are up after. The blocks stay.
+  const tops = s => [[-1, 1, 1], [1, 1, 1], [1, 1, -1], [-1, 1, -1]].map(p => { const k = s.find(k => k.c === 'Y' && k.p.join() === p.join()); return k ? { '0,1,0': 'up', '0,0,1': 'front', '0,0,-1': 'back', '-1,0,0': 'left', '1,0,0': 'right' }[k.n.join()] : ''; }).join(' ');
+  const T1 = "R U R' U' R' F R F'", U1 = "F R U R' U' F'", SUNE = "R U R' U R U2 R'";
+  for (const a of [T1, U1]) { assert(by('Faster Roux').facts.includes(a)); assert(same(a, C.KEEP.blocks)); }
+  assert.equal(tops(C.run(S, C.invert(T1))), 'front up up back');
+  assert.equal(tops(C.run(S, C.invert(U1))), 'left up up left');
+  assert.notEqual(tops(C.run(C.run(S, C.invert(U1)), SUNE)), 'up up up up');
+  // Every "do" that is played on a solved cube: what it breaks and what brings it back.
+  assert(kept(C.run(S, 'F'), 'backL') && !kept(C.run(S, 'F'), 'left') && kept(C.run(S, "F F'"), 'all'));
+  assert(C.run(S, 'F').filter(k => k.p.join() === '0,1,1').map(k => C.home(k).join()).every(h => h === '-1,0,1'));   // the red-green edge lies right above the green centre
+  for (const r of rows.filter(r => r.name.startsWith('Faster'))) for (const { cube: c } of r.show) if (c.alg) assert(!kept(C.run(S, C.invert(c.alg)), c.keep), `${c.alg} does nothing`);
+  assert.equal(C.invert("F R U R' U' F'"), "F U R U' R' F'");   // so the case it shows is the one with yellow twice to the left, see above
+  assert(kept(C.run(S, "M' U' M M' U M"), 'all') && kept(C.run(S, "U2 M' U2 M M' U2 M U2"), 'all'));
+  assert.equal(C.invert("M' U M"), "M' U' M");
+  // All 27 ways the yellow corners can lie, and how many times Sune each needs when it is held as the beginner lesson says.
+  const seen = new Map([[tops(S), S]]), todo = [S], need = {};
+  while (todo.length) { const s = todo.pop(); for (const m of ['U', SUNE]) { const n = C.run(s, m); if (!seen.has(tops(n))) { seen.set(tops(n), n); todo.push(n); } } }
+  assert.equal(seen.size, 27);
+  for (let s of seen.values()) {
+    let n = 0;
+    for (let up; (up = tops(s).split(' ').filter(x => x === 'up').length) < 4; n++) s = C.run(['', 'U', 'U2', "U'"].map(a => C.run(s, a)).find(t => tops(t).split(' ')[0] === { 0: 'left', 1: 'up', 2: 'front' }[up]), SUNE);
+    need[n] = (need[n] || 0) + 1;
+  }
+  assert.deepEqual(need, { 0: 1, 1: 4, 2: 10, 3: 12 });
+  // The flipped edges, the red-yellow and orange-yellow ones and the last four, out of the tables that tools/make_tables.js proved.
+  const long = a => a ? C.parse(a).length : 0, count = k => k ? k.split(',').length : 0, flips = {};
+  for (const [k, a] of Object.entries(T.flip)) (flips[count(k)] ||= []).push(long(a));
+  assert.deepEqual(Object.keys(flips), ['0', '2', '4', '6']);   // never odd
+  assert.deepEqual([Math.min(...flips[2]), Math.max(...flips[2])], [7, 8]);
+  assert.deepEqual([T.flip['UR,UB,UL,DB'], T.flip['UF,UR,UL,DF']], ['M U M', "M' U M"]);   // good one in front, bad one below at the back; and the other way round
+  assert.equal(Math.max(...Object.values(T.sides).map(long)), 5);
+  assert.equal(Math.max(...Object.values(T.middle).map(long)), 8);
+  assert(Object.values(T.middle).every(a => !a || a.split(' ').every(m => /^(M['2]?|U2)$/.test(m))) && Object.values(T.middle).includes('M2'));
+});

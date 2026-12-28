@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import alien_voice, coach, drawing, lesson, provider
+import alien_voice, chordrules, coach, drawing, lesson, provider
 from provider import API, CONFIG, KEY_FILE, MODEL, Oops, pictures, read_key, save_key
 
 ROOT = Path(__file__).resolve().parent
@@ -57,16 +57,18 @@ def next_midnight():
     return datetime(day.year, day.month, day.day, tzinfo=timezone.utc).isoformat()
 
 
-def ask(content, *, think=True, key=None, tokens=16000, timeout=110, prov=None, job=None, coach=COACH):
-    """One call to the AI in use (provider.py). Returns the parsed JSON object. key: a Hack Club key to try. job: "artist" or "eyes" for drawings, "checker" for the facts of a lesson: another model finds what the writer believes."""
+def ask(content, *, think=True, key=None, tokens=16000, timeout=110, prov=None, job=None, coach=COACH, soon=0):
+    """One call to the AI in use (provider.py). Returns the parsed JSON object. key: a Hack Club key to try. job: "artist" or "eyes" for drawings, "checker" for the facts of a lesson: another model finds what the writer believes.
+    soon: the seconds in which DeepAI Code has to answer, all tries together."""
     p = prov or (provider.hackclub(key) if key else provider.active())
     if not provider.ready(p):
         raise Oops("I need your Hack Club key first. Open Settings and paste it in.", 401)
     seeing = isinstance(content, list) and any(x.get("type") != "text" for x in content)
+    by = {"by": time.monotonic() + soon} if soon else {}
+    chat = lambda: provider.chat(p, p.get(job or "") or p["vision" if seeing else "model"], [{"role": "system", "content": coach}, {"role": "user", "content": content}], think, tokens, timeout, **by)
     for wait in (2, 5, 0):
         try:
-            text, why = provider.chat(p, p.get(job or "") or p["vision" if seeing else "model"],
-                                      [{"role": "system", "content": coach}, {"role": "user", "content": content}], think, tokens, timeout)
+            text, why = chat()
             break
         except Oops as e:
             if e.code != 402 or p["preset"] != "hackclub":
@@ -78,6 +80,11 @@ def ask(content, *, think=True, key=None, tokens=16000, timeout=110, prov=None, 
     try:
         return provider.parse(text)
     except ValueError:
+        if p["preset"] == "deepai" and not (soon and time.monotonic() > by["by"] - 15):  # now and then it stops in the middle or writes plain words: free to ask again
+            try:
+                return provider.parse(chat()[0])
+            except ValueError:
+                pass
         print("unreadable answer:", len(text), "letters, stopped:", why, file=sys.stderr, flush=True)
         raise Oops("My brain scrambled that answer. Try again.")
 
@@ -208,9 +215,9 @@ SAY = {"hands": 300, "visual": 240, "memorize": 300}
 def clean_styled(s, style, show, later=False):
     have, out = lesson.STYLES[style]["fields"], {"title": headline(s["title"])}
     if "say" in have:
-        out["say"] = whole(s["say"], SAY[style])
+        out["say"] = chordrules.right(whole(re.sub(r"^Alien says:\s*", "", words(s["say"], 5000)), SAY[style]))
     if "do" in have:
-        out["do"] = words(s["do"], 600)
+        out["do"] = chordrules.right(words(s["do"], 600))
     if "lines" in have:
         lines = [words(x, 320) for x in s["lines"] if x != ""] if isinstance(s["lines"], list) else []
         if not 3 <= len(lines) <= 12:
@@ -688,7 +695,7 @@ Make the picture that teaches this step to someone who has never seen it. "draw"
 
 def light(b):
     """How DeepAI Code gets a question about one step: no thinking, few rules, or it thinks for minutes. All others get what they always got."""
-    return {"think": False, "coach": lesson.SMALL["coach"]} if provider.active()["preset"] == "deepai" else {}
+    return {"think": False, "coach": lesson.SMALL["coach"], "soon": 100} if provider.active()["preset"] == "deepai" else {}
 
 
 def cube_rule(b):
@@ -703,15 +710,43 @@ def answer(b):
         truth = lesson.board(b.get("step") or {})[1]  # where every piece stands, worked out by the rules and not by the AI
     except (AttributeError, KeyError, TypeError, ValueError, IndexError):
         truth = ""
-    d = ask(f"""{context(b)}
-{f"The board of this step. The rules of chess, by a computer, so this is true: {truth}" if truth else ""}
+    chords = chordrules.facts(f"{context(b)}\n{q}")
+    prompt = f"""{context(b)}
+{f"The board of this step. The rules of chess, by a computer, so this is true: {truth}" if truth else ""}{chords}
 The learner is on this step and asks: {q}
 Answer the actual question first, then give one tiny thing to try. At most 70 words. {cube_rule(b)}
-If you do not know, say so. JSON: {{"say": "..."}}""", **light(b))
-    try:
-        return {"say": words(d["say"])}
-    except (KeyError, ValueError):
+If you do not know, say so. JSON: {{"say": "..."}}"""
+    begin, say = time.monotonic(), ""
+    for again in (False, True):
+        try:
+            say = words(ask(prompt, **{**light(b), **({"soon": 100 - int(time.monotonic() - begin)} if again and light(b) else {})})["say"])
+            bad = hollow(say, q) or ("it gives a chord wrong notes" if chordrules.right(say) != say else "")
+        except (KeyError, TypeError, ValueError):
+            say, bad = "", "it had no answer in \"say\""
+        except Oops:
+            if not say:
+                raise
+            break  # the first answer only had a wrong chord, and that is put right below
+        if not bad:
+            return {"say": say}
+        if again or time.monotonic() - begin > 40:
+            break
+        prompt += f"\nAn earlier try was no good: {bad}. Do better."
+    if hollow(say, q):
         raise Oops("My brain scrambled that answer. Try again.")
+    return {"say": chordrules.right(say)}
+
+
+def hollow(say, q):
+    """Why these words are no answer, or ""."""
+    said = re.findall(r"\w+", say.lower())
+    if not said:
+        return "it was empty"
+    if said == re.findall(r"\w+", q.lower()):
+        return "it only said the question again"
+    if len(said) >= 12 and len(set(said)) < len(said) / 4:
+        return "it said the same words again and again"
+    return ""
 
 
 def fix(b):

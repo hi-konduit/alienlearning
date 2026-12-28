@@ -229,7 +229,7 @@ def settle(route, project=None, topic="", own=False):
     style, said = route.get("style", ""), " ".join(plain(f"{topic} {route['named']} {route['goal']}"))
     base, parts, shows = STYLES[style]["steps"] if style else 4, [] if own else route["parts"], []
     if project and project["parts"] and not own and route["level"] in project["stages"] and not any(b in said for b in project["but"]):
-        parts, shows = project["parts"], project["show"] if style in ("hands", "visual") else project.get("cards", []) if style == "memorize" else []
+        parts, shows = project["parts"], project["show"] if style in project.get("drawn", ("hands", "visual")) else project.get("cards", []) if style == "memorize" else []
     total = max(base, min(len(parts), project.get("most", MOST) if project else MOST, 5 if style == "memorize" else MOST))
     return {**route, "stages": parts, "total": total, "parts": parts if len(parts) > base else [], "shows": shows, "bare": bool(shows) and ("cube" in shows[0] or "tool" in shows[0] or style == "visual"), "asked": bool(shows) and ("check" in shows[0] or style == "memorize")}
 

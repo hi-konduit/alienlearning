@@ -2,7 +2,7 @@
 
 names: the topic is meant when every phrase of one row is in the learner's words. kinds: the same word can mean something else (a roux is also a sauce). levels: who gets this row (no levels: everybody).
 whole: the row is only for the general wish: with a named song or one of the words in "but" it is not used at all. cards: the ready cards for the memorize style.
-but: with one of these words they want only a piece of it, so the AI picks the stages. most: the most steps, when there are only so many checked positions.
+but: with one of these words they want only a piece of it, so the AI picks the stages. drawn: the styles that get the pictures of "show" (without it: hands and visual). most: the most steps, when there are only so many checked positions.
 parts: the stages, one step each, for a learner of one of the levels in "stages". show: what the page itself draws for each stage.
 The cube moves are the ones of app/roux.js, which tests/cube.test.js proves. The chess rows were checked with tools/tactics_check.mjs."""
 
@@ -158,6 +158,38 @@ PIANO = """Piano chords for a pop song, stage by stage, right for sure. Right ha
 4. F: F, A and C, thumb on the F below middle C, two white keys left of the A.
 5. The loop: C, G, Am, F, four slow beats on each, then again from C. Many pop songs use it. Nothing new to learn: only the changes.
 """
+# For somebody who already solves with Roux. Every turn, count and question here is proven with the app's own cube in tests/cube.test.js.
+STRONG = """Yellow is on top, green in front, red on the left, orange on the right, blue behind and white below. The learner solves the cube with Roux already. So never say what a block or a move letter is or how to hold the cube, and leave out praise for easy things. The page draws the cube for each step itself, so do not write "moves". Use only the turns and numbers written here. The learner has a cube in hand: every "do" is done with that cube and nothing else, no coins, cards or other things in its place."""
+BLOCK_FAST = """A faster first block in the Roux method, right for sure. """ + STRONG + """
+1. Before the first turn, find all five pieces: the red-white, red-blue and red-green edges and the white-red-blue and white-red-green corners. Plan the red-white edge and the back pair as one line of turns, then close your eyes and do it. While it runs, follow the front pair in your head. Do: mix the cube, plan those three pieces, do them without looking, then open your eyes and point at the front pair.
+2. Once the red-white edge stands, R, r, M, U, F and B can never move it. Only L and D do. So make the back pair with those six and touch L only to put the pair in. Do: mix, build the red-white edge, then the back pair, and turn D not once.
+3. Once the back pair stands too, five turns are still free: R, r, M, U and F leave the finished part alone, B does not. When the front pair lies on top at the front left, with red-green right above the green centre, one single F' puts it in, where most people use L. Do: on a finished block do F, look how the front pair lies on top, then bring it home with F'.
+4. You may also build the front pair first. Then it is the other way round: B stays free and F is gone. Look which pair is nearly together after the mix, and start with that one. Do: mix five times, and each time only say which pair is nearer together and which turn stays free for the other one.
+5. Practice: five mixes, no clock. For each one look as long as you like, say the whole block out loud, then do it without looking. Do exactly that with the cube, and write down how many turns it took and which piece you lost.
+"""
+ROUX_FAST = """Getting faster with the whole Roux method, right for sure. """ + STRONG + """
+1. First block: in the look before the first turn, plan the red-white edge and the back pair, and know where the front pair will be when they stand. A stop between the pairs costs more time than a few extra turns. Do: three mixes, build only the first block, and never stop between the pairs, even if you must turn slowly.
+2. Second block: only R, r, M and U leave the first block alone, so the hands never have to move. While one pair goes in, the eyes already look for the next. After both blocks only M and U are free. Do: build a second block slowly and say where the next pair is before the first one is in.
+3. Corners: one look, one row of turns, in place of up to three times Sune. Of the 27 ways the yellow corners can lie, only 4 need one Sune, 10 need two and 12 need three. Two yellow tops side by side on the right: when the two left corners show yellow to the front and to the back, do R U R' U' R' F R F'. When both show yellow to the left, do F R U R' U' F'. Both leave the blocks alone. After that the corners still have to be put in order. Do: on a solved cube do F U R U' R' F'. Now both left corners show yellow to the left. Solve it with F R U R' U' F'.
+4. Flipped edges: count them while the last corner turns run. The number is always even. The best case is the arrow: three flipped on top and one flipped below, with the good top edge on the other side from the flipped one below. Good one at the front, flipped one below at the back: M U M. Good one at the back, flipped one below at the front: M' U M. Three turns fix all four. Two flipped ones cost 7 or 8 turns with M and U, so look at the edges before you decide. Do: on a solved cube do M' U' M, find the arrow, then fix it with M' U M.
+5. The red-yellow and orange-yellow edges: from any place they are home in at most 5 turns. While you do it, watch the other four edges. Do: solve up to this point five times and say where the white edges are before you turn the top home.
+6. The last four edges: always M, M' or M2 with U2 between, never a single U. No case needs more than 8 turns. Look which case it is before the first turn, then do it without a stop. Do: on a solved cube do U2 M' U2 M, look at the edges, then solve them with M' U2 M U2.
+"""
+FRIDGE_NEW = """How a refrigerator works, stage by stage, right for sure. A refrigerator never makes cold and cold never moves: only heat moves. The page draws the picture of each step itself.
+1. A refrigerator is a heat mover. It takes heat out of the food and the air inside and lets it go in the kitchen. The food gets cold because heat leaves it.
+2. A liquid that evaporates takes heat from what it touches: that is why wet skin feels cold. In the pipes of the cold part a special liquid, the refrigerant, evaporates at a very low temperature. It takes the heat for that from inside the refrigerator.
+3. The compressor is the pump that hums. It sucks the gas in and squeezes it. Squeezed gas gets hot, hotter than the kitchen. That is the trick: now the heat can flow out into the kitchen by itself.
+4. The hot gas goes through long pipes at the back or in the side walls. There it gives its heat to the kitchen air and turns back into a liquid. That is why those places feel warm.
+5. Then the liquid goes through a very thin tube. Behind it the pressure is low, so a part of the liquid evaporates at once and all of it gets very cold. Now it can take in heat again.
+6. So it goes round and round: evaporate inside, squeeze, let the heat go outside, thin tube. The kitchen gets all the heat from the food plus all the electricity that the compressor uses.
+"""
+FRIDGE = """How a refrigerator works, for somebody who knows what heat, pressure and evaporation are, stage by stage, right for sure. Only heat moves, never cold. The page draws the picture of each step itself.
+1. The boiling point depends on the pressure. Isobutane, the usual refrigerant in a home, boils at about -12 degrees C at normal air pressure, and at about 40 degrees C when the pressure is about 5.3 bar. So one and the same stuff can boil inside a cold box and condense in a warm kitchen. The pressure decides which one it does. Do: take a cold can out of the refrigerator and put it in warm air. Water from the air condenses on the metal, the same change that isobutane makes in the warm pipes. No stove and no hot water.
+2. The heat moves with the change from liquid to gas, not with warming up. One gram of isobutane takes in about 365 joules when it evaporates. One gram of water that warms up by one degree takes only 4.2. So a small flow carries a lot of heat, and it stays at nearly the same temperature while it does. Do: put one drop of water on the back of your hand and blow on it. The drop takes heat from the skin while it evaporates, so the skin feels cold.
+3. Compressor and throttle keep up two pressures. The compressor puts in work and lifts the gas to the high pressure, hotter than the kitchen, so it condenses there. The throttle, a thin tube, lets the pressure fall without taking out heat or work: a part of the liquid evaporates, takes the heat for that from the rest, and the whole mix drops to about -20 degrees C. Do: while your refrigerator hums, feel its outside walls and then the back wall inside. A warm patch outside is the high pressure side, the cold wall inside is the low pressure side.
+4. The energy has to add up: heat given to the kitchen = heat taken from inside + work of the compressor. With 200 joules from inside and 80 joules of work, 280 joules go into the kitchen. Heat taken out divided by work is the COP, here 200 / 80 = 2.5. A COP above 1 breaks no law, because the heat is moved and not made. Do: put 10 coins down for the heat from inside and 4 more for the work, that is a COP of 2.5, then count what the kitchen gets: 14.
+5. The second law sets the limit: the best possible COP is the cold temperature divided by the difference, both in kelvin. 5 degrees C inside and 25 degrees C in the kitchen: 278 / 20, about 14. In a kitchen of 35 degrees C: 278 / 30, about 9. Real ones stay far below that, because heat only flows into and out of the pipes when there is a gap in temperature. Do: work out the limit for a kitchen of 30 degrees C on paper: 278 / 25, about 11.
+"""
 GUITAR_ASKS = [
     ask("Em sounds dull on one string. What do you try first?", "Press closer to the fret, with the fingertip", "Near the metal fret a light press is enough, and the tip leaves the other strings free.",
         ("Lay the finger down flat", "A flat finger touches the strings beside it."), ("Move the finger to the next fret", "That is another note."), ("Strum harder", "A string that is not pressed well stays dull.")),
@@ -212,6 +244,60 @@ HEAT_ASKS = [
 ]
 
 
+BLOCK_FAST_ASKS = [
+    ask("You planned the red-white edge and the back pair. Which two pieces do you follow in your head while you turn?", "The red-green edge and the white-red-green corner", "They are the front pair, the only part of the block that is still missing.",
+        ("The red-blue edge and the white-red-blue corner", "That is the back pair, already in your plan."), ("The orange-white and orange-green edges", "They belong to the second block."), ("The four yellow corners", "They come after both blocks.")),
+    ask("Only the red-white edge stands. Your back pair needs a B turn. Is that fine?", "Yes, B does not touch that edge", "The edge sits between the front and the back, so only L and D can move it.",
+        ("No, B takes the edge away", "B turns the blue side. The edge is not on it."), ("Only as B2", "Look which pieces the blue side holds."), ("Only after an L turn", "L would move the edge itself.")),
+    ask("The red-white edge and the back pair stand. Which turn breaks them?", "B", "The back pair sits on the blue side, so B carries it away.",
+        ("F", "The green side holds only the place of the front pair."), ("r", "It turns the right side and the middle slice."), ("M", "The middle slice is beside the block, not in it.")),
+    ask("You built the front pair first. Which turn is still free for the back pair?", "B", "The front pair and the red-white edge are not on the blue side.",
+        ("F", "The front pair sits on the green side."), ("L", "It turns the whole left side, with all you have."), ("D", "It turns the red-white edge away.")),
+    ask("In four of five mixes you lose the front pair while you turn. What do you train?", "Follow that pair in slow turns, with no clock", "You lose it with your eyes, not with your hands.",
+        ("Turn faster", "Then there is even less time to see it."), ("Plan only the red-white edge", "That makes the plan shorter, and the pair is lost sooner."), ("Learn more turns for the corners", "That is a later part of the solve.")),
+]
+ROUX_FAST_ASKS = [
+    ask("Your red-white edge and back pair take 8 turns, then you stop for 2 seconds. What do you change first?", "Know where the front pair is before you turn", "The stop comes from searching. A plan takes it away.",
+        ("Do the 8 turns faster", "The stop stays just as long."), ("Skip the look before the solve", "Then you have to search even more."), ("Build the orange side first", "The search for the next pair stays.")),
+    ask("Both blocks stand. Which turns leave both alone?", "Only M and U", "The middle slice and the top hold no piece of a block.",
+        ("R and U", "R turns the second block."), ("r and M", "r takes the right side along."), ("F and U", "F takes the front of both blocks along.")),
+    ask("Two yellow tops lie on the right. Both left corners show yellow to the left. What do you do?", "F R U R' U' F'", "Yellow twice to the left is the case for this one. All four corners turn up at once.",
+        ("R U R' U' R' F R F'", "That one is for yellow to the front and to the back."), ("R U R' U R U2 R'", "That is Sune. It does not finish this case in one go."), ("M U M", "It moves no corner at all.")),
+    ask("You count 3 flipped edges among the last six. What does that tell you?", "You counted wrong", "Turns always flip an even number, so 3 can not happen on a cube that was put together right.",
+        ("It is the arrow, do M U M", "The arrow has four: three on top and one below."), ("Do U and count again", "U flips no edge, so the number stays the same."), ("The corners are wrong", "Corners do not change this count.")),
+    ask("All edges are good. Red-yellow and orange-yellow are both below, one in front and one behind. What brings them up?", "M2", "M2 takes both to the top and keeps all edges good. One turn of U then brings them home.",
+        ("M", "A single M leaves one of them below."), ("U2", "It turns only the top, and they are below."), ("M'", "A single M' leaves one of them below.")),
+    ask("Only the last four edges are left. Which turn do you never need?", "A single U", "It would take the red-yellow and orange-yellow edges out of their places. U2 between M turns is enough.",
+        ("U2", "It stands between the M turns in most cases."), ("M'", "Many cases need it."), ("M2", "One case is even M2 alone.")),
+]
+FRIDGE_NEW_ASKS = [
+    ask("You put warm soup in the refrigerator. What happens to its heat?", "It ends up in the kitchen", "The refrigerator carries it from the inside to the outside.",
+        ("The cold destroys it", "Heat does not vanish. It goes somewhere."), ("It stays inside for ever", "Then the inside would get warmer and warmer."), ("It turns into cold", "There is no such stuff as cold.")),
+    ask("You put a drop of hand gel on your skin. It dries and feels cold. Why?", "It takes heat from your skin", "It evaporates, and it needs heat for that.",
+        ("It brings cold into your skin", "Only heat moves."), ("It was in a refrigerator", "It feels cold at room temperature too."), ("It keeps the air away", "Then it would not dry.")),
+    ask("The compressor breaks. The light still works. What happens to the food?", "It slowly gets as warm as the kitchen", "Nothing carries the heat out any more, and a little always leaks in.",
+        ("It stays cold", "Heat always leaks in through the walls."), ("It freezes", "For that even more heat would have to leave."), ("It gets hotter than the kitchen", "Heat stops flowing in when both are equally warm.")),
+    ask("Somebody builds a refrigerator into a tight cupboard, with no air at the back. What happens?", "It cools worse and runs longer", "The pipes can not get rid of their heat.",
+        ("It cools better", "The heat has nowhere to go."), ("Nothing changes", "The kitchen air has to carry the heat away."), ("It needs less electricity", "It has to work harder.")),
+    ask("What if the thin tube were as wide as all the other pipes?", "The pressure would not drop, so it would not get cold", "The liquid only gets that cold when the pressure falls.",
+        ("It would cool twice as well", "More flow does not help without the drop."), ("The liquid would turn into ice", "It would stay a warm liquid."), ("The compressor could be left out", "Something still has to push the stuff round.")),
+    ask("It is hot. You leave the refrigerator door open to cool the kitchen. What happens in the end?", "The kitchen gets warmer", "All heat from inside comes out at the back, plus the electricity.",
+        ("The kitchen gets colder", "The heat only goes round in the same room."), ("Nothing changes", "Think of the electricity that goes in."), ("Only the floor gets warmer", "The heat spreads in the whole kitchen.")),
+]
+FRIDGE_ASKS = [
+    ask("The pressure in the cold pipes goes up a little. What happens to the temperature at which the isobutane boils there?", "It goes up", "More pressure means a higher boiling point. So the pipes get less cold.",
+        ("It goes down", "Compare -12 degrees at normal pressure with 40 degrees at 5.3 bar."), ("It stays the same", "Only at a fixed pressure is the boiling point fixed."), ("It no longer boils", "It does, only at another temperature.")),
+    ask("About how much heat do 10 grams of isobutane take in when they evaporate?", "3650 joules", "10 times 365. The same heat would warm 10 grams of water by about 87 degrees.",
+        ("365 joules", "That is for one gram."), ("42 joules", "That warms 10 grams of water by one degree."), ("36.5 joules", "Multiply by the grams, do not divide.")),
+    ask("The liquid gets cold behind the throttle, but gives no heat to anything outside. Where does the heat go?", "Into the part that evaporates", "That part needs heat to become gas and takes it from the rest.",
+        ("Into the compressor", "That one sits at another place in the loop."), ("It is destroyed", "The energy has to add up."), ("Into the food", "The food gives heat to the pipes, later in the loop.")),
+    ask("A refrigerator takes 300 joules from the food and uses 100 joules of work. What goes into the kitchen, and what is the COP?", "400 joules, COP 3", "300 + 100 = 400, and 300 / 100 = 3.",
+        ("300 joules, COP 3", "The work ends up in the kitchen too."), ("200 joules, COP 2", "The work is added, not taken away."), ("400 joules, COP 4", "The COP counts the heat taken from inside.")),
+    ask("A freezer keeps -18 degrees C (255 K) in a kitchen of 25 degrees C (298 K). What is its best possible COP?", "About 6", "255 / (298 - 255) = 255 / 43, about 5.9. Colder inside means a lower limit.",
+        ("About 14", "That is the limit for 5 degrees inside."), ("About 0.7", "Use kelvin above the line and below it."), ("There is no limit", "The second law sets one.")),
+]
+
+
 def cards(*rows):
     return {"tool": {"type": "flash", "cards": [dict(zip(("front", "back", "trick"), r)) for r in rows]}}
 
@@ -255,10 +341,39 @@ def asked(shows, asks):
     return [{**s, **a} for s, a in zip(shows, asks)]
 
 
+def diagram(layout, things, *flows):
+    """things: (id, emoji, name, what it does). flows: (from, to, words)."""
+    return {"tool": {"type": "diagram", "layout": layout, "things": [dict(zip(("id", "icon", "label", "tell"), t)) for t in things], "flows": [dict(zip(("from", "to", "label"), f)) for f in flows]}}
+
+
+# Drawn by hand: the AI made a gas under a free lid and asked for more pressure, which no learner can reach.
+FRIDGE_NEW_SHOWS = [
+    diagram("chain", [("food", "🍎", "Food inside", "loses heat, so it gets cold"), ("fridge", "🧊", "Refrigerator", "carries the heat out"), ("kitchen", "🏠", "Kitchen", "gets the heat")], ("food", "fridge", "heat"), ("fridge", "kitchen", "heat")),
+    diagram("chain", [("air", "🍎", "Food and air", "give heat away"), ("liquid", "💧", "Cold liquid", "takes the heat and evaporates"), ("gas", "💨", "Gas", "carries the heat along")], ("air", "liquid", "heat"), ("liquid", "gas", "evaporates")),
+    {"tool": {"type": "piston", "scene": "piston", "hold": "heat", "goals": [{"say": "Squeeze the gas until it is hotter than 100 °C", "when": "T > 373"}]}},
+    diagram("hub", [("pipes", "🔥", "Warm pipes", "let the heat out"), ("gas", "💨", "Hot gas", "comes from the compressor"), ("kitchen", "🏠", "Kitchen air", "takes the heat"), ("liquid", "💧", "Liquid", "what the gas becomes when it loses its heat")], ("gas", "pipes", "flows in"), ("pipes", "kitchen", "heat"), ("pipes", "liquid", "turns liquid")),
+    diagram("chain", [("liquid", "💧", "Warm liquid", "under high pressure"), ("tube", "🧵", "Thin tube", "lets only a little through, so the pressure drops behind it"), ("cold", "❄️", "Very cold mix", "a part evaporates and cools the rest")], ("liquid", "tube", "high pressure"), ("tube", "cold", "low pressure")),
+    diagram("cycle", [("inside", "❄️", "Cold pipes inside", "liquid evaporates and takes heat from the food"), ("pump", "⚙️", "Compressor", "squeezes the gas, so it gets hot"), ("outside", "🔥", "Warm pipes outside", "give the heat to the kitchen"), ("tube", "🧵", "Thin tube", "drops the pressure, so it gets very cold")], ("inside", "pump", "gas"), ("pump", "outside", "hot gas"), ("outside", "tube", "liquid"), ("tube", "inside", "cold mix")),
+]
+FRIDGE_SHOWS = [
+    diagram("hub", [("iso", "💧", "Isobutane", "one stuff, two boiling points"), ("low", "❄️", "1 bar", "boils at about -12 °C, colder than the food"), ("high", "🔥", "5.3 bar", "boils at about 40 °C, warmer than the kitchen")], ("iso", "low", "-12 °C"), ("iso", "high", "40 °C")),
+    diagram("chain", [("air", "🍎", "Food and air", "give the heat"), ("liquid", "💧", "Liquid isobutane", "evaporates and stays at nearly the same temperature"), ("gas", "💨", "Isobutane gas", "carries about 365 joules in each gram")], ("air", "liquid", "heat"), ("liquid", "gas", "365 J per gram")),
+    diagram("cycle", [("inside", "❄️", "Evaporator", "low pressure: takes heat from inside"), ("pump", "⚙️", "Compressor", "puts in work, up to the high pressure"), ("outside", "🔥", "Condenser", "high pressure: gives heat to the kitchen"), ("tube", "🧵", "Throttle", "back to the low pressure, without heat or work")], ("inside", "pump", "cold gas"), ("pump", "outside", "hot gas"), ("outside", "tube", "warm liquid"), ("tube", "inside", "-20 °C mix")),
+    diagram("hub", [("fridge", "🧊", "Refrigerator", "in = out: 200 + 80 = 280"), ("food", "🍎", "Inside", "gives 200 joules"), ("work", "⚡", "Compressor", "puts in 80 joules of work"), ("kitchen", "🏠", "Kitchen", "gets 280 joules")], ("food", "fridge", "200 J"), ("work", "fridge", "80 J"), ("fridge", "kitchen", "280 J")),
+    diagram("chain", [("cold", "❄️", "Inside: 278 K", "5 °C"), ("limit", "⚖️", "Best COP: 14", "278 divided by the gap of 20"), ("warm", "🏠", "Kitchen: 298 K", "25 °C. A warmer kitchen makes the gap bigger")], ("cold", "limit", "heat"), ("limit", "warm", "heat + work")),
+]
+
+
 PROJECTS = [
     {"name": "Origami crane", "kinds": ["physical", "creative"], "but": [], "names": [["origami", "crane"], ["origami", "cranes"], ["paper crane"], ["paper cranes"], ["fold a crane"]], "levels": None, "stages": NEW, "facts": CRANE,
      "parts": ["Crease the square", "Square base", "Kite folds", "Petal fold", "The other side: bird base", "Thin legs", "Neck, tail and head", "Wings, and the crane is done"],
      "show": asked([{"fold": f"crane-{n}"} for n in range(1, 9)], CRANE_ASKS)},
+    {"name": "Faster Roux first block", "kinds": ["strategy"], "whole": True, "but": ["second block", "2nd block", "sune", "cmll", "corners"], "names": [["roux", "first block"], ["roux", "1st block"], ["roux", "block building"]], "levels": ["intermediate", "advanced"], "stages": ["intermediate", "advanced"], "facts": BLOCK_FAST,
+     "parts": ["All five pieces in one look", "Six free turns for the back pair", "The front pair with F", "Or the front pair first", "Five mixes with closed eyes"],
+     "show": asked([cube("left", **LEFT), cube("backL", "U2 L U L'", **LEFT), cube("left", "F'", **LEFT), cube("left", "U2 L U L'", **LEFT), cube("left", **LEFT)], BLOCK_FAST_ASKS)},
+    {"name": "Faster Roux", "kinds": ["strategy"], "whole": True, "but": ["first block", "1st block", "block building", "second block", "2nd block", "sune", "cmll", "coll", "lse", "last six", "last 6", "eolr", "corners", "edges"], "names": [["roux"]], "levels": ["intermediate", "advanced"], "stages": ["intermediate", "advanced"], "facts": ROUX_FAST,
+     "parts": ["First block with a plan", "Second block without a stop", "Corners in one look", "Flipped edges with M U M", "Red-yellow and orange-yellow home", "The last four in one go"],
+     "show": asked([cube("left", "U' L' U L", **LEFT), cube("blocks", "U' R U R'"), cube("hats", "F R U R' U' F'"), cube("all", "M' U M"), cube("sides", "M2 U'"), cube("all", "M' U2 M U2")], ROUX_FAST_ASKS)},
     {"name": "Roux first block", "kinds": ["strategy"], "but": [], "names": [["roux", "first block"], ["roux", "1st block"], ["roux", "block building"]], "levels": None, "stages": ["beginner"], "facts": BLOCK,
      "parts": ["Hold the cube and see the brick", "The red-white edge", "The back pair", "The front pair", "The whole first block from a scramble"],
      "show": asked([cube("left", **LEFT), cube("spineL", "L2", **LEFT), cube("backL", "U2 L U L'", **LEFT), cube("left", "U' L' U L", **LEFT), cube("left", **LEFT)], BLOCK_ASKS)},
@@ -275,4 +390,6 @@ PROJECTS = [
       for who, levels, most in (("new", ["beginner"], 8), ("strong", ["intermediate", "advanced"], 7))),
     *({"name": "Why heat flows", "kinds": ["knowledge"], "whole": True, "but": ["pump", "exchanger", "exchangers", "equation", "radiation", "conduction", "convection", "fridge", "refrigerator", "engine", "sink", "earth", "body"], "names": [["heat", "hot", "cold"], ["heat", "hot to cold"], ["why heat flows"], ["why does heat flow"]], "levels": levels, "stages": levels, "facts": facts, "parts": parts, "show": [], "asks": asks}
       for levels, facts, asks, parts in ((["beginner"], HEAT_NEW, HEAT_NEW_ASKS, ["What hot means for the particles", "Fast bumps into slow", "Why it never goes back"]), (["intermediate", "advanced"], HEAT, HEAT_ASKS, ["The first law does not choose a direction", "Count the ways", "Entropy adds it up"]))),
+    *({"name": "How a refrigerator works", "kinds": ["knowledge"], "whole": True, "but": ["repair", "fix", "clean", "buy", "sell", "smell", "organize", "store", "build", "draw", "absorption", "peltier", "magnet", "magnets"], "names": [[w, x] for w in ("fridge", "fridges", "refrigerator", "refrigerators") for x in ("work", "works", "cold", "cool", "cools")], "levels": levels, "stages": levels, "facts": facts, "parts": parts, "show": asked(shows, asks), "drawn": ["visual"], "asks": asks}
+      for levels, facts, shows, asks, parts in ((["beginner"], FRIDGE_NEW, FRIDGE_NEW_SHOWS, FRIDGE_NEW_ASKS, ["It moves heat", "Evaporating takes heat", "The compressor squeezes", "The warm pipes outside", "The thin tube", "The whole loop"]), (["intermediate", "advanced"], FRIDGE, FRIDGE_SHOWS, FRIDGE_ASKS, ["Pressure sets the boiling point", "Heat travels in the evaporating", "Two pressures: compressor and throttle", "The energy adds up", "The best possible COP"]))),
 ]

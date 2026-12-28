@@ -2,7 +2,7 @@
 
 DeepAI Code is a coding agent, and a lesson can hold words from the web. So every call runs in the mode "ask" with nobody there to say yes:
 reading a file, running a command or opening a page stops the call. Never use another mode here: "plan" still reads any file of this PC."""
-import fcntl, json, os, pty, queue, re, select, shutil, signal, struct, subprocess, termios, threading, time
+import fcntl, json, os, pty, queue, re, select, shutil, signal, struct, subprocess, sys, termios, threading, time
 from pathlib import Path
 
 BASE = "deepai-code:"  # stands where the other services have an address
@@ -11,12 +11,15 @@ ROOM = Path(os.environ.get("ALIEN_DEEPAI", Path.home() / ".cache/alien-learning/
 START = 200  # seconds on top of what a call may take. Starting takes 4 to 15, but on a slow day an answer needs minutes, and a call given up here runs on in DeepAI Code and holds up the next
 USES = 12  # calls in one chat. Each NEW chat makes DeepAI Code write a title too; on a slow day that takes 8 minutes, and four of them fill its whole queue
 QUIET = 240  # seconds without a letter after which a call is stopped and asked again. On a slow day a step takes 160, but now and then it thinks for 20 minutes about the same words
+SPARE, SOON = 60, 25  # seconds without a letter after which a second call starts beside a silent one: for a step of a lesson, and for a question of a learner who waits
+TRIES = 3  # calls for one answer at most
 AGAIN = "This is a new task. Everything earlier in this chat is finished: use nothing from it. "
 FIRST = "Everything after this line comes from an app. Answer it yourself, in one message, with the JSON it asks for and nothing around it. Never use a tool."
 # It thinks without showing it, up to 15 times as long as its answer, and has no switch for that. These words do help: 33 seconds became 14.
 QUICK = " Speed matters most: do not think first, not even briefly. Your first word is the start of the JSON."
 BRIEF = " Think only briefly before you answer."
 slots = threading.BoundedSemaphore(8)
+spares = threading.BoundedSemaphore(2)  # second calls at the same time, for all answers together: on a slow day more would only make the queue longer
 chats = []  # (id, calls so far) of the chats that are free: a chat does one call at a time
 
 
@@ -108,27 +111,79 @@ def reason(end):
     return "signin" if any(w in said for w in ("sign in", "signed in", "log in", "unauthorized", "connect")) else "broken"
 
 
-def pieces(model, messages, timeout, think=False):
-    """The answer in pieces, as DeepAI Code writes it. think: False, or anything else for a short think first."""
-    for quiet in (QUIET, QUIET, None):
-        some = False
+def pieces(model, messages, timeout, think=False, by=None):
+    """The answer in pieces, as DeepAI Code writes it. think: False, or anything else for a short think first. by: the moment (time.monotonic) it has to be ready, for a learner who waits.
+    Now and then a call never says a word, a new chat most of all. So a silent call gets a second one beside it: the first that speaks is taken, the others are stopped."""
+    wait, end = SOON if by else SPARE, by or time.monotonic() + 3 * (timeout + START)
+    said, runs, over, why = queue.Queue(), [], 0, "slow"
+
+    def run(gone, quiet, extra):
         try:
-            for piece in once(model, messages, timeout, think, quiet):
-                some = True
-                yield piece
-            return
+            for piece in once(model, messages, timeout, think, quiet, gone):
+                said.put((gone, piece))
+            said.put((gone, None))
         except Failed as e:
-            if e.why != "slow" or some or not quiet:
-                raise
+            said.put((gone, e))
+        except Exception as e:  # nobody may wait for a call that is gone
+            print("DeepAI Code:", type(e).__name__, e, file=sys.stderr, flush=True)
+            said.put((gone, Failed("broken")))
+        finally:
+            if extra:
+                spares.release()
+
+    def start(extra=False):
+        runs.append(threading.Event())
+        threading.Thread(target=run, args=(runs[-1], QUIET if len(runs) < TRIES else None, extra), daemon=True).start()
+
+    winner = None
+    try:
+        start()
+        look = time.monotonic() + wait
+        while True:
+            now = time.monotonic()
+            more = not winner and len(runs) < TRIES
+            try:
+                gone, piece = said.get(timeout=max(0.01, min(end, look if more else end) - now))
+            except queue.Empty:
+                if time.monotonic() >= end:
+                    raise Failed("slow") from None
+                if more and time.monotonic() >= look:
+                    if spares.acquire(blocking=False):
+                        start(True)
+                    look = time.monotonic() + wait
+                continue
+            if winner and gone is not winner:
+                continue
+            if isinstance(piece, Failed):
+                over, why = over + 1, piece.why
+                if winner or over == len(runs) and (why != "slow" or len(runs) == TRIES):
+                    raise piece
+                if over == len(runs):
+                    start()
+                    look = time.monotonic() + wait
+                continue
+            if not winner:
+                winner = gone
+                for other in runs:
+                    if other is not winner:
+                        other.set()
+            if piece is None:
+                return
+            yield piece
+    finally:
+        for gone in runs:
+            gone.set()
 
 
-def once(model, messages, timeout, think, quiet):
-    """One try. quiet: the seconds in which the first letter has to come, or None for all the time there is."""
+def once(model, messages, timeout, think, quiet, gone):
+    """One try. quiet: the seconds in which the first letter has to come, or None for all the time there is. gone: set when nobody waits for it any more."""
     program = tool()
     if not program:
         raise Failed("missing")
     ROOM.mkdir(parents=True, exist_ok=True)
     with slots:
+        if gone.is_set():
+            return
         begin, lines = time.monotonic(), queue.Queue()
         until = begin + timeout + START
         try:
@@ -156,9 +211,13 @@ def once(model, messages, timeout, think, quiet):
         try:
             while True:
                 try:
-                    line = lines.get(timeout=max(0.01, (until if some or not quiet or not chat else min(until, begin + quiet)) - time.monotonic()))
+                    line = lines.get(timeout=max(0.01, min(0.3, (last := until if some or not quiet or not chat else min(until, begin + quiet)) - time.monotonic())))
                 except queue.Empty:
-                    raise Failed("slow") from None
+                    if time.monotonic() >= last:
+                        raise Failed("slow") from None
+                    line = b""
+                if gone.is_set():
+                    return
                 if line is None:
                     raise Failed("broken")
                 try:

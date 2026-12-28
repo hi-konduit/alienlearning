@@ -297,6 +297,356 @@ window.PROMPTS = {
     ]
    },
    {
+    "name": "Faster Roux first block",
+    "kinds": [
+     "strategy"
+    ],
+    "whole": true,
+    "but": [
+     "second block",
+     "2nd block",
+     "sune",
+     "cmll",
+     "corners"
+    ],
+    "names": [
+     [
+      "roux",
+      "first block"
+     ],
+     [
+      "roux",
+      "1st block"
+     ],
+     [
+      "roux",
+      "block building"
+     ]
+    ],
+    "levels": [
+     "intermediate",
+     "advanced"
+    ],
+    "stages": [
+     "intermediate",
+     "advanced"
+    ],
+    "facts": "A faster first block in the Roux method, right for sure. Yellow is on top, green in front, red on the left, orange on the right, blue behind and white below. The learner solves the cube with Roux already. So never say what a block or a move letter is or how to hold the cube, and leave out praise for easy things. The page draws the cube for each step itself, so do not write \"moves\". Use only the turns and numbers written here. The learner has a cube in hand: every \"do\" is done with that cube and nothing else, no coins, cards or other things in its place.\n1. Before the first turn, find all five pieces: the red-white, red-blue and red-green edges and the white-red-blue and white-red-green corners. Plan the red-white edge and the back pair as one line of turns, then close your eyes and do it. While it runs, follow the front pair in your head. Do: mix the cube, plan those three pieces, do them without looking, then open your eyes and point at the front pair.\n2. Once the red-white edge stands, R, r, M, U, F and B can never move it. Only L and D do. So make the back pair with those six and touch L only to put the pair in. Do: mix, build the red-white edge, then the back pair, and turn D not once.\n3. Once the back pair stands too, five turns are still free: R, r, M, U and F leave the finished part alone, B does not. When the front pair lies on top at the front left, with red-green right above the green centre, one single F' puts it in, where most people use L. Do: on a finished block do F, look how the front pair lies on top, then bring it home with F'.\n4. You may also build the front pair first. Then it is the other way round: B stays free and F is gone. Look which pair is nearly together after the mix, and start with that one. Do: mix five times, and each time only say which pair is nearer together and which turn stays free for the other one.\n5. Practice: five mixes, no clock. For each one look as long as you like, say the whole block out loud, then do it without looking. Do exactly that with the cube, and write down how many turns it took and which piece you lost.\n",
+    "parts": [
+     "All five pieces in one look",
+     "Six free turns for the back pair",
+     "The front pair with F",
+     "Or the front pair first",
+     "Five mixes with closed eyes"
+    ],
+    "show": [
+     {
+      "cube": {
+       "keep": "left",
+       "view": "left"
+      },
+      "check": {
+       "q": "You planned the red-white edge and the back pair. Which two pieces do you follow in your head while you turn?",
+       "options": [
+        "The red-green edge and the white-red-green corner",
+        "The red-blue edge and the white-red-blue corner",
+        "The orange-white and orange-green edges",
+        "The four yellow corners"
+       ],
+       "answer": 0,
+       "why": "They are the front pair, the only part of the block that is still missing.",
+       "nope": [
+        "",
+        "That is the back pair, already in your plan.",
+        "They belong to the second block.",
+        "They come after both blocks."
+       ]
+      }
+     },
+     {
+      "cube": {
+       "keep": "backL",
+       "alg": "U2 L U L'",
+       "view": "left"
+      },
+      "check": {
+       "q": "Only the red-white edge stands. Your back pair needs a B turn. Is that fine?",
+       "options": [
+        "Yes, B does not touch that edge",
+        "No, B takes the edge away",
+        "Only as B2",
+        "Only after an L turn"
+       ],
+       "answer": 0,
+       "why": "The edge sits between the front and the back, so only L and D can move it.",
+       "nope": [
+        "",
+        "B turns the blue side. The edge is not on it.",
+        "Look which pieces the blue side holds.",
+        "L would move the edge itself."
+       ]
+      }
+     },
+     {
+      "cube": {
+       "keep": "left",
+       "alg": "F'",
+       "view": "left"
+      },
+      "check": {
+       "q": "The red-white edge and the back pair stand. Which turn breaks them?",
+       "options": [
+        "B",
+        "F",
+        "r",
+        "M"
+       ],
+       "answer": 0,
+       "why": "The back pair sits on the blue side, so B carries it away.",
+       "nope": [
+        "",
+        "The green side holds only the place of the front pair.",
+        "It turns the right side and the middle slice.",
+        "The middle slice is beside the block, not in it."
+       ]
+      }
+     },
+     {
+      "cube": {
+       "keep": "left",
+       "alg": "U2 L U L'",
+       "view": "left"
+      },
+      "check": {
+       "q": "You built the front pair first. Which turn is still free for the back pair?",
+       "options": [
+        "B",
+        "F",
+        "L",
+        "D"
+       ],
+       "answer": 0,
+       "why": "The front pair and the red-white edge are not on the blue side.",
+       "nope": [
+        "",
+        "The front pair sits on the green side.",
+        "It turns the whole left side, with all you have.",
+        "It turns the red-white edge away."
+       ]
+      }
+     },
+     {
+      "cube": {
+       "keep": "left",
+       "view": "left"
+      },
+      "check": {
+       "q": "In four of five mixes you lose the front pair while you turn. What do you train?",
+       "options": [
+        "Follow that pair in slow turns, with no clock",
+        "Turn faster",
+        "Plan only the red-white edge",
+        "Learn more turns for the corners"
+       ],
+       "answer": 0,
+       "why": "You lose it with your eyes, not with your hands.",
+       "nope": [
+        "",
+        "Then there is even less time to see it.",
+        "That makes the plan shorter, and the pair is lost sooner.",
+        "That is a later part of the solve."
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "name": "Faster Roux",
+    "kinds": [
+     "strategy"
+    ],
+    "whole": true,
+    "but": [
+     "first block",
+     "1st block",
+     "block building",
+     "second block",
+     "2nd block",
+     "sune",
+     "cmll",
+     "coll",
+     "lse",
+     "last six",
+     "last 6",
+     "eolr",
+     "corners",
+     "edges"
+    ],
+    "names": [
+     [
+      "roux"
+     ]
+    ],
+    "levels": [
+     "intermediate",
+     "advanced"
+    ],
+    "stages": [
+     "intermediate",
+     "advanced"
+    ],
+    "facts": "Getting faster with the whole Roux method, right for sure. Yellow is on top, green in front, red on the left, orange on the right, blue behind and white below. The learner solves the cube with Roux already. So never say what a block or a move letter is or how to hold the cube, and leave out praise for easy things. The page draws the cube for each step itself, so do not write \"moves\". Use only the turns and numbers written here. The learner has a cube in hand: every \"do\" is done with that cube and nothing else, no coins, cards or other things in its place.\n1. First block: in the look before the first turn, plan the red-white edge and the back pair, and know where the front pair will be when they stand. A stop between the pairs costs more time than a few extra turns. Do: three mixes, build only the first block, and never stop between the pairs, even if you must turn slowly.\n2. Second block: only R, r, M and U leave the first block alone, so the hands never have to move. While one pair goes in, the eyes already look for the next. After both blocks only M and U are free. Do: build a second block slowly and say where the next pair is before the first one is in.\n3. Corners: one look, one row of turns, in place of up to three times Sune. Of the 27 ways the yellow corners can lie, only 4 need one Sune, 10 need two and 12 need three. Two yellow tops side by side on the right: when the two left corners show yellow to the front and to the back, do R U R' U' R' F R F'. When both show yellow to the left, do F R U R' U' F'. Both leave the blocks alone. After that the corners still have to be put in order. Do: on a solved cube do F U R U' R' F'. Now both left corners show yellow to the left. Solve it with F R U R' U' F'.\n4. Flipped edges: count them while the last corner turns run. The number is always even. The best case is the arrow: three flipped on top and one flipped below, with the good top edge on the other side from the flipped one below. Good one at the front, flipped one below at the back: M U M. Good one at the back, flipped one below at the front: M' U M. Three turns fix all four. Two flipped ones cost 7 or 8 turns with M and U, so look at the edges before you decide. Do: on a solved cube do M' U' M, find the arrow, then fix it with M' U M.\n5. The red-yellow and orange-yellow edges: from any place they are home in at most 5 turns. While you do it, watch the other four edges. Do: solve up to this point five times and say where the white edges are before you turn the top home.\n6. The last four edges: always M, M' or M2 with U2 between, never a single U. No case needs more than 8 turns. Look which case it is before the first turn, then do it without a stop. Do: on a solved cube do U2 M' U2 M, look at the edges, then solve them with M' U2 M U2.\n",
+    "parts": [
+     "First block with a plan",
+     "Second block without a stop",
+     "Corners in one look",
+     "Flipped edges with M U M",
+     "Red-yellow and orange-yellow home",
+     "The last four in one go"
+    ],
+    "show": [
+     {
+      "cube": {
+       "keep": "left",
+       "alg": "U' L' U L",
+       "view": "left"
+      },
+      "check": {
+       "q": "Your red-white edge and back pair take 8 turns, then you stop for 2 seconds. What do you change first?",
+       "options": [
+        "Know where the front pair is before you turn",
+        "Do the 8 turns faster",
+        "Skip the look before the solve",
+        "Build the orange side first"
+       ],
+       "answer": 0,
+       "why": "The stop comes from searching. A plan takes it away.",
+       "nope": [
+        "",
+        "The stop stays just as long.",
+        "Then you have to search even more.",
+        "The search for the next pair stays."
+       ]
+      }
+     },
+     {
+      "cube": {
+       "keep": "blocks",
+       "alg": "U' R U R'"
+      },
+      "check": {
+       "q": "Both blocks stand. Which turns leave both alone?",
+       "options": [
+        "Only M and U",
+        "R and U",
+        "r and M",
+        "F and U"
+       ],
+       "answer": 0,
+       "why": "The middle slice and the top hold no piece of a block.",
+       "nope": [
+        "",
+        "R turns the second block.",
+        "r takes the right side along.",
+        "F takes the front of both blocks along."
+       ]
+      }
+     },
+     {
+      "cube": {
+       "keep": "hats",
+       "alg": "F R U R' U' F'"
+      },
+      "check": {
+       "q": "Two yellow tops lie on the right. Both left corners show yellow to the left. What do you do?",
+       "options": [
+        "F R U R' U' F'",
+        "R U R' U' R' F R F'",
+        "R U R' U R U2 R'",
+        "M U M"
+       ],
+       "answer": 0,
+       "why": "Yellow twice to the left is the case for this one. All four corners turn up at once.",
+       "nope": [
+        "",
+        "That one is for yellow to the front and to the back.",
+        "That is Sune. It does not finish this case in one go.",
+        "It moves no corner at all."
+       ]
+      }
+     },
+     {
+      "cube": {
+       "keep": "all",
+       "alg": "M' U M"
+      },
+      "check": {
+       "q": "You count 3 flipped edges among the last six. What does that tell you?",
+       "options": [
+        "You counted wrong",
+        "It is the arrow, do M U M",
+        "Do U and count again",
+        "The corners are wrong"
+       ],
+       "answer": 0,
+       "why": "Turns always flip an even number, so 3 can not happen on a cube that was put together right.",
+       "nope": [
+        "",
+        "The arrow has four: three on top and one below.",
+        "U flips no edge, so the number stays the same.",
+        "Corners do not change this count."
+       ]
+      }
+     },
+     {
+      "cube": {
+       "keep": "sides",
+       "alg": "M2 U'"
+      },
+      "check": {
+       "q": "All edges are good. Red-yellow and orange-yellow are both below, one in front and one behind. What brings them up?",
+       "options": [
+        "M2",
+        "M",
+        "U2",
+        "M'"
+       ],
+       "answer": 0,
+       "why": "M2 takes both to the top and keeps all edges good. One turn of U then brings them home.",
+       "nope": [
+        "",
+        "A single M leaves one of them below.",
+        "It turns only the top, and they are below.",
+        "A single M' leaves one of them below."
+       ]
+      }
+     },
+     {
+      "cube": {
+       "keep": "all",
+       "alg": "M' U2 M U2"
+      },
+      "check": {
+       "q": "Only the last four edges are left. Which turn do you never need?",
+       "options": [
+        "A single U",
+        "U2",
+        "M'",
+        "M2"
+       ],
+       "answer": 0,
+       "why": "It would take the red-yellow and orange-yellow edges out of their places. U2 between M turns is enough.",
+       "nope": [
+        "",
+        "It stands between the M turns in most cases.",
+        "Many cases need it.",
+        "One case is even M2 alone."
+       ]
+      }
+     }
+    ]
+   },
+   {
     "name": "Roux first block",
     "kinds": [
      "strategy"
@@ -1804,6 +2154,1104 @@ window.PROMPTS = {
         "Divide by the temperature of each side.",
         "That is only the hot side.",
         "One of the two sides loses entropy."
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "name": "How a refrigerator works",
+    "kinds": [
+     "knowledge"
+    ],
+    "whole": true,
+    "but": [
+     "repair",
+     "fix",
+     "clean",
+     "buy",
+     "sell",
+     "smell",
+     "organize",
+     "store",
+     "build",
+     "draw",
+     "absorption",
+     "peltier",
+     "magnet",
+     "magnets"
+    ],
+    "names": [
+     [
+      "fridge",
+      "work"
+     ],
+     [
+      "fridge",
+      "works"
+     ],
+     [
+      "fridge",
+      "cold"
+     ],
+     [
+      "fridge",
+      "cool"
+     ],
+     [
+      "fridge",
+      "cools"
+     ],
+     [
+      "fridges",
+      "work"
+     ],
+     [
+      "fridges",
+      "works"
+     ],
+     [
+      "fridges",
+      "cold"
+     ],
+     [
+      "fridges",
+      "cool"
+     ],
+     [
+      "fridges",
+      "cools"
+     ],
+     [
+      "refrigerator",
+      "work"
+     ],
+     [
+      "refrigerator",
+      "works"
+     ],
+     [
+      "refrigerator",
+      "cold"
+     ],
+     [
+      "refrigerator",
+      "cool"
+     ],
+     [
+      "refrigerator",
+      "cools"
+     ],
+     [
+      "refrigerators",
+      "work"
+     ],
+     [
+      "refrigerators",
+      "works"
+     ],
+     [
+      "refrigerators",
+      "cold"
+     ],
+     [
+      "refrigerators",
+      "cool"
+     ],
+     [
+      "refrigerators",
+      "cools"
+     ]
+    ],
+    "levels": [
+     "beginner"
+    ],
+    "stages": [
+     "beginner"
+    ],
+    "facts": "How a refrigerator works, stage by stage, right for sure. A refrigerator never makes cold and cold never moves: only heat moves. The page draws the picture of each step itself.\n1. A refrigerator is a heat mover. It takes heat out of the food and the air inside and lets it go in the kitchen. The food gets cold because heat leaves it.\n2. A liquid that evaporates takes heat from what it touches: that is why wet skin feels cold. In the pipes of the cold part a special liquid, the refrigerant, evaporates at a very low temperature. It takes the heat for that from inside the refrigerator.\n3. The compressor is the pump that hums. It sucks the gas in and squeezes it. Squeezed gas gets hot, hotter than the kitchen. That is the trick: now the heat can flow out into the kitchen by itself.\n4. The hot gas goes through long pipes at the back or in the side walls. There it gives its heat to the kitchen air and turns back into a liquid. That is why those places feel warm.\n5. Then the liquid goes through a very thin tube. Behind it the pressure is low, so a part of the liquid evaporates at once and all of it gets very cold. Now it can take in heat again.\n6. So it goes round and round: evaporate inside, squeeze, let the heat go outside, thin tube. The kitchen gets all the heat from the food plus all the electricity that the compressor uses.\n",
+    "parts": [
+     "It moves heat",
+     "Evaporating takes heat",
+     "The compressor squeezes",
+     "The warm pipes outside",
+     "The thin tube",
+     "The whole loop"
+    ],
+    "show": [
+     {
+      "tool": {
+       "type": "diagram",
+       "layout": "chain",
+       "things": [
+        {
+         "id": "food",
+         "icon": "\ud83c\udf4e",
+         "label": "Food inside",
+         "tell": "loses heat, so it gets cold"
+        },
+        {
+         "id": "fridge",
+         "icon": "\ud83e\uddca",
+         "label": "Refrigerator",
+         "tell": "carries the heat out"
+        },
+        {
+         "id": "kitchen",
+         "icon": "\ud83c\udfe0",
+         "label": "Kitchen",
+         "tell": "gets the heat"
+        }
+       ],
+       "flows": [
+        {
+         "from": "food",
+         "to": "fridge",
+         "label": "heat"
+        },
+        {
+         "from": "fridge",
+         "to": "kitchen",
+         "label": "heat"
+        }
+       ]
+      },
+      "check": {
+       "q": "You put warm soup in the refrigerator. What happens to its heat?",
+       "options": [
+        "It ends up in the kitchen",
+        "The cold destroys it",
+        "It stays inside for ever",
+        "It turns into cold"
+       ],
+       "answer": 0,
+       "why": "The refrigerator carries it from the inside to the outside.",
+       "nope": [
+        "",
+        "Heat does not vanish. It goes somewhere.",
+        "Then the inside would get warmer and warmer.",
+        "There is no such stuff as cold."
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "diagram",
+       "layout": "chain",
+       "things": [
+        {
+         "id": "air",
+         "icon": "\ud83c\udf4e",
+         "label": "Food and air",
+         "tell": "give heat away"
+        },
+        {
+         "id": "liquid",
+         "icon": "\ud83d\udca7",
+         "label": "Cold liquid",
+         "tell": "takes the heat and evaporates"
+        },
+        {
+         "id": "gas",
+         "icon": "\ud83d\udca8",
+         "label": "Gas",
+         "tell": "carries the heat along"
+        }
+       ],
+       "flows": [
+        {
+         "from": "air",
+         "to": "liquid",
+         "label": "heat"
+        },
+        {
+         "from": "liquid",
+         "to": "gas",
+         "label": "evaporates"
+        }
+       ]
+      },
+      "check": {
+       "q": "You put a drop of hand gel on your skin. It dries and feels cold. Why?",
+       "options": [
+        "It takes heat from your skin",
+        "It brings cold into your skin",
+        "It was in a refrigerator",
+        "It keeps the air away"
+       ],
+       "answer": 0,
+       "why": "It evaporates, and it needs heat for that.",
+       "nope": [
+        "",
+        "Only heat moves.",
+        "It feels cold at room temperature too.",
+        "Then it would not dry."
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "piston",
+       "scene": "piston",
+       "hold": "heat",
+       "goals": [
+        {
+         "say": "Squeeze the gas until it is hotter than 100 \u00b0C",
+         "when": "T > 373"
+        }
+       ]
+      },
+      "check": {
+       "q": "The compressor breaks. The light still works. What happens to the food?",
+       "options": [
+        "It slowly gets as warm as the kitchen",
+        "It stays cold",
+        "It freezes",
+        "It gets hotter than the kitchen"
+       ],
+       "answer": 0,
+       "why": "Nothing carries the heat out any more, and a little always leaks in.",
+       "nope": [
+        "",
+        "Heat always leaks in through the walls.",
+        "For that even more heat would have to leave.",
+        "Heat stops flowing in when both are equally warm."
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "diagram",
+       "layout": "hub",
+       "things": [
+        {
+         "id": "pipes",
+         "icon": "\ud83d\udd25",
+         "label": "Warm pipes",
+         "tell": "let the heat out"
+        },
+        {
+         "id": "gas",
+         "icon": "\ud83d\udca8",
+         "label": "Hot gas",
+         "tell": "comes from the compressor"
+        },
+        {
+         "id": "kitchen",
+         "icon": "\ud83c\udfe0",
+         "label": "Kitchen air",
+         "tell": "takes the heat"
+        },
+        {
+         "id": "liquid",
+         "icon": "\ud83d\udca7",
+         "label": "Liquid",
+         "tell": "what the gas becomes when it loses its heat"
+        }
+       ],
+       "flows": [
+        {
+         "from": "gas",
+         "to": "pipes",
+         "label": "flows in"
+        },
+        {
+         "from": "pipes",
+         "to": "kitchen",
+         "label": "heat"
+        },
+        {
+         "from": "pipes",
+         "to": "liquid",
+         "label": "turns liquid"
+        }
+       ]
+      },
+      "check": {
+       "q": "Somebody builds a refrigerator into a tight cupboard, with no air at the back. What happens?",
+       "options": [
+        "It cools worse and runs longer",
+        "It cools better",
+        "Nothing changes",
+        "It needs less electricity"
+       ],
+       "answer": 0,
+       "why": "The pipes can not get rid of their heat.",
+       "nope": [
+        "",
+        "The heat has nowhere to go.",
+        "The kitchen air has to carry the heat away.",
+        "It has to work harder."
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "diagram",
+       "layout": "chain",
+       "things": [
+        {
+         "id": "liquid",
+         "icon": "\ud83d\udca7",
+         "label": "Warm liquid",
+         "tell": "under high pressure"
+        },
+        {
+         "id": "tube",
+         "icon": "\ud83e\uddf5",
+         "label": "Thin tube",
+         "tell": "lets only a little through, so the pressure drops behind it"
+        },
+        {
+         "id": "cold",
+         "icon": "\u2744\ufe0f",
+         "label": "Very cold mix",
+         "tell": "a part evaporates and cools the rest"
+        }
+       ],
+       "flows": [
+        {
+         "from": "liquid",
+         "to": "tube",
+         "label": "high pressure"
+        },
+        {
+         "from": "tube",
+         "to": "cold",
+         "label": "low pressure"
+        }
+       ]
+      },
+      "check": {
+       "q": "What if the thin tube were as wide as all the other pipes?",
+       "options": [
+        "The pressure would not drop, so it would not get cold",
+        "It would cool twice as well",
+        "The liquid would turn into ice",
+        "The compressor could be left out"
+       ],
+       "answer": 0,
+       "why": "The liquid only gets that cold when the pressure falls.",
+       "nope": [
+        "",
+        "More flow does not help without the drop.",
+        "It would stay a warm liquid.",
+        "Something still has to push the stuff round."
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "diagram",
+       "layout": "cycle",
+       "things": [
+        {
+         "id": "inside",
+         "icon": "\u2744\ufe0f",
+         "label": "Cold pipes inside",
+         "tell": "liquid evaporates and takes heat from the food"
+        },
+        {
+         "id": "pump",
+         "icon": "\u2699\ufe0f",
+         "label": "Compressor",
+         "tell": "squeezes the gas, so it gets hot"
+        },
+        {
+         "id": "outside",
+         "icon": "\ud83d\udd25",
+         "label": "Warm pipes outside",
+         "tell": "give the heat to the kitchen"
+        },
+        {
+         "id": "tube",
+         "icon": "\ud83e\uddf5",
+         "label": "Thin tube",
+         "tell": "drops the pressure, so it gets very cold"
+        }
+       ],
+       "flows": [
+        {
+         "from": "inside",
+         "to": "pump",
+         "label": "gas"
+        },
+        {
+         "from": "pump",
+         "to": "outside",
+         "label": "hot gas"
+        },
+        {
+         "from": "outside",
+         "to": "tube",
+         "label": "liquid"
+        },
+        {
+         "from": "tube",
+         "to": "inside",
+         "label": "cold mix"
+        }
+       ]
+      },
+      "check": {
+       "q": "It is hot. You leave the refrigerator door open to cool the kitchen. What happens in the end?",
+       "options": [
+        "The kitchen gets warmer",
+        "The kitchen gets colder",
+        "Nothing changes",
+        "Only the floor gets warmer"
+       ],
+       "answer": 0,
+       "why": "All heat from inside comes out at the back, plus the electricity.",
+       "nope": [
+        "",
+        "The heat only goes round in the same room.",
+        "Think of the electricity that goes in.",
+        "The heat spreads in the whole kitchen."
+       ]
+      }
+     }
+    ],
+    "drawn": [
+     "visual"
+    ],
+    "asks": [
+     {
+      "check": {
+       "q": "You put warm soup in the refrigerator. What happens to its heat?",
+       "options": [
+        "It ends up in the kitchen",
+        "The cold destroys it",
+        "It stays inside for ever",
+        "It turns into cold"
+       ],
+       "answer": 0,
+       "why": "The refrigerator carries it from the inside to the outside.",
+       "nope": [
+        "",
+        "Heat does not vanish. It goes somewhere.",
+        "Then the inside would get warmer and warmer.",
+        "There is no such stuff as cold."
+       ]
+      }
+     },
+     {
+      "check": {
+       "q": "You put a drop of hand gel on your skin. It dries and feels cold. Why?",
+       "options": [
+        "It takes heat from your skin",
+        "It brings cold into your skin",
+        "It was in a refrigerator",
+        "It keeps the air away"
+       ],
+       "answer": 0,
+       "why": "It evaporates, and it needs heat for that.",
+       "nope": [
+        "",
+        "Only heat moves.",
+        "It feels cold at room temperature too.",
+        "Then it would not dry."
+       ]
+      }
+     },
+     {
+      "check": {
+       "q": "The compressor breaks. The light still works. What happens to the food?",
+       "options": [
+        "It slowly gets as warm as the kitchen",
+        "It stays cold",
+        "It freezes",
+        "It gets hotter than the kitchen"
+       ],
+       "answer": 0,
+       "why": "Nothing carries the heat out any more, and a little always leaks in.",
+       "nope": [
+        "",
+        "Heat always leaks in through the walls.",
+        "For that even more heat would have to leave.",
+        "Heat stops flowing in when both are equally warm."
+       ]
+      }
+     },
+     {
+      "check": {
+       "q": "Somebody builds a refrigerator into a tight cupboard, with no air at the back. What happens?",
+       "options": [
+        "It cools worse and runs longer",
+        "It cools better",
+        "Nothing changes",
+        "It needs less electricity"
+       ],
+       "answer": 0,
+       "why": "The pipes can not get rid of their heat.",
+       "nope": [
+        "",
+        "The heat has nowhere to go.",
+        "The kitchen air has to carry the heat away.",
+        "It has to work harder."
+       ]
+      }
+     },
+     {
+      "check": {
+       "q": "What if the thin tube were as wide as all the other pipes?",
+       "options": [
+        "The pressure would not drop, so it would not get cold",
+        "It would cool twice as well",
+        "The liquid would turn into ice",
+        "The compressor could be left out"
+       ],
+       "answer": 0,
+       "why": "The liquid only gets that cold when the pressure falls.",
+       "nope": [
+        "",
+        "More flow does not help without the drop.",
+        "It would stay a warm liquid.",
+        "Something still has to push the stuff round."
+       ]
+      }
+     },
+     {
+      "check": {
+       "q": "It is hot. You leave the refrigerator door open to cool the kitchen. What happens in the end?",
+       "options": [
+        "The kitchen gets warmer",
+        "The kitchen gets colder",
+        "Nothing changes",
+        "Only the floor gets warmer"
+       ],
+       "answer": 0,
+       "why": "All heat from inside comes out at the back, plus the electricity.",
+       "nope": [
+        "",
+        "The heat only goes round in the same room.",
+        "Think of the electricity that goes in.",
+        "The heat spreads in the whole kitchen."
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "name": "How a refrigerator works",
+    "kinds": [
+     "knowledge"
+    ],
+    "whole": true,
+    "but": [
+     "repair",
+     "fix",
+     "clean",
+     "buy",
+     "sell",
+     "smell",
+     "organize",
+     "store",
+     "build",
+     "draw",
+     "absorption",
+     "peltier",
+     "magnet",
+     "magnets"
+    ],
+    "names": [
+     [
+      "fridge",
+      "work"
+     ],
+     [
+      "fridge",
+      "works"
+     ],
+     [
+      "fridge",
+      "cold"
+     ],
+     [
+      "fridge",
+      "cool"
+     ],
+     [
+      "fridge",
+      "cools"
+     ],
+     [
+      "fridges",
+      "work"
+     ],
+     [
+      "fridges",
+      "works"
+     ],
+     [
+      "fridges",
+      "cold"
+     ],
+     [
+      "fridges",
+      "cool"
+     ],
+     [
+      "fridges",
+      "cools"
+     ],
+     [
+      "refrigerator",
+      "work"
+     ],
+     [
+      "refrigerator",
+      "works"
+     ],
+     [
+      "refrigerator",
+      "cold"
+     ],
+     [
+      "refrigerator",
+      "cool"
+     ],
+     [
+      "refrigerator",
+      "cools"
+     ],
+     [
+      "refrigerators",
+      "work"
+     ],
+     [
+      "refrigerators",
+      "works"
+     ],
+     [
+      "refrigerators",
+      "cold"
+     ],
+     [
+      "refrigerators",
+      "cool"
+     ],
+     [
+      "refrigerators",
+      "cools"
+     ]
+    ],
+    "levels": [
+     "intermediate",
+     "advanced"
+    ],
+    "stages": [
+     "intermediate",
+     "advanced"
+    ],
+    "facts": "How a refrigerator works, for somebody who knows what heat, pressure and evaporation are, stage by stage, right for sure. Only heat moves, never cold. The page draws the picture of each step itself.\n1. The boiling point depends on the pressure. Isobutane, the usual refrigerant in a home, boils at about -12 degrees C at normal air pressure, and at about 40 degrees C when the pressure is about 5.3 bar. So one and the same stuff can boil inside a cold box and condense in a warm kitchen. The pressure decides which one it does. Do: take a cold can out of the refrigerator and put it in warm air. Water from the air condenses on the metal, the same change that isobutane makes in the warm pipes. No stove and no hot water.\n2. The heat moves with the change from liquid to gas, not with warming up. One gram of isobutane takes in about 365 joules when it evaporates. One gram of water that warms up by one degree takes only 4.2. So a small flow carries a lot of heat, and it stays at nearly the same temperature while it does. Do: put one drop of water on the back of your hand and blow on it. The drop takes heat from the skin while it evaporates, so the skin feels cold.\n3. Compressor and throttle keep up two pressures. The compressor puts in work and lifts the gas to the high pressure, hotter than the kitchen, so it condenses there. The throttle, a thin tube, lets the pressure fall without taking out heat or work: a part of the liquid evaporates, takes the heat for that from the rest, and the whole mix drops to about -20 degrees C. Do: while your refrigerator hums, feel its outside walls and then the back wall inside. A warm patch outside is the high pressure side, the cold wall inside is the low pressure side.\n4. The energy has to add up: heat given to the kitchen = heat taken from inside + work of the compressor. With 200 joules from inside and 80 joules of work, 280 joules go into the kitchen. Heat taken out divided by work is the COP, here 200 / 80 = 2.5. A COP above 1 breaks no law, because the heat is moved and not made. Do: put 10 coins down for the heat from inside and 4 more for the work, that is a COP of 2.5, then count what the kitchen gets: 14.\n5. The second law sets the limit: the best possible COP is the cold temperature divided by the difference, both in kelvin. 5 degrees C inside and 25 degrees C in the kitchen: 278 / 20, about 14. In a kitchen of 35 degrees C: 278 / 30, about 9. Real ones stay far below that, because heat only flows into and out of the pipes when there is a gap in temperature. Do: work out the limit for a kitchen of 30 degrees C on paper: 278 / 25, about 11.\n",
+    "parts": [
+     "Pressure sets the boiling point",
+     "Heat travels in the evaporating",
+     "Two pressures: compressor and throttle",
+     "The energy adds up",
+     "The best possible COP"
+    ],
+    "show": [
+     {
+      "tool": {
+       "type": "diagram",
+       "layout": "hub",
+       "things": [
+        {
+         "id": "iso",
+         "icon": "\ud83d\udca7",
+         "label": "Isobutane",
+         "tell": "one stuff, two boiling points"
+        },
+        {
+         "id": "low",
+         "icon": "\u2744\ufe0f",
+         "label": "1 bar",
+         "tell": "boils at about -12 \u00b0C, colder than the food"
+        },
+        {
+         "id": "high",
+         "icon": "\ud83d\udd25",
+         "label": "5.3 bar",
+         "tell": "boils at about 40 \u00b0C, warmer than the kitchen"
+        }
+       ],
+       "flows": [
+        {
+         "from": "iso",
+         "to": "low",
+         "label": "-12 \u00b0C"
+        },
+        {
+         "from": "iso",
+         "to": "high",
+         "label": "40 \u00b0C"
+        }
+       ]
+      },
+      "check": {
+       "q": "The pressure in the cold pipes goes up a little. What happens to the temperature at which the isobutane boils there?",
+       "options": [
+        "It goes up",
+        "It goes down",
+        "It stays the same",
+        "It no longer boils"
+       ],
+       "answer": 0,
+       "why": "More pressure means a higher boiling point. So the pipes get less cold.",
+       "nope": [
+        "",
+        "Compare -12 degrees at normal pressure with 40 degrees at 5.3 bar.",
+        "Only at a fixed pressure is the boiling point fixed.",
+        "It does, only at another temperature."
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "diagram",
+       "layout": "chain",
+       "things": [
+        {
+         "id": "air",
+         "icon": "\ud83c\udf4e",
+         "label": "Food and air",
+         "tell": "give the heat"
+        },
+        {
+         "id": "liquid",
+         "icon": "\ud83d\udca7",
+         "label": "Liquid isobutane",
+         "tell": "evaporates and stays at nearly the same temperature"
+        },
+        {
+         "id": "gas",
+         "icon": "\ud83d\udca8",
+         "label": "Isobutane gas",
+         "tell": "carries about 365 joules in each gram"
+        }
+       ],
+       "flows": [
+        {
+         "from": "air",
+         "to": "liquid",
+         "label": "heat"
+        },
+        {
+         "from": "liquid",
+         "to": "gas",
+         "label": "365 J per gram"
+        }
+       ]
+      },
+      "check": {
+       "q": "About how much heat do 10 grams of isobutane take in when they evaporate?",
+       "options": [
+        "3650 joules",
+        "365 joules",
+        "42 joules",
+        "36.5 joules"
+       ],
+       "answer": 0,
+       "why": "10 times 365. The same heat would warm 10 grams of water by about 87 degrees.",
+       "nope": [
+        "",
+        "That is for one gram.",
+        "That warms 10 grams of water by one degree.",
+        "Multiply by the grams, do not divide."
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "diagram",
+       "layout": "cycle",
+       "things": [
+        {
+         "id": "inside",
+         "icon": "\u2744\ufe0f",
+         "label": "Evaporator",
+         "tell": "low pressure: takes heat from inside"
+        },
+        {
+         "id": "pump",
+         "icon": "\u2699\ufe0f",
+         "label": "Compressor",
+         "tell": "puts in work, up to the high pressure"
+        },
+        {
+         "id": "outside",
+         "icon": "\ud83d\udd25",
+         "label": "Condenser",
+         "tell": "high pressure: gives heat to the kitchen"
+        },
+        {
+         "id": "tube",
+         "icon": "\ud83e\uddf5",
+         "label": "Throttle",
+         "tell": "back to the low pressure, without heat or work"
+        }
+       ],
+       "flows": [
+        {
+         "from": "inside",
+         "to": "pump",
+         "label": "cold gas"
+        },
+        {
+         "from": "pump",
+         "to": "outside",
+         "label": "hot gas"
+        },
+        {
+         "from": "outside",
+         "to": "tube",
+         "label": "warm liquid"
+        },
+        {
+         "from": "tube",
+         "to": "inside",
+         "label": "-20 \u00b0C mix"
+        }
+       ]
+      },
+      "check": {
+       "q": "The liquid gets cold behind the throttle, but gives no heat to anything outside. Where does the heat go?",
+       "options": [
+        "Into the part that evaporates",
+        "Into the compressor",
+        "It is destroyed",
+        "Into the food"
+       ],
+       "answer": 0,
+       "why": "That part needs heat to become gas and takes it from the rest.",
+       "nope": [
+        "",
+        "That one sits at another place in the loop.",
+        "The energy has to add up.",
+        "The food gives heat to the pipes, later in the loop."
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "diagram",
+       "layout": "hub",
+       "things": [
+        {
+         "id": "fridge",
+         "icon": "\ud83e\uddca",
+         "label": "Refrigerator",
+         "tell": "in = out: 200 + 80 = 280"
+        },
+        {
+         "id": "food",
+         "icon": "\ud83c\udf4e",
+         "label": "Inside",
+         "tell": "gives 200 joules"
+        },
+        {
+         "id": "work",
+         "icon": "\u26a1",
+         "label": "Compressor",
+         "tell": "puts in 80 joules of work"
+        },
+        {
+         "id": "kitchen",
+         "icon": "\ud83c\udfe0",
+         "label": "Kitchen",
+         "tell": "gets 280 joules"
+        }
+       ],
+       "flows": [
+        {
+         "from": "food",
+         "to": "fridge",
+         "label": "200 J"
+        },
+        {
+         "from": "work",
+         "to": "fridge",
+         "label": "80 J"
+        },
+        {
+         "from": "fridge",
+         "to": "kitchen",
+         "label": "280 J"
+        }
+       ]
+      },
+      "check": {
+       "q": "A refrigerator takes 300 joules from the food and uses 100 joules of work. What goes into the kitchen, and what is the COP?",
+       "options": [
+        "400 joules, COP 3",
+        "300 joules, COP 3",
+        "200 joules, COP 2",
+        "400 joules, COP 4"
+       ],
+       "answer": 0,
+       "why": "300 + 100 = 400, and 300 / 100 = 3.",
+       "nope": [
+        "",
+        "The work ends up in the kitchen too.",
+        "The work is added, not taken away.",
+        "The COP counts the heat taken from inside."
+       ]
+      }
+     },
+     {
+      "tool": {
+       "type": "diagram",
+       "layout": "chain",
+       "things": [
+        {
+         "id": "cold",
+         "icon": "\u2744\ufe0f",
+         "label": "Inside: 278 K",
+         "tell": "5 \u00b0C"
+        },
+        {
+         "id": "limit",
+         "icon": "\u2696\ufe0f",
+         "label": "Best COP: 14",
+         "tell": "278 divided by the gap of 20"
+        },
+        {
+         "id": "warm",
+         "icon": "\ud83c\udfe0",
+         "label": "Kitchen: 298 K",
+         "tell": "25 \u00b0C. A warmer kitchen makes the gap bigger"
+        }
+       ],
+       "flows": [
+        {
+         "from": "cold",
+         "to": "limit",
+         "label": "heat"
+        },
+        {
+         "from": "limit",
+         "to": "warm",
+         "label": "heat + work"
+        }
+       ]
+      },
+      "check": {
+       "q": "A freezer keeps -18 degrees C (255 K) in a kitchen of 25 degrees C (298 K). What is its best possible COP?",
+       "options": [
+        "About 6",
+        "About 14",
+        "About 0.7",
+        "There is no limit"
+       ],
+       "answer": 0,
+       "why": "255 / (298 - 255) = 255 / 43, about 5.9. Colder inside means a lower limit.",
+       "nope": [
+        "",
+        "That is the limit for 5 degrees inside.",
+        "Use kelvin above the line and below it.",
+        "The second law sets one."
+       ]
+      }
+     }
+    ],
+    "drawn": [
+     "visual"
+    ],
+    "asks": [
+     {
+      "check": {
+       "q": "The pressure in the cold pipes goes up a little. What happens to the temperature at which the isobutane boils there?",
+       "options": [
+        "It goes up",
+        "It goes down",
+        "It stays the same",
+        "It no longer boils"
+       ],
+       "answer": 0,
+       "why": "More pressure means a higher boiling point. So the pipes get less cold.",
+       "nope": [
+        "",
+        "Compare -12 degrees at normal pressure with 40 degrees at 5.3 bar.",
+        "Only at a fixed pressure is the boiling point fixed.",
+        "It does, only at another temperature."
+       ]
+      }
+     },
+     {
+      "check": {
+       "q": "About how much heat do 10 grams of isobutane take in when they evaporate?",
+       "options": [
+        "3650 joules",
+        "365 joules",
+        "42 joules",
+        "36.5 joules"
+       ],
+       "answer": 0,
+       "why": "10 times 365. The same heat would warm 10 grams of water by about 87 degrees.",
+       "nope": [
+        "",
+        "That is for one gram.",
+        "That warms 10 grams of water by one degree.",
+        "Multiply by the grams, do not divide."
+       ]
+      }
+     },
+     {
+      "check": {
+       "q": "The liquid gets cold behind the throttle, but gives no heat to anything outside. Where does the heat go?",
+       "options": [
+        "Into the part that evaporates",
+        "Into the compressor",
+        "It is destroyed",
+        "Into the food"
+       ],
+       "answer": 0,
+       "why": "That part needs heat to become gas and takes it from the rest.",
+       "nope": [
+        "",
+        "That one sits at another place in the loop.",
+        "The energy has to add up.",
+        "The food gives heat to the pipes, later in the loop."
+       ]
+      }
+     },
+     {
+      "check": {
+       "q": "A refrigerator takes 300 joules from the food and uses 100 joules of work. What goes into the kitchen, and what is the COP?",
+       "options": [
+        "400 joules, COP 3",
+        "300 joules, COP 3",
+        "200 joules, COP 2",
+        "400 joules, COP 4"
+       ],
+       "answer": 0,
+       "why": "300 + 100 = 400, and 300 / 100 = 3.",
+       "nope": [
+        "",
+        "The work ends up in the kitchen too.",
+        "The work is added, not taken away.",
+        "The COP counts the heat taken from inside."
+       ]
+      }
+     },
+     {
+      "check": {
+       "q": "A freezer keeps -18 degrees C (255 K) in a kitchen of 25 degrees C (298 K). What is its best possible COP?",
+       "options": [
+        "About 6",
+        "About 14",
+        "About 0.7",
+        "There is no limit"
+       ],
+       "answer": 0,
+       "why": "255 / (298 - 255) = 255 / 43, about 5.9. Colder inside means a lower limit.",
+       "nope": [
+        "",
+        "That is the limit for 5 degrees inside.",
+        "Use kelvin above the line and below it.",
+        "The second law sets one."
        ]
       }
      }
